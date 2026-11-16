@@ -13,7 +13,11 @@
 
 ## HTTP hosting
 
-VITE_API_BASE_URL=/ cho same-origin. HTTPS reverse proxy đưa `/api/v1` và `/health` tới backend, SPA fallback cho Web staff, `/register` và `/portal/*`; API 404 phải giữ JSON. Backend bind private/loopback theo topology được duyệt. Cross-origin cần CORS origin cụ thể và nghiệm thu riêng; chưa có deployment đó. Không provision DB/provider hoặc công cụ triển khai mới từ hướng dẫn này.
+Render: Root `backend`, Node 24.x, build `npm ci --omit=dev`, start `npm start`; NODE_ENV=production/HOST=0.0.0.0, PORT do platform cấp. Bật DB/JWT như trên, CORS_ORIGINS chứa exact HTTPS frontend origins, không wildcard hoặc slash cuối. TRUST_PROXY_HOPS mặc định 0; kiểm chứng ingress chain/header trước khi chọn số hop để IP limiter đúng và không tin header do client giả mạo. CORS hỗ trợ JSON/Bearer/X-File-Name, không bypass JWT/RBAC/ownership.
+
+Vercel: Root `frontend`, Vite, Node 24.x, install `npm ci`, build `npm run build`, output `dist`; VITE_API_BASE_URL là HTTPS origin Render, cấu hình tại build time. `frontend/vercel.json` cung cấp SPA fallback; không API proxy. Preview origin phải thêm rõ ràng vào backend allowlist nếu được phép. Frontend build độc lập; thiếu backend chỉ làm API runtime không khả dụng.
+
+Local vẫn dùng HOST loopback và VITE_API_BASE_URL=/ với Vite proxy /api,/health. Với hosting same-origin riêng, HTTPS reverse proxy phải đưa `/api/v1` và `/health` tới backend trước SPA fallback; không trả index.html thay API error. [Audit deploy](deployment-audit.md) ghi kiểm chứng đã chạy; chưa có bằng chứng domain Render/Vercel thật hoạt động.
 
 ## Preflight database và quyền
 

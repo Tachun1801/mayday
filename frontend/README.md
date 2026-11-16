@@ -6,7 +6,13 @@ React 19/Vite/JSX, React Router và Axios; Node.js 24+. Web gồm staff/admin v�
 
 Từ frontend: `npm ci`, `npm run dev` (mặc định `127.0.0.1:5173`). Kiểm tra: `npm test`, `npm run lint`, `npm run build`; `npm run preview` xem build.
 
-[.env.example](.env.example) chỉ chứa cấu hình public. `VITE_API_BASE_URL` mặc định `/`; client thêm `/api/v1` một lần, health gọi `/health`. Vite proxy backend local; production cần HTTPS reverse proxy và SPA fallback theo [runbook](../doc/production-runbook.md). Không đặt secrets trong biến VITE.
+[.env.example](.env.example) chỉ chứa cấu hình public. `VITE_API_BASE_URL` mặc định `/`; client thêm `/api/v1` một lần, health gọi `/health`. Vite proxy backend local. Không đặt secrets trong biến VITE.
+
+## Vercel
+
+Root Directory `frontend`, preset Vite, Install Command `npm ci`, Build Command `npm run build`, Output Directory `dist`, Node 24.x. Build không cần backend chạy. Đặt `VITE_API_BASE_URL` thành HTTPS origin Render trong environment của build; không dùng tên `VITE_API_URL` vì code không đọc tên đó. Sau thay env phải build/deploy lại. Không cần `VITE_HEALTH_URL` trừ khi muốn override health endpoint.
+
+`vercel.json` thêm SPA fallback về index.html cho BrowserRouter/deep links. Cấu hình này không proxy API; production tách domain phải đặt absolute backend origin và cho phép frontend origin trong `CORS_ORIGINS` của backend. Local vẫn dùng `/` và Vite proxy `/api`, `/health`. [Audit deploy](../doc/deployment-audit.md) và [runbook](../doc/production-runbook.md) ghi quy trình/giới hạn xác minh.
 
 - [src/](src/README.md): app/features/shared và assets.
 - [tests/](tests/README.md): unit/render tests bằng Node.

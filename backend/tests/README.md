@@ -8,5 +8,6 @@ Từ backend chạy `npm test` (node:test), `npm run lint`; chạy riêng bằng
 - Administration/catalog: branch, subset grant, self-lockout và transaction.
 - Media: ảnh tổng hợp, transport giả, private metadata/binary, compensation và ambiguous COMMIT.
 - DB check/verify/patient-access: CLI bằng fake pool; parser DDL không dùng phần dữ liệu dump.
+- Deployment: production/local host/port, CORS allowlist/preflight (JSON/Bearer/media), auth401/error headers, proxy trust và IP login limiter bằng HTTP loopback; không DB/provider thật.
 
 Mock lock/transaction không thay nghiệm thu PostgreSQL constraint/concurrency thật. Browser acceptance nằm ở frontend và dùng API tổng hợp.

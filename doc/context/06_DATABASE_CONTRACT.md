@@ -1,6 +1,6 @@
 # 06 — Hợp đồng database
 
-Nguồn cấu trúc: [mayday.sql](../mayday.sql), **44 bảng và view v_chukytheodoiuas7**. Dump chứa dữ liệu riêng tư; không execute/import, seed hoặc lấy COPY rows làm fixture. [Schema map](../project-schema-map.md) giữ nhóm bảng/ràng buộc, tránh chép lại toàn bộ DDL.
+Nguồn cấu trúc: [mayday.sql](../mayday.sql), **44 bảng và view v_chukytheodoiuas7**. Audit deploy 16/11/2026 đã loại COPY payload khỏi working copy, giữ nguyên các byte SQL còn lại; không execute/import hoặc seed. Các commit cũ vẫn có dữ liệu định danh/password hash, cần owner xử lý lịch sử Git và tài khoản bị ảnh hưởng trước phát hành. [Schema map](../project-schema-map.md) giữ nhóm bảng/ràng buộc, tránh chép lại toàn bộ DDL.
 
 ## Quy tắc thực hiện
 

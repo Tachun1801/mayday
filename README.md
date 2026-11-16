@@ -14,6 +14,7 @@ Yêu cầu Node.js 24+. Chạy `npm ci` riêng trong `backend/` và `frontend/`,
 ## Tài liệu
 
 - [Báo cáo dự án](doc/project-report.md): chức năng đã có, phần còn thiếu, nguyên nhân và kiểm chứng.
+- [Audit Render/Vercel](doc/deployment-audit.md): phát hiện, sửa đổi, cấu hình và kết quả kiểm tra trước deploy.
 - [Backend](backend/README.md), [frontend](frontend/README.md): cấu trúc và cách chạy.
 - [Tài liệu kỹ thuật](doc/README.md): API, schema, vận hành và context.
 - [AGENTS.md](AGENTS.md): quy tắc làm việc và bảo vệ dữ liệu.

@@ -1,6 +1,6 @@
 # 11 — Quyết định hiện hành và điểm còn thiếu
 
-Cập nhật 07/11/2026. Trạng thái chức năng/kiểm chứng: [báo cáo dự án](../project-report.md). Contract: [current-api](../current-api.md). Không dùng kế hoạch nguồn để suy ra chức năng đã có.
+Quyết định nghiệp vụ cập nhật 07/11/2026; bổ sung deployment audit 16/11/2026. Trạng thái chức năng/kiểm chứng: [báo cáo dự án](../project-report.md). Contract: [current-api](../current-api.md). Không dùng kế hoạch nguồn để suy ra chức năng đã có.
 
 ## Quyết định đã chốt
 
@@ -24,6 +24,8 @@ Cập nhật 07/11/2026. Trạng thái chức năng/kiểm chứng: [báo cáo d
 | TLS DB | Chỉ endpoint hiện có được owner cho phép sslmode=disable vì không hỗ trợ TLS; các TLS endpoint khác vẫn kiểm chứng certificate. Không startup statement_timeout; dùng query timeout phía client |
 
 ## Các gate còn mở
+
+- **Deploy audit 16/11/2026:** production bind/CORS allowlist và Vercel SPA fallback đã có, kiểm chứng cụ thể tại [deployment audit](../deployment-audit.md). Chưa nghiệm thu hosting/domain thật hoặc proxy hop chain. Dump working copy đã bỏ COPY payload; dữ liệu định danh/password hash còn trong commit cũ cần owner xử lý lịch sử/tài khoản trước phát hành. Không rewrite history hay sửa remote accounts trong audit này.
 
 - **Persistence:** dynamic forms/answers/answer-image mapping, notifications/device/settings, OTP/reset, per-token blacklist/session và lab-request header/items không có trong dump; không tạo bảng/file/localStorage thay thế.
 - **Chuyên môn:** UAS cycle/missing-day/weekly/edit/backfill, AAS/PROMs/nghiệm pháp/sàng lọc; thang AAS daily và phienkhamman còn khác nhau. Chưa sửa/hủy đơn hoặc sửa/duyệt/ký kết quả đã lưu.

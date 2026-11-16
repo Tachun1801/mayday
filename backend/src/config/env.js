@@ -46,7 +46,22 @@ function readConfig(env = process.env, filePath = resolve(__dirname, '../../.env
       throw new Error('DATABASE_URL must be a PostgreSQL URL; use sslmode=verify-full for TLS or explicitly approved sslmode=disable');
     }
   }
-  return Object.freeze({ nodeEnv, host: values.HOST || '127.0.0.1', port: Number(portText), databaseEnabled, databaseUrl });
+  const corsOrigins = (values.CORS_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean);
+  for (const origin of corsOrigins) {
+    let valid = false;
+    try {
+      const url = new URL(origin);
+      valid = !origin.includes('*') && ['http:', 'https:'].includes(url.protocol) && url.origin === origin &&
+        (nodeEnv !== 'production' || url.protocol === 'https:');
+    } catch { /* Invalid origins fail closed without logging configuration. */ }
+    if (!valid) throw new Error('CORS_ORIGINS must contain exact HTTP(S) origins without paths; production requires HTTPS');
+  }
+  const proxyText = values.TRUST_PROXY_HOPS || '0';
+  if (!/^[0-8]$/.test(proxyText)) throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 8');
+  return Object.freeze({
+    nodeEnv, host: values.HOST || (nodeEnv === 'production' ? '0.0.0.0' : '127.0.0.1'),
+    port: Number(portText), databaseEnabled, databaseUrl, corsOrigins, trustProxyHops: Number(proxyText),
+  });
 }
 
 module.exports = { readConfig };

@@ -11,7 +11,7 @@ function startServer() {
   if (config.databaseEnabled && !authConfig.jwtSecret) throw new Error('JWT_SECRET is required when database APIs are enabled');
   const mediaStorage = config.databaseEnabled ? createCloudinaryStorage(readCloudinaryConfig()) : null;
   const pool = createDatabasePool(config);
-  const server = createApp({ pool, authConfig, mediaStorage }).listen(config.port, config.host, () => {
+  const server = createApp({ pool, authConfig, mediaStorage, corsOrigins: config.corsOrigins, trustProxyHops: config.trustProxyHops }).listen(config.port, config.host, () => {
     console.info(`Mayday API listening on port ${config.port}`);
   });
   server.on('error', async () => {

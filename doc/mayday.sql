@@ -2306,7 +2306,6 @@ COPY public.benhanmaydayman (ma_ho_so, chan_doan_chinh, phan_nhom_csu, chung_da_
 --
 
 COPY public.benhnhan (ma_benh_nhan, ma_his, nghe_nghiep, dan_toc, bhyt_so_the, bhyt_gia_tri_den, nguoi_nha_ho_ten_dia_chi, nguoi_nha_so_dien_thoai) FROM stdin;
-2	\N	Khac	Kinh	DN4010888888888	\N	\N	\N
 \.
 
 
@@ -2331,7 +2330,6 @@ COPY public.chidanngungthuoc (ma_chi_dan_ngung, ma_don_thuoc, thuoc_can_ngung, n
 --
 
 COPY public.chinhanh (ma_chi_nhanh, ten_chi_nhanh, dia_chi, so_dien_thoai, trang_thai) FROM stdin;
-1	Phòng khám Đa khoa DrMayDay - Cơ sở chính	123 Đường Giải Phóng, Hà Nội	02438888888	t
 \.
 
 
@@ -2476,15 +2474,6 @@ COPY public.khoaphong (ma_khoa_phong, ten_khoa_phong, loai_khoa, mo_ta, ma_chi_n
 --
 
 COPY public.loainghiemphap (ma_nghiem_phap, ten_nghiem_phap, phuong_phap_thuc_hien, thoi_gian_chuan, thoi_diem_tao, thoi_diem_cap_nhat, la_can_nguyen_khac) FROM stdin;
-1	Da vẽ nổi	FricTest	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00	f
-2	Mày đay cholinergic	Xe đạp lực kế	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00	f
-3	Mày đay do nóng	TempTest	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00	f
-4	Mày đay do lạnh - TempTest	TempTest	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00	f
-5	Mày đay do lạnh - cục đá	Test cục đá	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00	f
-6	Mày đay áp lực chậm	Treo tạ	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00	f
-7	Mày đay do ánh sáng	UVA/UVB	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00	f
-8	Mày đay do nước	Khăn ướt 35–37°C	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00	f
-9	Căn nguyên khác	Ghi rõ tên test/phương pháp trong can_nguyen_khac_ten	\N	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:53.22657+00	t
 \.
 
 
@@ -2493,20 +2482,6 @@ COPY public.loainghiemphap (ma_nghiem_phap, ten_nghiem_phap, phuong_phap_thuc_hi
 --
 
 COPY public.nguoi (ma_nguoi, ho_ten, ngay_sinh, gioi_tinh, so_dien_thoai, dia_chi_tinh_tp, dia_chi_xa_phuong, dia_chi_so_nha_thon_pho, thoi_diem_tao, thoi_diem_cap_nhat) FROM stdin;
-3	Bác Sĩ Test Postgres (Đã Sửa)	\N	\N	0988776655	\N	\N	\N	2026-10-13 10:11:44.255416+00	2026-10-13 10:11:45.25645+00
-4	Bác Sĩ Test Postgres (Đã Sửa)	\N	\N	0986474237	\N	\N	\N	2026-10-13 10:14:34.339804+00	2026-10-13 10:14:35.42354+00
-5	Bác Sĩ Test Postgres (Đã Sửa)	\N	\N	0986717851	\N	\N	\N	2026-10-13 10:18:37.935809+00	2026-10-13 10:18:38.898423+00
-6	Người Dùng Test Token	\N	\N	0977554120	\N	\N	\N	2026-10-20 06:25:54.382519+00	2026-10-20 06:25:54.382519+00
-7	Người Dùng Test Token	\N	\N	0977901888	\N	\N	\N	2026-10-20 06:31:42.48224+00	2026-10-20 06:31:42.48224+00
-8	Người Dùng Test Token	\N	\N	0978183065	\N	\N	\N	2026-10-20 06:36:23.41916+00	2026-10-20 06:36:23.41916+00
-9	Người Dùng Test Token	\N	\N	0978374974	\N	\N	\N	2026-10-20 06:39:35.457412+00	2026-10-20 06:39:35.457412+00
-11	Người Dùng Đã Sửa Tên	\N	\N	0979334880	\N	\N	\N	2026-10-20 06:55:25.264282+00	2026-10-20 06:55:34.19998+00
-12	Người Dùng Đã Sửa Tên	\N	\N	0979415947	\N	\N	\N	2026-10-20 06:56:46.297128+00	2026-10-20 06:56:53.893997+00
-13	Bác sĩ Nguyễn Văn C	\N	\N	0988776656	\N	\N	\N	2026-10-20 07:18:25.379049+00	2026-10-20 07:18:25.379049+00
-1	Quản Trị Viên Hệ Thống Mới	\N	\N	0900000001	\N	\N	\N	2026-10-13 09:57:19.518856+00	2026-10-20 07:20:39.301435+00
-18	Người Dùng Số Quốc Tế	\N	\N	0969391694	\N	\N	\N	2026-11-05 00:43:01.963647+00	2026-11-05 00:43:01.963647+00
-2	Nguyễn Văn Bệnh Nhân E2E	1993-01-01	Nam	0912345678	\N	\N	Tòa nhà FPT, Cầu Giấy, Hà Nội	2026-10-13 10:06:30.94616+00	2026-11-05 00:43:12.410283+00
-19	Người Dùng Đã Sửa Tên	\N	\N	0979392979	\N	\N	\N	2026-11-05 00:43:03.055672+00	2026-11-05 00:43:13.092863+00
 \.
 
 
@@ -2515,19 +2490,6 @@ COPY public.nguoi (ma_nguoi, ho_ten, ngay_sinh, gioi_tinh, so_dien_thoai, dia_ch
 --
 
 COPY public.nhanvien (ma_nhan_vien, ma_chi_nhanh) FROM stdin;
-1	1
-3	1
-4	1
-5	1
-6	1
-7	1
-8	1
-9	1
-11	1
-12	1
-13	1
-18	1
-19	1
 \.
 
 
@@ -2592,13 +2554,6 @@ COPY public.phongkham (ma_phong_kham, ten_phong_kham, ma_chi_nhanh) FROM stdin;
 --
 
 COPY public.quyenhan (ma_quyen_han, ten_quyen_han, nhom_quyen, mo_ta, thoi_diem_tao, thoi_diem_cap_nhat) FROM stdin;
-3	manage_users	USER_MANAGEMENT	Quản lý người dùng hệ thống	2026-11-05 10:18:29.595226+00	2026-11-05 10:18:29.595226+00
-4	manage_medical_records	CLINICAL	Quản lý hồ sơ bệnh án	2026-11-05 10:18:29.595226+00	2026-11-05 10:18:29.595226+00
-5	view_reports	REPORT	Xem báo cáo thống kê	2026-11-05 10:18:29.595226+00	2026-11-05 10:18:29.595226+00
-2	manage_clinical	CLINICAL	Quản lý lâm sàng	2026-11-05 10:19:09.544054+00	2026-11-05 10:19:09.544054+00
-99	temp_to_delete	TEMP	Quyen de test API 20 delete	2026-11-05 10:56:07.80624+00	2026-11-05 10:56:07.80624+00
-6	manage_users_v1	USER_MANAGEMENT	Quản lý người dùng hệ thống	2026-11-05 11:00:17.581283+00	2026-11-05 11:00:17.581283+00
-1	manage_users_v2	USER_MANAGEMENT	Quản lý người dùng phiên bản 2	2026-11-05 10:53:22.172102+00	2026-11-05 11:01:21.502986+00
 \.
 
 
@@ -2615,20 +2570,6 @@ COPY public.sanglocbaodongdo (ma_luot_sang_loc, ma_phien_ung_dung, ma_benh_nhan,
 --
 
 COPY public.taikhoan (ma_tai_khoan, ma_nguoi, ma_vai_tro, ten_dang_nhap, mat_khau_ma_hoa, trang_thai_hoat_dong, thoi_diem_tao, thoi_diem_cap_nhat) FROM stdin;
-2	2	4	0912345678	$2a$10$LOYWnASDBxluWF4bephNXuWVdfJBHm.MCItwBw7qRsxT4eyJ4eB5q	t	2026-10-13 10:11:43.188801+00	2026-10-13 10:11:43.188801+00
-3	3	3	0988776655	$2a$10$.zPj.jC0nnpPxKAfVbDBy.Ck80bHXt2tSn0PrprjYiSTjmvMClhE.	f	2026-10-13 10:11:44.366553+00	2026-10-13 10:11:45.286914+00
-4	4	3	0986474237	$2a$10$vDBadf3hWl31Q8gLFCWBguDiSznQaVFe6fL291ZwX3yFwHtUTmYNm	f	2026-10-13 10:14:34.556929+00	2026-10-13 10:14:35.453226+00
-5	5	3	0986717851	$2a$10$9jhLoA5id10V3FD5AvYug.0ABndR5KqtKKz4yp7oJhpbOYhPHs.nW	f	2026-10-13 10:18:38.063807+00	2026-10-13 10:18:38.92545+00
-6	6	2	0977554120	$2a$10$/kHtlNqY68WQyeyV/Vgjp.F6xqLEyF1WOvE4jN7gmB1NSLsO5ujja	t	2026-10-20 06:25:54.824615+00	2026-10-20 06:25:54.824615+00
-7	7	2	0977901888	$2a$10$fonPnUEoCe216gfF2/WhoOD.QYxzIoq6yai/zEUGYabQ5BJ1Ucuv2	t	2026-10-20 06:31:42.881738+00	2026-10-20 06:31:42.881738+00
-8	8	2	0978183065	$2a$10$jezJfoZ3dyuzKoENHeSW8ONuC1WHxczAiwGPKcQN.0k2vuvHILK9.	t	2026-10-20 06:36:23.695033+00	2026-10-20 06:36:23.695033+00
-9	9	2	0978374974	$2a$10$dASKVyjY/MKIUHgWHknE4eciyH/gP61Lv92CQEh0E2AJTiIRE5GFy	t	2026-10-20 06:39:35.818827+00	2026-10-20 06:39:35.818827+00
-10	11	3	0979334880	$2a$10$0CZT1uerAiOq38dF5IMK5eRA9xjd/u.Shg5f3nIeu7g2g/Ta.SNlW	f	2026-10-20 06:55:25.264282+00	2026-10-20 06:55:34.455875+00
-11	12	3	0979415947	$2a$10$Q4LSxqIQtC8nkewr.Fj0Te8ptHeowOr/XtC.wwcQmT8WmfrzEBkyG	f	2026-10-20 06:56:46.297128+00	2026-10-20 06:56:53.950882+00
-12	13	2	0988776656	$2a$10$F7JXq/8MTG0fmC6wb9/o0et2tOOJJbSvdm0OAL56GUqHGm8FkdTD2	t	2026-10-20 07:18:25.379049+00	2026-10-20 07:18:25.379049+00
-1	1	1	0900000001	$2a$10$Mx/QYa2lIVWw1JlYGdREIOL5Cy0Vydx2W2GG8qKAkEbV9Na1m5tZS	t	2026-10-13 10:06:30.82398+00	2026-10-20 07:20:39.376724+00
-15	18	2	0969391694	$2a$10$Og5Dxt.Ts4BLQutedoka/uELNjaqKigUKh.QvtRthiAmOBhkC9VOq	t	2026-11-05 00:43:01.963647+00	2026-11-05 00:43:01.963647+00
-16	19	3	0979392979	$2a$10$Lrxozu8nV7.MZX6j1g5RFeDcHU6i/tbQgpAx4z7WMa1S8zzxz96ja	f	2026-11-05 00:43:03.055672+00	2026-11-05 00:43:13.123911+00
 \.
 
 
@@ -2669,10 +2610,6 @@ COPY public.tinhtrangnhiemtrung (ma_tinh_trang_nhiem_trung, ma_ho_so, ho_hap_ho,
 --
 
 COPY public.vaitro (ma_vai_tro, ten_vai_tro, ten_hien_thi, mo_ta_vai_tro, thoi_diem_tao, thoi_diem_cap_nhat) FROM stdin;
-1	admin	Quản trị viên	Toàn quyền quản lý hệ thống	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00
-2	bac_si	Bác sĩ	Khám bệnh, kê đơn, ghi nhận kết quả	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00
-3	dieu_duong	Điều dưỡng	Hỗ trợ bác sĩ, ghi nhận dấu hiệu sinh tồn	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00
-4	benh_nhan	Bệnh nhân	Xem hồ sơ, nhật ký theo dõi	2026-10-12 04:04:45.183276+00	2026-10-12 04:04:45.183276+00
 \.
 
 
@@ -2681,8 +2618,6 @@ COPY public.vaitro (ma_vai_tro, ten_vai_tro, ten_hien_thi, mo_ta_vai_tro, thoi_d
 --
 
 COPY public.vaitroquyenhan (ma_vai_tro, ma_quyen_han, thoi_diem_gan, ma_nguoi_gan) FROM stdin;
-1	1	2026-11-05 11:01:00.560178+00	\N
-1	2	2026-11-05 11:01:00.598213+00	\N
 \.
 
 
