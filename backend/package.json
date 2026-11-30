@@ -8,6 +8,7 @@
     "dev": "nodemon src/app/server.js",
     "lint": "eslint .",
     "test": "node --test",
+    "test:api": "node acceptance/api-contract/run.mjs",
     "db:check": "node scripts/check-database.js",
     "db:verify": "node scripts/verify-database.js",
     "db:patient-access": "node scripts/enable-patient-access.js"

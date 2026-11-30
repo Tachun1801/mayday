@@ -1,0 +1,77 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { createApp } = require('../src/app/app');
+const { readConfig } = require('../src/config/env');
+
+test('write configuration defaults closed and accepts only literal true or false', () => {
+  const absent = 'Z:/synthetic-missing-env';
+  assert.equal(readConfig({}, absent).databaseWriteEnabled, false);
+  assert.equal(readConfig({ DATABASE_WRITE_ENABLED: 'false' }, absent).databaseWriteEnabled, false);
+  assert.equal(readConfig({ DATABASE_WRITE_ENABLED: 'true' }, absent).databaseWriteEnabled, true);
+  for (const value of ['yes', 'TRUE', '1', '', true]) {
+    assert.throws(() => readConfig({ DATABASE_WRITE_ENABLED: value }, absent), /DATABASE_WRITE_ENABLED/);
+  }
+});
+
+test('database writes are refused outside the verified private copy even if the write flag is left on', () => {
+  const absent = 'Z:/synthetic-missing-env';
+  const config = { DATABASE_ENABLED: 'true', DATABASE_WRITE_ENABLED: 'true' };
+  const allowed = 'postgresql://mayday_app_20261129_2238:synthetic@127.0.0.1:5432/mayday_test_20261129_2238?sslmode=disable';
+  assert.equal(readConfig({ ...config, DATABASE_URL: allowed }, absent).databaseWriteEnabled, true);
+  for (const uri of [
+    'postgresql://fixture:synthetic@192.0.2.1:5432/shared?sslmode=disable',
+    'postgresql://fixture:synthetic@127.0.0.1:5432/shared?sslmode=disable',
+    allowed.replace('mayday_app_20261129_2238:', 'postgres:'),
+  ]) {
+    assert.throws(() => readConfig({ ...config, DATABASE_URL: uri }, absent), (error) => /private database/.test(error.message) && !error.message.includes('synthetic'));
+  }
+});
+
+test('read-only application denies every mutation family before database and provider side effects', async (t) => {
+  let queries = 0, providerCalls = 0;
+  const pool = { async query() { queries++; throw new Error('synthetic read'); }, async connect() { queries++; throw new Error('unexpected connection'); } };
+  const mediaStorage = { async upload() { providerCalls++; }, async destroy() { providerCalls++; } };
+  const server = createApp({ pool, mediaStorage, authConfig: { jwtSecret: 'synthetic-write-policy-secret-longer-than-32', patientSignupRoleId: '4' }, logger() {} }).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}/api/v1`;
+  const cases = [
+    ['POST', '/auth/signup'], ['PUT', '/auth/me'], ['POST', '/auth/change-password'],
+    ['POST', '/patient-consultations'], ['PATCH', '/patient-consultations/21'], ['POST', '/patient-consultations/21/accept'],
+    ['POST', '/intakes'], ['POST', '/patients/11/intakes'], ['POST', '/patients/11/first-contact'], ['PATCH', '/patients/11'],
+    ['PATCH', '/medical-records/21/status'], ['PATCH', '/medical-records/21/content'], ['POST', '/medical-records/21/visits'],
+    ['PATCH', '/medical-records/21/visits/55'], ['POST', '/medical-records/21/visits/55/proms'], ['POST', '/medical-records/21/visits/55/provocation-tests'],
+    ['POST', '/medical-records/21/visits/55/labs'], ['POST', '/medical-records/21/visits/55/prescriptions'],
+    ['PATCH', '/medical-records/21/visits/55/prescriptions/77/cancel'], ['PATCH', '/medical-records/21/clinical/personal-history'],
+    ['POST', '/uas/daily'], ['POST', '/aas/daily'], ['POST', '/red-flag-screenings'], ['POST', '/medical-records/21/uas-cycles'],
+    ['POST', '/medical-records/21/lesions'], ['POST', '/medical-records/21/lesions/1/locations'], ['POST', '/medical-records/21/lesions/1/photos'],
+    ['POST', '/medical-records/21/attachments'], ['POST', '/facilities/rooms'], ['PATCH', '/facilities/branches/9'],
+    ['POST', '/catalogs/drugs'], ['PATCH', '/catalogs/wheal-characteristics/1'], ['POST', '/admin/staff'], ['PATCH', '/admin/accounts/1'],
+    ['POST', '/admin/roles'], ['PUT', '/admin/roles/3/permissions'], ['DELETE', '/future-resource'],
+    ['POST', '/auth/login/extra'], ['POST', '/auth/%6cogin'], ['POST', '/uas/daily/?method=GET'],
+  ];
+  for (const [method, path] of cases) {
+    const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-HTTP-Method-Override': 'GET' }, body: '{}' });
+    assert.equal(response.status, 403, `${method} ${path}`);
+    assert.deepEqual(await response.json(), { code: '3101', message: 'Writes are disabled in this environment', data: null });
+  }
+  assert.equal(queries, 0);
+  assert.equal(providerCalls, 0);
+  for (const path of ['/patients', '/auth/me']) {
+    assert.equal((await fetch(base + path)).status, 401);
+    assert.equal((await fetch(base + path, { method: 'HEAD' })).status, 401);
+  }
+  assert.notEqual((await fetch(base + '/patients', { method: 'OPTIONS' })).status, 403);
+  assert.equal((await fetch(base + '/patients/first-contact/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
+  assert.equal((await fetch(base + '/auth/login/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'synthetic', password: 'synthetic-password' }) })).status, 500);
+  assert.equal(queries, 1);
+});
+
+test('explicit writable fake application still requires authentication and RBAC', async (t) => {
+  const pool = { async query() { throw new Error('must authenticate first'); } };
+  const server = createApp({ pool, databaseWriteEnabled: true, authConfig: { jwtSecret: 'synthetic-write-policy-secret-longer-than-32' } }).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/v1/intakes`, { method: 'POST' })).status, 401);
+});

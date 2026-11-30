@@ -2,12 +2,20 @@ import { useId, useState } from 'react'
 import { FixedFields, MutationStatus } from './ClinicalEditor.jsx'
 import { changedFields } from './clinical-form.js'
 import { useMutation } from '../../shared/use-mutation.js'
+import { DrugPicker } from '../../shared/ui/CatalogPickers.jsx'
 import { editorFields } from './editor-fields.js'
 
-export function LabEntry({ path, type, reload }) {
-  const mutation = useMutation(`${path}/labs`, 'POST', reload)
+const STOP_PURPOSES = [
+  ['Test huyet thanh tu than', 'Test huyết thanh tự thân (Test huyet thanh tu than)'],
+  ['Test kich thich', 'Test kích thích (Test kich thich)'],
+  ['Khac', 'Khác — ghi rõ bên dưới (Khac)'],
+]
+
+export function LabEntry({ path, recordPath, type, reload, recovery }) {
+  const mutation = useMutation(`${path}/labs`, 'POST', reload, { recovery, kind: 'create' })
   const [error, setError] = useState('')
   const subtype = type === 'CAP' ? 'ketquacanlamsangcap' : 'ketquacanlamsangman'
+  const listPath = recordPath ? `${recordPath}/labs` : path.replace(/\/visits\/[^/]+$/, '/labs')
   function submit(event) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -16,23 +24,34 @@ export function LabEntry({ path, type, reload }) {
     if (!Object.keys(result).length && !Object.keys(detail).length) { setError('Nhập ít nhất một kết quả trước khi lưu.'); return }
     setError(''); mutation.save({ result, detail })
   }
+  const readback = {
+    path: listPath,
+    paginated: true,
+    mode: 'create',
+    idField: 'ma_ket_qua_can_lam_sang',
+    columns: [['ma_ket_qua_can_lam_sang', 'Mã kết quả'], ['ma_phien_kham', 'Mã phiên'], ['wbc', 'WBC (G/L)']],
+  }
   return <details><summary>Nhập kết quả cận lâm sàng {type === 'CAP' ? 'cấp' : 'mạn'}</summary>
-    <form onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+    <form key={mutation.recovery.generation} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
       <p>Lưu kết quả đã có. Các chỉ số tính toán do database cung cấp; biểu mẫu không tạo phiếu chỉ định xét nghiệm.</p>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Kết quả đã đo</legend>
         <FixedFields table="ketquacanlamsang" prefix="result." /><FixedFields table={subtype} prefix="detail." />
         <button type="submit">Lưu kết quả</button>
-      </fieldset>{error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} />
+      </fieldset>{error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
     </form>
   </details>
 }
-export function ObservationEntry({ path, type, reload }) {
+export function ObservationEntry({ path, recordPath, type, reload, recovery }) {
   const table = type === 'CAP' ? 'chitiettonthuongcaptinh' : 'chitiettonthuongsanphu'
-  return <><ObservationForm path={`${path}/details/vitals`} table="dauhieusinhton" title="Thêm lần ghi nhận sinh hiệu" reload={reload} />
-    <ObservationForm path={`${path}/details/${type === 'CAP' ? 'acute-lesions' : 'chronic-lesions'}`} table={table} title="Thêm mô tả tổn thương trong phiên" reload={reload} /></>
+  const sectionKind = type === 'CAP' ? 'acute-lesions' : 'chronic-lesions'
+  const vitalsLatch = recovery?.forKey('visit:vitals')
+  const lesionLatch = recovery?.forKey('visit:lesion-detail')
+  const baseRecordPath = recordPath || path.replace(/\/visits\/[^/]+$/, '')
+  return <><ObservationForm path={`${path}/details/vitals`} readbackPath={`${baseRecordPath}/clinical/vitals`} idField="ma_dau_hieu_sinh_ton" table="dauhieusinhton" title="Thêm lần ghi nhận sinh hiệu" reload={reload} recovery={vitalsLatch} />
+    <ObservationForm path={`${path}/details/${sectionKind}`} readbackPath={`${baseRecordPath}/clinical/${sectionKind}`} idField={type === 'CAP' ? 'ma_chi_tiet_ton_thuong_cap_tinh' : 'ma_chi_tiet_ton_thuong'} table={table} title="Thêm mô tả tổn thương trong phiên" reload={reload} recovery={lesionLatch} /></>
 }
-function ObservationForm({ path, table, title, reload }) {
-  const mutation = useMutation(path, 'POST', reload)
+function ObservationForm({ path, readbackPath, idField, table, title, reload, recovery }) {
+  const mutation = useMutation(path, 'POST', reload, { recovery, kind: 'create' })
   const [error, setError] = useState('')
   function submit(event) {
     event.preventDefault()
@@ -42,17 +61,37 @@ function ObservationForm({ path, table, title, reload }) {
     if (!Object.keys(data).length) { setError('Chưa nhập nội dung để lưu.'); return }
     setError(''); mutation.save(data)
   }
-  return <details><summary>{title}</summary><form onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+  const readback = {
+    path: readbackPath,
+    paginated: true,
+    mode: 'create',
+    idField,
+    columns: [[idField, 'Mã bản ghi'], ['ma_phien_kham', 'Mã phiên']],
+  }
+  return <details><summary>{title}</summary><form key={mutation.recovery.generation} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>{title}</legend><FixedFields table={table} /><button type="submit">Lưu lần ghi nhận</button></fieldset>
-    {error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} />
+    {error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
   </form></details>
 }
-export function PrescriptionEntry({ path, reload }) {
+export function PrescriptionEntry({ path, recordPath, reload, recovery }) {
+  const mutation = useMutation(`${path}/prescriptions`, 'POST', reload, { recovery, kind: 'create' })
+  const listPath = recordPath ? `${recordPath}/prescriptions` : path.replace(/\/visits\/[^/]+$/, '/prescriptions')
+  const readback = {
+    path: listPath,
+    paginated: true,
+    mode: 'create',
+    idField: 'ma_don_thuoc',
+    columns: [['ma_don_thuoc', 'Mã đơn'], ['ma_phien_kham', 'Mã phiên'], ['ngay_ke_don', 'Ngày kê']],
+  }
+  return <details><summary>Kê đơn cho phiên khám</summary>
+    <PrescriptionFormFields key={mutation.recovery.generation} mutation={mutation} reload={reload} readback={readback} />
+  </details>
+}
+function PrescriptionFormFields({ mutation, reload, readback }) {
   const id = useId()
   const [rows, setRows] = useState([0])
   const [stops, setStops] = useState([])
   const [sequence, setSequence] = useState(1)
-  const mutation = useMutation(`${path}/prescriptions`, 'POST', reload)
   function add(setter) { setter((items) => [...items, sequence]); setSequence((value) => value + 1) }
   function submit(event) {
     event.preventDefault()
@@ -64,13 +103,13 @@ export function PrescriptionEntry({ path, reload }) {
         thoi_gian_ngung_ngay: get(`stop-days-${row}`) ? Number(get(`stop-days-${row}`)) : null, muc_dich: get(`purpose-${row}`) || null, muc_dich_khac_ghi_ro: get(`purpose-detail-${row}`) || null })),
     })
   }
-  return <details><summary>Kê đơn cho phiên khám</summary><form className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+  return <form className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Đơn thuốc mới</legend>
       <label htmlFor={`${id}-date`}>Ngày kê đơn<input id={`${id}-date`} name="date" type="date" required /></label>
       <label htmlFor={`${id}-note`}>Ghi chú điều trị<textarea id={`${id}-note`} name="note" maxLength={8000} /></label>
       <p>Mỗi dòng chọn mã thuốc danh mục hoặc tên thuốc bổ sung. Nhập liều và hướng dẫn sử dụng trong “Liều dùng”; nhập thời gian dùng riêng.</p>
       {rows.map((row, index) => <fieldset key={row}><legend>Thuốc {index + 1}</legend>
-        <label htmlFor={`${id}-drug-${row}`}>Mã thuốc danh mục<input id={`${id}-drug-${row}`} name={`drug-${row}`} maxLength={50} /></label>
+        <DrugPicker id={`${id}-drug-${row}`} name={`drug-${row}`} />
         <label htmlFor={`${id}-name-${row}`}>Tên thuốc bổ sung (khi không chọn mã)<input id={`${id}-name-${row}`} name={`name-${row}`} maxLength={255} /></label>
         <label htmlFor={`${id}-dose-${row}`}>Liều dùng<input id={`${id}-dose-${row}`} name={`dose-${row}`} required maxLength={100} /></label>
         <label htmlFor={`${id}-duration-${row}`}>Thời gian dùng<input id={`${id}-duration-${row}`} name={`duration-${row}`} required maxLength={100} /></label>
@@ -81,12 +120,12 @@ export function PrescriptionEntry({ path, reload }) {
         <label htmlFor={`${id}-stop-drug-${row}`}>Thuốc cần ngừng<input id={`${id}-stop-drug-${row}`} name={`stop-drug-${row}`} required maxLength={255} /></label>
         <label htmlFor={`${id}-stop-date-${row}`}>Ngừng từ ngày<input id={`${id}-stop-date-${row}`} name={`stop-date-${row}`} type="date" /></label>
         <label htmlFor={`${id}-stop-days-${row}`}>Thời gian ngừng (ngày)<input id={`${id}-stop-days-${row}`} name={`stop-days-${row}`} type="number" min={0} max={2147483647} step={1} /></label>
-        <label htmlFor={`${id}-purpose-${row}`}>Mục đích<select id={`${id}-purpose-${row}`} name={`purpose-${row}`}><option value="">Chưa ghi nhận</option>{['Test huyet thanh tu than', 'Test kich thich', 'Khac'].map((value) => <option key={value}>{value}</option>)}</select></label>
+        <label htmlFor={`${id}-purpose-${row}`}>Mục đích<select id={`${id}-purpose-${row}`} name={`purpose-${row}`}><option value="">Chưa ghi nhận</option>{STOP_PURPOSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label htmlFor={`${id}-purpose-detail-${row}`}>Ghi rõ nếu mục đích khác<input id={`${id}-purpose-detail-${row}`} name={`purpose-detail-${row}`} maxLength={255} /></label>
         <button type="button" onClick={() => setStops((items) => items.filter((item) => item !== row))}>Bỏ chỉ dẫn {index + 1}</button>
       </fieldset>)}
       <button type="button" disabled={stops.length >= 50} onClick={() => add(setStops)}>Thêm chỉ dẫn ngừng thuốc</button>
       <button type="submit">{mutation.pending ? 'Đang lưu…' : 'Lưu đơn thuốc'}</button>
-    </fieldset><MutationStatus mutation={mutation} reload={reload} />
-  </form></details>
+    </fieldset><MutationStatus mutation={mutation} reload={reload} readback={readback} />
+  </form>
 }

@@ -62,6 +62,13 @@ async function insertRecord(client, patientId, type) {
   return rows[0];
 }
 async function lockActivePatient(client, patientId, staffId) {
+  const { rows: patientRows } = await client.query(`SELECT p.ma_benh_nhan FROM public.benhnhan p
+    WHERE p.ma_benh_nhan = $1 AND EXISTS (
+      SELECT 1 FROM public.hosobenhan h
+      JOIN public.phienkham v ON v.ma_ho_so = h.ma_ho_so
+      WHERE h.ma_benh_nhan = p.ma_benh_nhan AND h.trang_thai IN ('draft', 'in_progress') AND v.ma_bac_si = $2
+    ) FOR NO KEY UPDATE OF p`, [patientId, staffId]);
+  if (!patientRows[0]) return null;
   const { rows } = await client.query(`SELECT h.ma_ho_so::text AS id FROM public.hosobenhan h
     WHERE h.ma_benh_nhan = $1 AND h.trang_thai IN ('draft', 'in_progress') AND EXISTS (
       SELECT 1 FROM public.phienkham v WHERE v.ma_ho_so = h.ma_ho_so AND v.ma_bac_si = $2
@@ -85,4 +92,19 @@ async function insertPrescription(client, recordId, visitId, input) {
   [rows[0].id, item.thuoc_can_ngung, item.ngung_tu_ngay, item.thoi_gian_ngung_ngay, item.muc_dich, item.muc_dich_khac_ghi_ro]);
   return rows[0].id;
 }
-module.exports = { insertFields, updateFields, checkStaffRoom, lockVisit, insertVisit, lockKnownPatient, insertRecord, historyRow, insertPrescription, lockActivePatient };
+async function lockPrescription(client, recordId, visitId, prescriptionId) {
+  const { rows } = await client.query(`SELECT d.ma_don_thuoc::text AS id, d.trang_thai_don AS status
+    FROM public.donthuoc d
+    WHERE d.ma_don_thuoc = $1 AND d.ma_ho_so = $2 AND d.ma_phien_kham = $3
+    FOR UPDATE OF d`, [prescriptionId, recordId, visitId]);
+  return rows[0] || null;
+}
+async function cancelPrescription(client, prescriptionId, recordId, visitId) {
+  const { rows } = await client.query(`UPDATE public.donthuoc d
+    SET trang_thai_don = 'HUY', thoi_diem_cap_nhat = CURRENT_TIMESTAMP
+    WHERE d.ma_don_thuoc = $1 AND d.ma_ho_so = $2 AND d.ma_phien_kham = $3 AND d.trang_thai_don = 'DANG_DIEU_TRI'
+    RETURNING d.ma_don_thuoc::text AS prescription_id, d.ma_ho_so::text AS record_id, d.ma_phien_kham::text AS visit_id, d.trang_thai_don AS status`,
+  [prescriptionId, recordId, visitId]);
+  return rows[0] || null;
+}
+module.exports = { insertFields, updateFields, checkStaffRoom, lockVisit, insertVisit, lockKnownPatient, insertRecord, historyRow, insertPrescription, lockPrescription, cancelPrescription, lockActivePatient };

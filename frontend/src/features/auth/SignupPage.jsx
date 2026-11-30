@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { requestApi } from '../../shared/api/business.js'
 import { useSession } from './context.js'
-import { isSessionActive, sessionHome } from './session.js'
+import { isSessionActive, isValidClientPassword, sessionHome } from './session.js'
 
 export function SignupPage() {
   const { session } = useSession()
@@ -15,8 +15,7 @@ export function SignupPage() {
     if (request.current || uncertain) return
     const form = new FormData(event.currentTarget), password = String(form.get('password'))
     if (password !== form.get('confirm')) { setError('Xác nhận mật khẩu chưa khớp.'); return }
-    const bytes = new TextEncoder().encode(password).length
-    if (bytes < 12 || bytes > 72) { setError('Mật khẩu cần dài từ 12 đến 72 byte.'); return }
+    if (!isValidClientPassword(password)) { setError('Mật khẩu cần dài từ 12 đến 72 byte và có ký tự khác khoảng trắng.'); return }
     const controller = new AbortController(); request.current = controller; setPending(true); setError('')
     try {
       const result = await requestApi('/auth/signup', { method: 'POST', signal: controller.signal, data: {

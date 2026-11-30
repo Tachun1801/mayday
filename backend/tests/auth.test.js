@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { createAuthModule, createLoginLimiter } = require('../src/modules/auth/auth');
 const { verifyBcryptPassword } = require('../src/modules/auth/auth.service');
+const { BCRYPT_COST, DUMMY_BCRYPT_HASH } = require('../src/shared/password-policy');
 const SECRET = 'synthetic-auth-test-secret-at-least-32-bytes';
 const PASSWORD = 'fixture-only-password';
 const HASH = bcrypt.hashSync(PASSWORD, 4);
@@ -36,6 +37,7 @@ test('login returns safe string IDs and HS256 JWT, with no hash or private accou
   assert.equal(result.user_info.person_id, account.person_id);
   assert.equal(result.user_info.patient_id, null);
   assert.deepEqual(result.user_info.permissions, ['fixture.read']);
+  assert.deepEqual(result.user_info.allowed_actions, ['read']);
   assert.doesNotMatch(JSON.stringify(result), /password_hash|is_active/);
   assert.ok(!JSON.stringify(result).includes(HASH));
   const claims = jwt.verify(result.token, SECRET, { algorithms: ['HS256'], issuer: 'mayday', audience: 'mayday-clients' });
@@ -117,15 +119,18 @@ test('loadPrincipal distinguishes account/person and rejects malformed IDs befor
   assert.equal(calls.length, before);
 });
 
-test('password verifier recognizes bcrypt and refuses plaintext/unsupported stored hashes', async () => {
+test('password verifier recognizes bcrypt, enforces cost-12 dummy hash and refuses plaintext/unsupported stored hashes', async () => {
+  assert.equal(BCRYPT_COST, 12);
+  assert.equal(bcrypt.getRounds(DUMMY_BCRYPT_HASH), BCRYPT_COST);
+  assert.match(DUMMY_BCRYPT_HASH, /^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/);
   assert.equal(await verifyBcryptPassword(PASSWORD, HASH), true);
   assert.equal(await verifyBcryptPassword('wrong', HASH), false);
   assert.equal(await verifyBcryptPassword(PASSWORD, PASSWORD), false);
 });
 
-test('login limiter bounds local attempts/source entries and expires them', () => {
+test('login limiter bounds local attempts/source entries, expires them and supports endpoint-specific messages', () => {
   let now = 0;
-  const limiter = createLoginLimiter({ now: () => now, maxEntries: 1, maxAttempts: 2, windowMs: 1000 });
+  const limiter = createLoginLimiter({ now: () => now, maxEntries: 1, maxAttempts: 2, windowMs: 1000, message: 'Too many registration attempts' });
   const response = { set() {}, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
   let passed = 0;
   const next = () => { passed += 1; };
@@ -134,6 +139,7 @@ test('login limiter bounds local attempts/source entries and expires them', () =
   limiter({ ip: 'synthetic-source' }, response, next);
   assert.equal(passed, 2);
   assert.equal(response.statusCode, 429);
+  assert.deepEqual(response.body, { message: 'Too many registration attempts', data: null });
   limiter({ ip: 'another-source' }, response, next);
   assert.equal(passed, 2);
   now = 1000;
@@ -172,6 +178,9 @@ test('auth HTTP contract returns safe envelopes and /me ignores client-selected 
   assert.equal(me.status, 200);
   const body = await me.json();
   assert.equal(body.data.user_info.account_id, account.account_id);
+  assert.deepEqual(body.data.user_info.permissions, ['fixture.read']);
+  assert.deepEqual(body.data.user_info.allowed_actions, ['read']);
+  assert.deepEqual(envelope.data.user_info.allowed_actions, ['read']);
   assert.ok(!JSON.stringify(body).includes(HASH));
   assert.ok(!JSON.stringify(body).includes('password_hash'));
 });

@@ -1,5 +1,7 @@
 # 13 — Sources and Provenance
 
+Nguồn đề bài bên dưới được đọc khi tạo context ngày 06/11/2026. Hiện checkout đã có code và DDL thật; dùng [API hiện hành](../current-api.md), [trạng thái](../project-report.md) và chỉ đạo owner mới nhất để xác định implementation. Các mô tả thiếu checkout/schema trong phiên export cũ chỉ là bối cảnh lịch sử.
+
 ## Sources actually consulted for this context package
 
 ### 11 DrMayDay slide decks in shared Drive folder

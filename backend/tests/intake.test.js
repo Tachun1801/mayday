@@ -88,7 +88,7 @@ test('intake invalid body does not acquire transaction connection', async () => 
   await assert.rejects(createIntakeService(pool)({ staff_id: '7' }, { ...body(), ma_bac_si: '8' }), (error) => error.status === 400);
   assert.equal(state.connections, 0);
 });
-test('intake partial write failure and deferred COMMIT failure both rollback', async () => {
+test('intake partial write failure, deferred COMMIT failure and transient lock conflicts rollback', async () => {
   for (const settings of [{ failOn: 'INSERT INTO public.phienkhamcap' }, { failCommit: true }]) {
     const { state, pool } = fakeDatabase(settings);
     await assert.rejects(createIntakeService(pool)({ staff_id: '7' }, body()), (error) => error.status === 400 && error.code === '2003' && !error.message.includes('private'));
@@ -97,4 +97,30 @@ test('intake partial write failure and deferred COMMIT failure both rollback', a
     assert.equal(state.released, 1);
     assert.equal(state.connections, 1);
   }
+  for (const code of ['40001', '40P01']) {
+    const pool = {
+      async connect() {
+        return {
+          async query(sql) {
+            if (sql.includes('FROM public.nhanvien')) throw Object.assign(new Error('private deadlock detail'), { code });
+            return { rows: [] };
+          },
+          release() {},
+        };
+      },
+    };
+    await assert.rejects(createIntakeService(pool)({ staff_id: '7' }, body()), (error) => error.status === 409 && error.code === '2003' && !error.message.includes('private'));
+  }
+  const internalUniquePool = {
+    async connect() {
+      return {
+        async query(sql) {
+          if (sql.includes('INSERT INTO public.nguoi')) throw Object.assign(new Error('sequence out of sync'), { code: '23505' });
+          return { rows: [{ branch_id: '4' }] };
+        },
+        release() {},
+      };
+    },
+  };
+  await assert.rejects(createIntakeService(internalUniquePool)({ staff_id: '7' }, body()), (error) => error.code === '23505' && !error.expose);
 });

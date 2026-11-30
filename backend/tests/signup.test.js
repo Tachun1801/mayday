@@ -22,8 +22,14 @@ function fixture({ fail = '', role = true } = {}) {
   return { calls, pool, signup: createSignupService(pool, '4', { hashPassword: async () => '$2b$12$synthetic-private-hash' }) };
 }
 test('patient signup rejects role/identity injection, malformed dates and bcrypt truncation', () => {
-  for (const body of [{ ...valid, role_id: '1' }, { ...valid, patient_id: '11' }, { ...valid, is_active: true }, { ...valid, password: 'short' }, { ...valid, password: 'é'.repeat(37) }, { ...valid, phone: '000' }, { ...valid, birth_date: '2026-02-30' }, { ...valid, gender: 'other' }]) assert.throws(() => validateSignup(body));
+  for (const body of [
+    { ...valid, role_id: '1' }, { ...valid, patient_id: '11' }, { ...valid, is_active: true },
+    { ...valid, password: 'short' }, { ...valid, password: '            ' }, { ...valid, password: '\t\n\r \u00a0\u2003\t\n\r \u00a0\u2003' },
+    { ...valid, password: 'valid-12-byte\0null' }, { ...valid, password: 'é'.repeat(37) },
+    { ...valid, phone: '000' }, { ...valid, birth_date: '2026-02-30' }, { ...valid, gender: 'other' },
+  ]) assert.throws(() => validateSignup(body));
   assert.equal(validateSignup(valid).phone, '0000000000');
+  assert.equal(validateSignup({ ...valid, password: '  kept-spaces  ' }).password, '  kept-spaces  ');
 });
 test('signup creates fresh person/patient/account atomically and never links by shared phone', async () => {
   const db = fixture(); const result = await db.signup(valid);

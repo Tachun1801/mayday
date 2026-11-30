@@ -1,9 +1,15 @@
+export { formatInterval } from '../../shared/ui/format-value.js'
+
 export function inputValue(value, rule) {
   if (value == null) return ''
   if (rule.type === 'boolean') return value ? 'true' : 'false'
   if (rule.type === 'timestamp') return typeof value === 'string' ? value : ''
   if (typeof value === 'object') {
-    if (rule.type !== 'interval') return ''
+    if (rule.type !== 'interval' || Array.isArray(value)) return ''
+    const proto = Object.getPrototypeOf(value)
+    if (proto !== Object.prototype && proto !== null) return ''
+    const allowed = new Set(['years', 'months', 'days', 'hours', 'minutes', 'seconds', 'milliseconds'])
+    if (Object.keys(value).some((key) => !allowed.has(key))) return ''
     const { years = 0, months = 0, days = 0, hours = 0, minutes = 0, seconds = 0, milliseconds = 0 } = value
     if ([years, months, days, hours, minutes, seconds, milliseconds].some((n) => !Number.isFinite(n) || n < 0)) return ''
     return `P${years}Y${months}M${days}DT${hours}H${minutes}M${seconds + milliseconds / 1000}S`

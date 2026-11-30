@@ -1,12 +1,12 @@
-# Contract hiện hành theo database — 2026-11-07
+# API hiện hành — 30/11/2026
 
-> Contract đã đồng bộ signup, first-contact và media ngày 2026-11-07. Nghiệm thu tự động dùng fake DB/provider; xem [báo cáo](project-report.md) và [runbook](production-runbook.md) cho giới hạn vận hành.
-
-Tài liệu này ghi contract code đang triển khai, không đổi các worksheet nguồn. Owner đã chấp nhận contract theo schema hiện tại, giữ nguyên API đang chạy và giữ rõ capability thiếu persistence/provider. Đã đọc lại workbook `api` qua Google Drive ngày 2026-11-07, các tab create/update record, prescriptions, daily UAS, admin update, history/summary và labs (A1:L55 hoặc A1:L65). Bản cũ dùng English tables, template/answers/completed_at và thuốc có frequency/instruction riêng không thể ánh xạ không mất dữ liệu sang DDL hiện tại; các API mới dưới đây không giả nhận/lưu chúng.
+Contract dưới đây lấy theo routes/service/DDL hiện tại. Test riêng của dự án bám contract này, không sửa endpoint/policy để khớp workbook hoặc repo test khác. [Trạng thái](project-report.md), [quy tắc](clinical-policy.md), [kiểm thử](testing.md).
 
 ## Quy ước chung
 
 Prefix `/api/v1`. Bearer JWT. Thành công `{code:"1000",message:"OK",data:...}`; create HTTP201, update/read HTTP200. Không tự chuyển sang code1001. Bigint ID là string; numeric là decimal string khi ghi và theo parser mặc định pg khi đọc; boolean là boolean; date YYYY-MM-DD. Không blanket-stringify. PATCH chỉ đổi field có gửi; null xóa field nullable. Generated/identity/owner/doctor/type/status không thuộc writable fields trừ trường được chỉ ra rõ bên dưới. Status chỉ qua endpoint workflow đã có.
+
+Phản hồi `user_info` tại `POST /auth/login`, `GET /auth/me` và `PUT /auth/me` giữ nguyên `permissions: string[]` để tương thích ngược và bổ sung additive **`allowed_actions: string[]`** (tính trên server bằng cùng logic đánh giá với `authorize(action)` theo `DEFAULT_ACTION_PERMISSIONS` hoặc override `RBAC_ACTION_PERMISSIONS`). Menu workspace và catalog pickers phía Web đọc theo `allowed_actions` và fail-closed khi thiếu trường này; backend vẫn kiểm tra `authorize(action)` + resource scope ở mọi request.
 
 ## Web bệnh nhân — owner yêu cầu 2026-11-07
 
@@ -35,19 +35,43 @@ Lỗi validation/constraint: HTTP400/code2003; capability: 403/3101; resource ng
 | GET /catalogs/wheal-characteristics | catalogs.read | Danh mục đặc điểm sẩn phù, phân trang |
 | GET /admin/roles/:id/permissions | permissions.read | `{items}`; tối đa1000 mapping, lớn hơn báo lỗi thay vì truncate |
 
-Các list clinical dùng page/limit hiện hành (default1/20, max100). GET record thêm `assigned_to_current_doctor` boolean để UI biết assignment; không thay backend capability enforcement. GET prescriptions giữ items và thêm `stop_instructions` theo chidanngungthuoc, date cast text. Auth/read APIs cũ giữ nguyên.
+Các list clinical dùng page/limit hiện hành (default1/20, max100). GET record và GET `/patients/:id/medical-records` thêm `has_visit` boolean (tính bằng `EXISTS (SELECT 1 FROM public.phienkham ...)` để phân biệt hồ sơ `draft` chờ tiếp nhận với hồ sơ `draft` đã được bác sĩ nhận ca). GET record thêm `assigned_to_current_doctor` boolean để UI biết assignment; không thay backend capability enforcement. GET prescriptions giữ items và thêm `stop_instructions` theo chidanngungthuoc, date cast text. Auth/read APIs cũ giữ nguyên.
 
 GET `/patients/:id/uas` giữ envelope/phân trang/field types. Bệnh nhân đọc lịch sử của mình kể cả legacy row chưa gắn hồ sơ; staff chỉ đọc row gắn `ma_ho_so_man` thuộc đúng hồ sơ mình được phân công. Có assignment trên một hồ sơ không mở UAS ở hồ sơ khác của cùng bệnh nhân. Row không gắn hồ sơ không hiện cho staff.
+
+Bổ sung đọc-chỉ (`T09-1`, action `uas.read`, chưa tính tổng tuần hoặc diễn giải lâm sàng):
+
+| Method/path | Action | Scope & Data |
+|---|---|---|
+| GET /patients/:id/uas-cycles | uas.read | Từ `v_chukytheodoiuas7`. Bệnh nhân đọc mọi chu kỳ của mình; staff chỉ đọc chu kỳ có ít nhất một nhật ký gắn hồ sơ `MAN` mà mình được phân công, và `so_ngay_hop_le` chỉ đếm ngày `HOP_LE` thuộc hồ sơ được phân công |
+| GET /medical-records/:id/uas-cycles | uas.read | Chỉ chu kỳ có nhật ký thuộc đúng hồ sơ `MAN` `:id` qua `recordScope`; `so_ngay_hop_le` chỉ đếm ngày `HOP_LE` gắn hồ sơ `:id` |
+| GET /medical-records/:id/uas-assessments | uas.read | Các bản ghi đã lưu từ `danhgiamucdohoatdongbenh` + `ngay_kham`/`lan_kham_thu` qua `recordScope` trên hồ sơ `MAN` `:id`; không tự tính hay suy diễn |
 
 ## Đăng ký bệnh nhân và tiếp nhận lần đầu
 
 Hai luồng chỉ bật khi backend cấu hình `PATIENT_SIGNUP_ROLE_ID` là existing patient role đã được owner duyệt. Không role ID từ client, không tạo role/grants/schema tự động.
 
-- POST `/auth/signup` public, body `{username,password,full_name,phone,birth_date?,gender?}`. Username trim≤100, full_name trim≤150, phone đúng10 chữ số, password12..72 UTF-8 bytes không NUL; ngày sinh hợp lệ không sau hôm nay UTC; gender Nam/Nu/null. Strict allowlist. Transaction tạo mới nguoi→benhnhan→taikhoan, bcrypt12, role từ config. HTTP201/code1000/data`{account_id,patient_id}` string. Không token tự động, OTP/phone verification hoặc link existing patient theo số điện thoại dùng chung. Conflict409/2003; limiter5 attempts/IP/minute, tối đa1000 nguồn/process.
+- POST `/auth/signup` public, body `{username,password,full_name,phone,birth_date?,gender?}`. Username trim≤100, full_name trim≤150, phone đúng10 chữ số, password12..72 UTF-8 bytes không NUL và có ít nhất 1 ký tự không phải khoảng trắng (không trim password trước bcrypt); ngày sinh hợp lệ không sau hôm nay UTC; gender Nam/Nu/null. Strict allowlist. Transaction tạo mới nguoi→benhnhan→taikhoan, bcrypt12, role từ config. HTTP201/code1000/data`{account_id,patient_id}` string. Không token tự động, OTP/phone verification hoặc link existing patient theo số điện thoại dùng chung. Conflict409/2003; limiter5 attempts/IP/minute, tối đa1000 nguồn/process.
 - POST `/patients/first-contact/lookup` cần staff + patients.write + records.write, body đúng `{username,phone}`. Username khớp không phân biệt hoa thường, phone khớp nguyên10 chữ số; chỉ active account có configured patient role và chưa có bất kỳ hồ sơ. HTTP200/data`{patient_id,full_name,birth_date,gender}`; không khớp/đã tiếp nhận dùng cùng404, không directory, không clinical data.
 - POST `/patients/:id/first-contact`, cùng hai capabilities và staff guard; body `{username,phone,record:{loai_benh_an:"CAP|MAN"},visit:{ngay_kham,ma_phong_kham?}}`. READ COMMITTED transaction khóa patient/account/person rồi SELECT occupancy mới; tạo đúng một record/subtype/visit/subtype, doctor từ caller, room cùng branch. HTTP201/data`{patient_id,record_id,visit_id,status:"draft"}`. Không tạo lại identity/account; concurrent winner nhận201, request sau409. Identity/role/active phải còn khớp lúc khóa.
 
 Lookup/intake chung limiter10 attempts/account/minute, tối đa1000 accounts/process,429 + Retry-After. Không phải distributed quota/persistent store. Web `/patients/first-contact` dành staff; signup API dùng cho Web `/register` và client bệnh nhân khác, không mobile app implementation. Sau phản hồi intake không rõ outcome, đọc danh sách hồ sơ được phân công trước khi thử tiếp; không tự tạo danh tính mới.
+
+## Bệnh nhân tự khai báo và hàng đợi bác sĩ tiếp nhận (`patient-consultations`)
+
+Luồng đề bài hỗ trợ trên schema hiện tại mà không tạo bảng mới hay tự tạo phiên khám giả trước khi bác sĩ nhận ca:
+
+| Method/path | Action | Body / data |
+|---|---|---|
+| POST /patient-consultations | records.write (patient principal) | `{record:{loai_benh_an:"CAP\|MAN",thoi_gian_khoi_phat_tuan?,tien_su_gia_dinh?,tien_su_gia_dinh_ghi_ro?,da_dieu_tri_truoc_kham?},personal_history?:{...pairedAllowlist}}` → 201 `{record_id,status:"draft"}` |
+| PATCH /patient-consultations/:id | records.write (owner patient) | `{record?:{...commonFields},personal_history?:{...pairedAllowlist}}` → 200 `{record_id}`; chỉ khi `trang_thai = 'draft'` và `has_visit = false` (409 nếu bác sĩ đã nhận ca) |
+| GET /patient-consultations/queue | patients.write + records.write (staff) | `{items:[{record_id,patient_id,full_name,loai_benh_an,status}],total,page,limit}` |
+| POST /patient-consultations/:id/accept | patients.write + records.write (staff) | `{visit:{ngay_kham,ma_phong_kham?}}` → 201 `{patient_id,record_id,visit_id,status:"draft"}` |
+
+- `POST /patient-consultations` và `PATCH /patient-consultations/:id` áp dụng ngữ nghĩa **PATCH một phần theo từng cặp** cho `personal_history` (`tiensubanthan`) và cặp `tien_su_gia_dinh` + `tien_su_gia_dinh_ghi_ro`: cặp không gửi giữ nguyên; cặp muốn sửa bắt buộc gửi đủ cả 2 trường (`true` hoặc `Co` đòi hỏi `_ghi_ro` có nội dung; `false`/`null` hoặc `Khong`/`Khong ro`/`null` đòi hỏi `_ghi_ro` là `null`; gửi thiếu 1 trường trong cặp trả `400` trước SQL). Xem ánh xạ cột chi tiết tại [Bản đồ trường tự khai](self-report-field-map.md); các trường triệu chứng/thuốc tự khai tổng quát chưa có cột tương ứng thuộc `B02` và không nhận giả.
+- `GET /patient-consultations/queue` liệt kê mọi hồ sơ `draft` chưa có bất kỳ `phienkham` trên database dùng chung với projection tối thiểu, không lộ thông tin lâm sàng/ảnh trước khi nhận ca.
+- `POST /patient-consultations/:id/accept` khóa `hosobenhan`, kiểm tra `draft` và `NOT EXISTS` phiên khám, xác minh phòng khám thuộc cùng chi nhánh của bác sĩ, rồi tạo phiên khám đầu tiên (`so_lan_kham = 1`) + subtype tương ứng trong cùng giao dịch. Hai bác sĩ bấm nhận cùng lúc: một người nhận `201`, người còn lại nhận `409`.
+- Khi bác sĩ chuyển trạng thái hồ sơ từ `draft` sang `in_progress` bằng `PATCH /medical-records/:id/status` với body `{status:"in_progress"}`, server ghi nguyên tử `thoi_diem_kham_lan_dau = COALESCE(thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP)` mà không ghi đè mốc đã có. Hoàn tất dùng cùng endpoint với `{status:"completed"}`.
 
 ## Patient, hồ sơ và phiên khám
 
@@ -63,7 +87,7 @@ Owner chốt: bác sĩ chỉ tạo tái khám trên hồ sơ đã được phân
 | PATCH /medical-records/:id/clinical/:section | records.write | Field patch của một trong bốn bảng tiền sử/hoàn cảnh/nhiễm trùng → `{record_id}` |
 | POST /medical-records/:id/visits/:visitId/details/:kind | records.write | Field object cho vitals/acute-lesions/chronic-lesions → `{record_id,visit_id}`; thêm lần ghi nhận, không thay/xóa lịch sử |
 
-Writable allowlists/type/enum/bounds chính xác: backend `src/modules/clinical/clinical-fields.js`. Được cố định từ DDL local, không schema discovery/runtime form engine. Tiền sử bản thân và các đợt trước chỉ MAN; nhiễm trùng chỉ CAP; hoàn cảnh dị ứng theo hosobenhan cả hai loại. Loại hồ sơ/visit/subtype lấy từ DB. Không nhận `diem_aas7` khi scope/thang AAS chưa chốt. Personal identity và patient subtype giữ riêng; ma_his là text unique, không phải ID số hoặc foreign key. Phone không unique.
+Writable allowlists/type/enum/bounds chính xác: backend `src/modules/clinical/clinical-fields.js`. Được cố định từ DDL local, không schema discovery/runtime form engine. Tiền sử bản thân (`personal-history` / `tiensubanthan`) và hoàn cảnh dị ứng (`allergy-context`) hỗ trợ cả CAP và MAN theo FK `hosobenhan`; các đợt trước (`previous-episodes`) chỉ MAN; nhiễm trùng (`infections`) chỉ CAP. Loại hồ sơ/visit/subtype lấy từ DB. Không nhận `diem_aas7` khi scope/thang AAS chưa chốt. Personal identity và patient subtype giữ riêng; ma_his là text unique, không phải ID số hoặc foreign key. Phone không unique.
 
 Mọi write record/child khóa hosobenhan trước, cùng thứ tự với workflow complete. Visit-specific writes còn khóa và xác minh ma_bac_si của đúng visit. Cấp số lần khám dưới parent lock và existing UNIQUE. Tạo cha/subtype trong cùng transaction với deferred FK. Không sửa ngày điều trị khi complete, không invent completed_at. Date visit và doctor của phiên hiện hữu không đổi qua editor.
 
@@ -75,15 +99,31 @@ POST `/medical-records/:id/visits/:visitId/prescriptions`, action records.write,
 
 - Body `{ngay_ke_don,ghi_chu_dieu_tri?,items:[{ma_thuoc?,ten_thuoc_bo_sung?,lieu_dung,thoi_gian_dung}],stop_instructions?:[{thuoc_can_ngung,ngung_tu_ngay?,thoi_gian_ngung_ngay?,muc_dich?,muc_dich_khac_ghi_ro?}]}`.
 - 1..50 items; đúng một trong ma_thuoc/ten_thuoc_bo_sung. Liều/thời gian nonblank, max100; mã max50, tên bổ sung max255. Stop instructions tối đa50, mục đích enum DDL; Khac bắt buộc detail và các mục đích khác không nhận detail. Days integer >=0.
-- Response `{prescription_id,record_id}`. Header + items + stop instructions atomic. Không tự cấp thuốc/liều, tách/ghép field clinical âm thầm hoặc áp một đơn/hồ sơ. Trạng thái mới dùng default DDL; chưa sửa/hủy đơn đã lưu.
+- Response `{prescription_id,record_id}`. Header + items + stop instructions atomic. Không tự cấp thuốc/liều, tách/ghép field clinical âm thầm hoặc áp một đơn/hồ sơ. Trạng thái mới dùng default DDL (`DANG_DIEU_TRI`).
+- **Hủy đơn thuốc đang điều trị (`PATCH /medical-records/:id/visits/:visitId/prescriptions/:prescriptionId/cancel`, action `records.write`, `N04`):** đúng bác sĩ phụ trách phiên khám trên hồ sơ còn `draft`/`in_progress`, body `{}` (từ chối field lạ; schema không có cột lý do hủy hay bảng lịch sử sửa đơn), khóa `hosobenhan (FOR UPDATE) → phienkham (FOR UPDATE) → donthuoc (FOR UPDATE)`, chỉ chuyển `trang_thai_don` từ `'DANG_DIEU_TRI'` sang `'HUY'` (`409/4009` nếu đơn đã `'HUY'` hoặc `'HOAN_THANH'`). Response `200`: `{prescription_id, record_id, visit_id, status: "HUY"}`.
 
 POST `/medical-records/:id/visits/:visitId/labs`, action records.write, cùng assignment/state policy: body `{result:{...},detail:{...}}`, response `{result_id,record_id}`. Loại CAP/MAN suy từ visit đã khóa; header/subtype atomic. Numeric(12,4) giữ precision; NLR/PLR/generated không writable. Đây là nhập kết quả, **không phải lab ordering**; chưa sửa kết quả đã lưu, duyệt/ký hoặc nghiệm pháp mở rộng.
 
-## Daily UAS
+## Thang đo lâm sàng mạn tính & Sàng lọc báo động đỏ (`N03a–N03d`)
 
-Owner duyệt phạm vi giới hạn: POST `/uas/daily`, action `uas.write`, principal phải có patient_id. Body `{ma_ho_so_man,ngay_cham_diem,diem_san_phu_hss,diem_ngua_iss}`. Chỉ **hôm nay theo Asia/Ho_Chi_Minh**, integer0..3; hồ sơ MAN của chính bệnh nhân còn draft/in_progress; khóa parent chống completion race. Identity không từ body. Không note, cycle ID, total hoặc status do client gửi. DB tính diem_uas_ngay; response `{id,ngay_cham_diem,diem_san_phu_hss,diem_ngua_iss,diem_uas_ngay}`.
+Trên hồ sơ `MAN` thuộc phạm vi `recordScope` (bệnh nhân sở hữu hoặc bác sĩ được phân công), action `records.read`:
 
-Unique bệnh nhân/ngày xử lý tại DB →409/5002. Không nhập bù/sửa/xóa, tạo chu kỳ/tổng hợp/đánh giá tuần. Web `/portal/uas` dùng contract này. Default action mapping dùng quyền manage_medical_records đã có; deployment phải cấu hình RBAC_ACTION_PERMISSIONS phù hợp quyền patient thực tế, không mặc định mọi patient đều có capability chỉ vì là owner.
+- `GET /medical-records/:id/proms`: đọc `ketquaproms` gắn `phienkhamman` (`uct_diem`, `aect_diem`, `act_diem_legacy`, `dlqi_diem`, `cu_q2ol_diem`).
+- `GET /medical-records/:id/aas`: đọc `nhatkyaashangngay` gắn đúng `ma_ho_so_man = :id` (`co_dot_sung_phu`, 4 điểm thành phần `0..3` và `diem_aas_ngay` sinh sẵn; không lộ dòng `ma_ho_so_man IS NULL` hoặc thuộc hồ sơ khác, không tự suy `diem_aas7` `0..105`).
+- `GET /medical-records/:id/provocation-tests`: đọc `phiennghiemphapkichthich` gắn `phienkhamman` kèm danh sách con `items` từ `chitietketquanghiemphap` + `loainghiemphap`.
+- **`N03a` Nhập PROMs (`POST /medical-records/:id/visits/:visitId/proms`, action `records.write`):** bác sĩ phụ trách phiên khám `MAN` đang `draft`/`in_progress`; ít nhất 1 trong 5 thang điểm (`uct_diem` `0..16`, `aect_diem` `0..16`, `act_diem_legacy` `0..16`, `dlqi_diem` `0..30`, `cu_q2ol_diem` decimal `(5,2) >= 0`). Response `201`: `{prom_id, visit_id}`.
+- **`N03b` Ghi nhật ký AAS hàng ngày (`POST /aas/daily`, action `uas.write`):** chỉ bệnh nhân sở hữu hồ sơ `MAN` đang `draft`/`in_progress`; `ngay_theo_doi` chỉ **hôm nay (`Asia/Ho_Chi_Minh`)**; khi `co_dot_sung_phu = true` bắt buộc đủ 4 điểm integer `0..3` (`muc_kho_chiu`, `han_che_hoat_dong`, `anh_huong_ngoai_hinh`, `do_nang_tong_the`), khi `false` bắt buộc cả 4 là `null`; unique `(ma_benh_nhan, ngay_theo_doi)` → `409/2003`; DB sinh `diem_aas_ngay` (không tính `diem_aas7`). Response `201`: `{id, ngay_theo_doi, co_dot_sung_phu, diem_aas_ngay}`.
+- **`N03c` Danh mục & phiên nghiệm pháp kích thích:**
+  - `GET /catalogs/provocation-types` (action `catalogs.read`, phân trang): đọc `loainghiemphap` (`ma_nghiem_phap`, `ten_nghiem_phap`, `phuong_phap_thuc_hien`, `thoi_gian_chuan`, `la_can_nguyen_khac`).
+  - `POST /medical-records/:id/visits/:visitId/provocation-tests` (action `records.write`): bác sĩ phụ trách phiên khám `MAN` đang `draft`/`in_progress`; 1 phiên/1 lần khám (`uq_phien_nghiem_phap_phien_kham` → `409/2003`), khóa danh mục `loainghiemphap (FOR SHARE)` để suy `la_can_nguyen_khac` server-side và lưu `phiennghiemphapkichthich` + `1..50` dòng `chitietketquanghiemphap` trong 1 transaction (`ket_qua` `'Duong tinh' | 'Am tinh'`, không cho nhập đồng thời ngưỡng số và ngưỡng chữ, bắt buộc `don_vi_do` khi có ngưỡng, NRS `0..10`). Response `201`: `{provocation_id}`.
+- **`N03d` Sàng lọc báo động đỏ (`POST /red-flag-screenings`, action `records.write`; `GET /red-flag-screenings/me`, action `records.read`):** chỉ mở cho bệnh nhân (`principal.patient_id`, từ chối staff-only và không mở toàn bộ bảng cho bác sĩ vì `sanglocbaodongdo` không có FK hồ sơ/phiên khám). Gồm 4 cờ `boolean`, tùy chọn UUID `ma_phien_ung_dung`, kiểm `ck_sanglocbaodongdo_xac_nhan` và `ck_sanglocbaodongdo_goi_cap_cuu`, DB sinh `co_nguy_co_phan_ve` và `ket_qua_dieu_huong` (`'NGUY_CO_PHAN_VE' | 'CHUYEN_BUOC_1'`). Không hardcode số điện thoại hay lời khuyên điều trị.
+
+## Daily UAS và Chu kỳ UAS7 (`T09-1` + `T09-2` + `K02` + `N02` preview phạm vi hồ sơ)
+
+- **Tạo chu kỳ 7 ngày (`POST /medical-records/:id/uas-cycles`, action `uas.write`):** principal phải có `patient_id` và sở hữu hồ sơ `MAN` đang `draft`/`in_progress`. Body `{"ngay_bat_dau":"YYYY-MM-DD"}` (phải đúng **hôm nay theo `Asia/Ho_Chi_Minh`**); server tự tính `ngay_ket_thuc = ngay_bat_dau + 6`, khóa `benhnhan (FOR NO KEY UPDATE)` → `hosobenhan (FOR UPDATE)` để chống chồng lấn khoảng ngày cùng bệnh nhân (`409/2003`) và chống đua với `completed` (`409/4003`). Response `201`: `{cycle_id, ngay_bat_dau, ngay_ket_thuc, trang_thai_chu_ky}`.
+- **Ghi điểm UAS hàng ngày (`POST /uas/daily`, action `uas.write`):** principal phải có `patient_id`. Body `{ma_ho_so_man, ngay_cham_diem, diem_san_phu_hss, diem_ngua_iss, ma_chu_ky?, trang_thai_dung_thuoc?}`. Chỉ **hôm nay theo `Asia/Ho_Chi_Minh`**, integer `0..3`; hồ sơ `MAN` của chính bệnh nhân còn `draft`/`in_progress`; khóa parent chống completion race. `ma_chu_ky` là tùy chọn (`null`/bỏ qua giữ nguyên hành vi lưu độc lập); khi gửi `ma_chu_ky` thì phải thuộc chính bệnh nhân (`404/4001` nếu không sở hữu), `trang_thai_chu_ky = 'DANG_THEO_DOI'` và `ngay_cham_diem` nằm trong `[ngay_bat_dau, ngay_ket_thuc]` (`409/2003` nếu ngoài khoảng/không hoạt động), server tự tính `ngay_thu_may_trong_chu_ky` (`1..7`). `trang_thai_dung_thuoc` tùy chọn (`null` hoặc `'KHONG_DUNG_THUOC' | 'DUNG_THUOC_DEU' | 'DUNG_THUOC_KHONG_DEU'`). Không nhận ghi chú, total hoặc status do client gửi. DB tính `diem_uas_ngay`; response `201`: `{id, ngay_cham_diem, diem_san_phu_hss, diem_ngua_iss, diem_uas_ngay, ma_chu_ky, ngay_thu_may_trong_chu_ky, trang_thai_dung_thuoc}`.
+- **Tổng hợp chỉ đọc chu kỳ theo phạm vi hồ sơ (`GET /medical-records/:id/uas-cycles/:cycleId/summary`, action `uas.read`, `N02` + `K02`):** chỉ đọc dữ liệu thực từ `chukytheodoiuas7` + `nhatkyuashangngay` gắn với `ma_ho_so_man = :id` (không JOIN `phienkham`, không truy vấn hay báo có nhật ký ở hồ sơ khác ngoài phạm vi); với nhân viên y tế, yêu cầu chu kỳ có ít nhất 1 nhật ký gắn với hồ sơ được phân công đó (`404/4001` nếu ngoài phạm vi). Trả `{cycle_id, record_id, ngay_bat_dau, ngay_ket_thuc, trang_thai_chu_ky, so_ngay_ghi_nhan_trong_ho_so, so_ngay_hop_le_trong_ho_so, so_ngay_khong_hop_le_trong_ho_so, so_ngay_thieu_trong_ho_so, du_7_ngay_hop_le_trong_ho_so, tong_hss_hop_le, tong_iss_hop_le, tong_uas_hop_le, uas7_chinh_thuc_trong_ho_so, theo_nhom_thuoc, days}` — cộng tổng riêng ngày `HOP_LE` thuộc đúng hồ sơ `:id` (`uas7_chinh_thuc_trong_ho_so = tong_uas_hop_le` chỉ khi đủ 7 ngày `HOP_LE`, ngược lại `null`), tách 4 nhóm (`KHONG_DUNG_THUOC`, `DUNG_THUOC_DEU`, `DUNG_THUOC_KHONG_DEU`, `chua_ghi_nhan_thuoc`), không tự điền `0` cho ngày thiếu và không thêm ngưỡng phân loại lâm sàng chưa duyệt.
+- Unique bệnh nhân/ngày xử lý tại DB → `409/5002`. Không nhập bù/sửa/xóa, không đóng chu kỳ, không tự tổng hợp hoặc lưu đánh giá tuần (`U04`/`U05` đang chờ policy lâm sàng / schema nguồn). Web `/portal/uas` dùng contract này. Default action mapping dùng quyền `manage_medical_records` đã có; deployment phải cấu hình `RBAC_ACTION_PERMISSIONS` phù hợp quyền patient thực tế, không mặc định mọi patient đều có capability chỉ vì là owner.
 
 ## Administration
 
@@ -120,6 +160,8 @@ Upload provider trước, sau đó khóa/recheck record trong DB transaction r�
 
 Action lesions.write: POST `/medical-records/:id/lesions` tạo đợt; POST `/:episodeId/locations`; POST `/:episodeId/photos`; PATCH `/:episodeId/photos/:photoId`. Chỉ scoped active MAN; khóa parent và kiểm tra same-record attachment/same-episode location. Episode bắt buộc `ten_dot_ton_thuong_da`; location bắt buộc `vi_tri_co_the`. Context optional theo [validator](../backend/src/modules/clinical/lesion-write.validation.js). Photo create nhận `ma_tep_dinh_kem`, optional `ma_vi_tri_ton_thuong`, `thoi_diem_chup` có timezone, `moc_tien_trien` start/peak/normal; optional NRS ngứa/đau/bỏng rát0..10 và `so_luong_not_san`≥0. PATCH chỉ milestone và các chỉ số trên; không thay linkage/URL/AI/AUAS/owner. Không hard-delete. Payload/metadata keys giữ tên DDL, bigint string.
 
-## Chưa hỗ trợ và bằng chứng
+## Phần chưa hỗ trợ và kiểm chứng
 
-Chưa form động/answers, notification/OTP/per-token blacklist, lab-request model hoặc AI/FCM; schema/provider không đủ, không storage thay thế. AAS/PROMs/screening/provocation và UAS cycle/backfill/edit/weekly còn gate chuyên môn. Backend mocks/race doubles không phải PostgreSQL write/concurrency acceptance. Browser CAP/MAN chạy Chrome thật với synthetic localhost API, không live backend/DB/provider E2E. Cloudinary synthetic smoke trước đó thành công và đã dọn asset. Không write/DDL remote hoặc deploy trong đợt hoàn thiện này. `npm run db:verify` chỉ đối chiếu metadata và role/grant catalogue; không tự cấp quyền.
+Form động/answers, OTP/FCM/history, per-token session revoke, phiếu chỉ định riêng và durable audit/idempotency chưa có persistence/provider đầy đủ. U05 thiếu provenance cycle; không backfill/edit/delete ngày, đóng/hủy cycle hoặc mở AI tự ý. Field tự khai hiện có đã làm, phần nháp/snapshot và triệu chứng/thuốc đầy đủ xem [field map](self-report-field-map.md).
+
+API/N03/K02 đã chạy qua PG riêng thật trong bộ 173 case; fingerprint schema trước/sau không đổi. Provider ảnh của suite là giả, không phải provider/live acceptance. DB chung tuyệt đối cấm ghi/DDL. Group isolation chưa chứng minh; [ranh giới DB](database-boundaries.md) và [quy tắc nghiệp vụ](clinical-policy.md) giữ các gate còn mở.

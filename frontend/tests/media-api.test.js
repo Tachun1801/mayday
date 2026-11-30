@@ -24,4 +24,6 @@ test('private content is fetched as bounded image blobs and 401 remains a contro
   await assert.rejects(invalid.fetchImage('/synthetic'))
   const unauthorized = createMediaClient({ async request() { throw { response: { status: 401 } } } })
   await assert.rejects(unauthorized.fetchImage('/synthetic'), (error) => error.status === 401 && !error.message.includes('Cloudinary'))
+  const throttled = createMediaClient({ async request() { throw { response: { status: 429, headers: { 'retry-after': '2' } } } } })
+  await assert.rejects(throttled.uploadImage('/synthetic', new File(['synthetic'], 'synthetic.png', { type: 'image/png' }), { token: 'synthetic' }), (error) => error.status === 429 && error.retryAfterSeconds === 2 && /2 giây/.test(error.message))
 })

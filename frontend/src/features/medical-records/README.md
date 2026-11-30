@@ -1,13 +1,19 @@
 # Hồ sơ và khám bệnh Web
 
+Hoàn thiện luồng chính 30/11: chuyển trạng thái, sửa bệnh án/phiên, đơn/kết quả cần `records.write`; upload cần `media.write`, tổn thương cần `lesions.write`, cùng assignment và trạng thái hiện hữu. Nghiệm pháp kiểm toàn bộ lịch sử theo phiên trước mở form; sau lưu/đối soát hoặc mở lại phiên đã có kết quả thì chuyển sang xem, không tạo lần hai. Nghiệm thu API/PG riêng và giới hạn provider: [Kiểm thử và nghiệm thu](../../../../doc/testing.md).
+
+Review 30/11: `chronic-scales.js` tạo context nghiệm pháp gồm record/visit/item_count/SHA-256 của payload canonical đầy đủ (tối đa 50 items), so numeric bằng chuỗi, không lưu raw clinical payload dài trong recovery store. Readback chờ matcher async, chỉ apply đúng phiên/nội dung. PROMs có thể có nhiều dòng giống điểm trong cùng phiên và thiếu operation key: mất response thì chỉ hiển thị candidate để đối soát, không xác nhận POST đã lưu hoặc mở khóa gửi lại từ dòng cũ. Success có ID vẫn làm trống riêng form; không auto retry hay hứa exactly-once.
+
 Staff routes `/medical-records`, `/:id`, `/:id/visits/:visitId`; chỉ assigned doctor có capability được sửa active record/own visit. Completed chỉ đọc; backend kiểm tra lại mọi thao tác.
 
 - RecordsPage/RecordWorkflow: danh sách, chi tiết và `draft → in_progress → completed`.
-- ClinicalEditor/editor-fields/clinical-form: form CAP/MAN cố định, dirty fields, giữ decimal/false/zero/null; không ghi generated hoặc field phân công.
-- ClinicalHistory/clinical-fields: tiền sử, phiên, sinh hiệu/tổn thương theo loại.
-- VisitEntry/ClinicalResults/clinical-details: nhập và xem đơn/kết quả, đúng field/unit/precision; chưa sửa/hủy/ký bản đã lưu.
-- LesionForms/LesionHistory: đợt/vị trí/ảnh MAN, attachment cùng record và milestone/NRS/count; viewer dùng public media API.
+- ClinicalEditor/editor-fields/clinical-form: form CAP/MAN cố định, dirty fields, giữ decimal/false/zero/null và định dạng hiển thị `interval`; không ghi generated hoặc field phân công.
+- ClinicalHistory/clinical-fields: tiền sử, phiên, sinh hiệu/tổn thương theo loại; mỗi section mở theo yêu cầu qua `DeferredDetails` và đồng bộ `refreshKey` giữa `HistoryEditor` với `RemoteTable`.
+- VisitEntry/ClinicalResults/clinical-details: nhập và xem đơn/kết quả, đúng field/unit/precision, sau khi tạo mới thành công chỉ làm trống riêng form vừa lưu (`generation + 1`) và refresh bảng đơn/kết quả mà không làm mất draft form anh em; `PrescriptionCancelAction` hỗ trợ hủy đơn `'DANG_DIEU_TRI' → 'HUY'` (`N04`); chưa hỗ trợ sửa/hủy/ký kết quả xét nghiệm đã lưu.
+- ChronicScalesForms.jsx & chronic-scales.js (`N03a`, `N03c`): trên `VisitPage` của phiên `MAN` còn mở do đúng bác sĩ phụ trách, cung cấp `PromsEntryForm` (`POST .../proms`) và `ProvocationTestEntryForm` (`POST .../provocation-tests`, chọn từ `ProvocationTypePicker` tại `/catalogs/provocation-types`, khóa nhập đồng thời ngưỡng số/chữ và gợi ý `can_nguyen_khac_ten`), đồng bộ `ChronicScalesSummary` qua `chronicRevision` mà không làm mất draft các editor anh em.
+- LesionForms/LesionHistory & RecordsPage: đợt/vị trí/ảnh MAN; form tạo ảnh của staff dùng `PagedChoice` chọn ảnh cùng hồ sơ (`recordPath/attachments`, đồng bộ `attachmentRevision` từ `MediaPanel` không làm mất draft đang nhập) và vị trí cùng đợt (`locations`, đồng bộ `locationRevision`), fail-closed khi thiếu `recordPath`, không nhập raw ID; giữ milestone/NRS/count và baseline edit qua readback; viewer dùng public media API.
+- UasSummary.jsx (`T09-1`, `N02`, `K02`, `N03`): `UasCyclesTable` (dùng chung với `PatientUas.jsx`) và `UasRecordSummary` hiển thị `UasCycleRecordPreview` phạm vi hồ sơ (gồm `tong_hss_hop_le`, `tong_iss_hop_le`, `tong_uas_hop_le`, `uas7_chinh_thuc_trong_ho_so`, bảng 4 nhóm `theo_nhom_thuoc`), `danhgiamucdohoatdongbenh` đã lưu và `ChronicScalesSummary` (`proms`, `aas`, `provocation-tests`) mở theo yêu cầu qua `DeferredDetails`, không thêm ngưỡng chẩn đoán lâm sàng chưa duyệt.
 
-Shared useMutation chống submit trùng, yêu cầu readback khi outcome không rõ; không tự retry POST. Prescription/lab details được dùng lại trong patient portal, không tự chỉ định điều trị. [Contract](../../../../doc/current-api.md).
+Shared useMutation + `ReadbackPanel` chống submit trùng, tách `conflict` (409) và `uncertain` (5xx/network/malformed) qua GET imperative thật; không tự retry POST. Prescription/lab details được dùng lại trong patient portal, không tự chỉ định điều trị. [Contract](../../../../doc/current-api.md).
 
-Tests clinical-form, record-workflow, rendering; browser CAP/MAN với fake API. Chưa form động/clinical policy mở rộng hoặc DB/provider E2E.
+Tests clinical-form, record-workflow, rendering; browser CAP/MAN/RECOVERY với fake API. Chưa form động/clinical policy mở rộng hoặc DB/provider E2E.

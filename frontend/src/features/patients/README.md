@@ -1,7 +1,7 @@
 # Bệnh nhân và tiếp nhận
 
-PatientsPage.jsx: danh sách/tìm kiếm/chi tiết/lịch sử bệnh nhân có phân trang. NewIntakePage.jsx: intake mới và hồ sơ mới cho bệnh nhân đã có phân công; intake-payload.js tạo payload allowlist, không nhận doctor/status tùy ý.
+PatientsPage.jsx: danh sách/tìm kiếm/chi tiết/lịch sử bệnh nhân có phân trang. NewIntakePage.jsx: intake mới giữ snapshot allowlist trong session recovery store khi outcome chưa rõ, đọc lại `/patients` tại chỗ và yêu cầu chọn bản ghi đã lưu trước khi reset form; intake-payload.js tạo payload allowlist, không nhận doctor/status tùy ý.
 
-FirstContactPage.jsx: `/patients/first-contact`, tra đúng username+phone để tiếp nhận người đăng ký chưa có hồ sơ; giữ identity từ lần lookup, chống submit trùng và không mở directory toàn cục. Backend quyết định assignment/branch/transaction.
+FirstContactPage.jsx: `/patients/first-contact`, khôi phục thao tác đang chờ đối soát từ `listUnresolved('first-contact')` trước khi yêu cầu lookup mới (vì bệnh nhân đã tạo hồ sơ sẽ trả 404 ở `/patients/first-contact/lookup`), đọc lại `/patients/:id/medical-records` tại chỗ và reset sạch `candidate`/`contact`/visit sau khi xác nhận. ConsultationQueuePage.jsx: `/consultations/queue`, hiển thị hàng đợi hồ sơ bệnh nhân tự gửi chờ tiếp nhận (`GET /patient-consultations/queue`), luôn giữ `Pagination` khi trang rỗng để quay lại trang trước, render panel phục hồi `PendingAcceptRecoveryCard` ở cấp trang từ `recovery.listUnresolved()` (độc lập với các dòng hàng đợi hiện tại, đối soát chính xác `/medical-records/:id` đòi hỏi `assigned_to_current_doctor === true && has_visit === true` chứ không chấp nhận hồ sơ khác khi POST 500), xử lý `POST /patient-consultations/:id/accept` và làm mới hàng đợi khi `409`. Backend quyết định assignment/branch/transaction.
 
-[Contract](../../../../doc/current-api.md). Tests intake-payload/render và browser CAP/MAN có lookup 403/404, reset, intake và readback; chưa DB thật.
+[Contract](../../../../doc/current-api.md). Tests intake-payload/render và browser CAP/MAN/RECOVERY có lookup 403/404, đối soát xuyên route, intake và readback; chưa DB thật.

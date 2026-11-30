@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { requestApi } from '../../shared/api/business.js'
 import { useSession } from './context.js'
+import { isValidClientPassword } from './session.js'
 
 export function ProfilePage() {
   const state = useResource('/auth/me')
@@ -12,48 +13,74 @@ export function ProfilePage() {
   const [pending, setPending] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const activeControllerRef = useRef(null)
+  const sessionRef = useRef(session)
+  useEffect(() => {
+    sessionRef.current = session
+  }, [session])
+  useEffect(() => () => {
+    activeControllerRef.current?.abort()
+  }, [])
   const user = state.data?.user_info
   async function saveProfile(event) {
     event.preventDefault()
-    if (pending) return
+    if (pending || !session?.id) return
+    const requestSessionId = session.id
+    const requestToken = session.token
     const form = new FormData(event.currentTarget)
     const data = { full_name: String(form.get('full_name')).trim() }
     if ('phone' in user) data.phone = String(form.get('phone')).trim()
     if ('birth_date' in user) data.birth_date = form.get('birth_date') || null
     if ('gender' in user) data.gender = form.get('gender') || null
+    const controller = new AbortController()
+    activeControllerRef.current = controller
     setPending('profile'); setError(''); setMessage('')
     try {
-      const result = await requestApi('/auth/me', { method: 'PUT', token: session.token, data })
+      const result = await requestApi('/auth/me', { method: 'PUT', token: requestToken, signal: controller.signal, data })
+      if (controller.signal.aborted || sessionRef.current?.id !== requestSessionId) return
       if (!result?.user_info) throw new Error('Không nhận được thông tin tài khoản đã cập nhật.')
-      updateUser(result.user_info)
+      updateUser(result.user_info, requestSessionId)
       state.retry()
       setMessage('Đã cập nhật thông tin cá nhân.')
     } catch (failure) {
-      if (failure.status === 401) signOut()
+      if (controller.signal.aborted || sessionRef.current?.id !== requestSessionId) return
+      if (failure.status === 401) signOut(requestSessionId)
       else setError(failure.message)
-    } finally { setPending('') }
+    } finally {
+      if (activeControllerRef.current === controller) activeControllerRef.current = null
+      if (!controller.signal.aborted && sessionRef.current?.id === requestSessionId) setPending('')
+    }
   }
   async function changePassword(event) {
     event.preventDefault()
-    if (pending) return
+    if (pending || !session?.id) return
+    const requestSessionId = session.id
+    const requestToken = session.token
     const form = new FormData(event.currentTarget)
     const oldPassword = String(form.get('old_password'))
     const newPassword = String(form.get('new_password'))
-    const size = new TextEncoder().encode(newPassword).length
-    if (size < 12 || size > 72) { setError('Mật khẩu mới cần dài từ 12 đến 72 byte.'); return }
+    if (!isValidClientPassword(newPassword)) { setError('Mật khẩu mới cần dài từ 12 đến 72 byte và có ký tự khác khoảng trắng.'); return }
     if (newPassword !== form.get('confirm_password')) { setError('Xác nhận mật khẩu chưa khớp.'); return }
+    const controller = new AbortController()
+    activeControllerRef.current = controller
     setPending('password'); setError(''); setMessage('')
     try {
       const result = await requestApi('/auth/change-password', {
-        method: 'POST', token: session.token, data: { old_password: oldPassword, new_password: newPassword },
+        method: 'POST', token: requestToken, signal: controller.signal, data: { old_password: oldPassword, new_password: newPassword },
       })
+      if (controller.signal.aborted || sessionRef.current?.id !== requestSessionId) return
       if (!result?.reauthenticate) throw new Error('Chưa xác nhận được đổi mật khẩu. Vui lòng kiểm tra lại.')
-      signOut()
-      navigate('/login', { replace: true, state: { notice: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại.' } })
+      if (signOut(requestSessionId)) {
+        navigate('/login', { replace: true, state: { notice: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại.' } })
+      }
     } catch (failure) {
-      if (failure.status === 401) signOut()
+      if (controller.signal.aborted || sessionRef.current?.id !== requestSessionId) return
+      if (failure.status === 401) signOut(requestSessionId)
       else setError(failure.message)
-    } finally { setPending('') }
+    } finally {
+      if (activeControllerRef.current === controller) activeControllerRef.current = null
+      if (!controller.signal.aborted && sessionRef.current?.id === requestSessionId) setPending('')
+    }
   }
   return <section><h1>Hồ sơ tài khoản</h1><ResourceState {...state} />
     {!state.loading && !state.error && user && <>

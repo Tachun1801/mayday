@@ -2,7 +2,7 @@
 
 > Repository-wide instructions for Codex and other coding agents.  
 > Project: DrMayDay — clinical management and chronic urticaria (mề đay) tracking.  
-> Updated: 2026-11-07.
+> Updated: 2026-11-30.
 > These instructions apply to the whole repository unless a more specific nested `AGENTS.md` exists. A nested file may refine local conventions but must not weaken security, database, or privacy requirements.
 
 ## 1. Mission and engineering boundaries
@@ -73,9 +73,11 @@ Keep unresolved material discrepancies in `doc/context/11_DECISIONS_AND_GAPS.md`
 
 ### 3.1. Database-first baseline — owner decision, 2026-11-06
 
+**Latest owner correction, 2026-11-30 (confirmed after the READ ONLY correction):** The private PostgreSQL copy may be used as a normal development/test database, including INSERT/UPDATE/DELETE and business write tests. Its schema must remain unchanged: no DDL, migrations, schema/grant changes or replacement storage. The shared PostgreSQL database remains strictly READ ONLY: no data writes or schema changes. Keep development pointed at the verified private copy; never fall back to the shared database. This supersedes the earlier prohibition on writes to the private copy, not the shared-database prohibition.
+
 **Current full-project implementation constraint (owner reaffirmed): do not modify, add or delete database tables or otherwise change the schema. Build against the existing database. Unsupported persistence requirements remain explicit gaps; do not create replacement storage or migrations.**
 
-**Owner authorization, 2026-11-07 (resumed after a requested stop): agent may INSERT needed data into the existing database. Never UPDATE, DELETE, TRUNCATE, MERGE or use ON CONFLICT DO UPDATE against existing remote data; never add/alter/drop columns, tables or other schema objects.** This supersedes the prior blanket no-remote-writes restriction only for authorized additive data operations. Keep discovery/checks READ ONLY and tests mocked unless an explicit real-data test scope is established; do not seed unrelated accounts/clinical fixtures or delete data for cleanup. The patient-role activation inserted one missing existing role-permission link using ON CONFLICT DO NOTHING; see doc/project-report.md and backend/scripts/README.md. Preserve authorization/ownership checks, existing data and credentials. SQL SELECT row locks/transaction control are not data edits. Existing application API edit workflows are not changed by this operator-task authorization.
+**Owner override, 2026-11-28 (supersedes 2026-11-07 INSERT authorization): NEVER modify the shared PostgreSQL database in any way.** Do not execute `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `MERGE`, or any DDL (`CREATE`/`ALTER`/`DROP`), migrations, seeds, or live-DB write tests against the shared database. All agent checks against the shared database must be strictly `READ ONLY`; all automated tests must use mocks or synthetic local fixtures. See also `.agents/rules/no-db-modifications.md`.
 
 - Read **`doc/mayday.sql`** for the local schema baseline. If authorized read-only metadata later shows drift, report the difference and establish the current schema before dependent work; do not assume the dump and remote DB are identical.
 - The inspected dump contains **44 tables**, primarily with Vietnamese names, and the view `v_chukytheodoiuas7`. Recheck the actual DDL when it changes; older context files were written without access to this dump.

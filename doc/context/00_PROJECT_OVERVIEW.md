@@ -1,9 +1,11 @@
 # 00 — Tổng quan DrMayDay
 
-DrMayDay quản lý khám và theo dõi mề đay cấp/mạn. Nhóm dùng: bác sĩ/nhân viên y tế, quản trị và bệnh nhân; Web bệnh nhân được owner yêu cầu ngày 07/11/2026, mobile thuộc workstream riêng.
+DrMayDay quản lý khám và theo dõi mề đay cấp/mạn. Web cho bác sĩ/nhân viên/quản trị và cổng bệnh nhân `/portal`; mobile là workstream riêng, AI ngoài phạm vi hiện tại.
 
-Backend Node.js/Express 5 CommonJS, frontend React 19/Vite/JSX ESM, React Router và Axios. Kiến trúc modular monolith, feature-first/layer-inside; frontend → HTTP JSON → backend → PostgreSQL hiện có qua một pg.Pool. Cloudinary là adapter media riêng tư đang có; FCM/OTP/AI chưa tích hợp đầy đủ. Model AI do nhóm khác phụ trách.
+Backend Express 5/CommonJS, frontend React 19/Vite/JSX/React Router/Axios, Node 24+. Modular monolith feature-first, frontend → HTTP JSON `/api/v1` → backend → pg.Pool PostgreSQL. Chỉ backend có DB credentials; Cloudinary adapter phục vụ private media.
 
-Database-first theo 44 bảng và view trong `doc/mayday.sql`. Không tự thay schema, migration, seed hoặc dựng DB thay thế. Owner chỉ cho phép operator INSERT dữ liệu cần thiết; discovery READ ONLY/tests mocked, không sửa/xóa remote data. Frontend không chứa DB credentials. Chi tiết [quyết định](11_DECISIONS_AND_GAPS.md), quy tắc đầy đủ ở AGENTS.md.
+Database-first theo 44 bảng và view trong `doc/mayday.sql`, file hiện chỉ còn cấu trúc. Không tự thay schema/migrations/import dump. DB riêng được ghi dữ liệu/test, không đổi cấu trúc; DB chung cấm ghi và đổi cấu trúc. Development trỏ bản riêng được xác minh, không fallback. HTTP writes mặc định false, chỉ opt-in trên bản riêng qua guard.
 
-Web staff khám/quản trị; `/portal` cho bệnh nhân xem dữ liệu của mình, UAS và media/lesions theo quyền. Form CAP/MAN hiện cố định, không phải dynamic form engine. [Báo cáo](../project-report.md) là nguồn trạng thái chức năng; [current-api](../current-api.md) là contract code; [scope](01_SCOPE_AND_REQUIREMENTS.md) giữ yêu cầu nguồn.
+Luồng chính đã có: signup/login/profile/password, tự khai CAP/MAN và ảnh trước nhận, queue/accept, record/visit/clinical content, prescription/lab results, UAS7/cycle, N03, media/lesion và quản trị theo quyền. Form CAP/MAN cố định, chưa dynamic form engine; không coi clinical code là phê duyệt chuyên môn hoặc group isolation.
+
+[Trạng thái chức năng](../project-report.md), [API](../current-api.md), [kiểm thử](../testing.md) là nguồn hiện hành. Checkpoint 30/11: 173 API case trên PG riêng, 204 backend unit, 66 frontend unit, năm browser synthetic; fingerprint schema trước/sau không đổi. Provider ảnh trong bộ API là giả, live hosting chưa đối chiếu.

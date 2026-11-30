@@ -10,7 +10,11 @@ async function lockAssignedRecord(client, recordId, staffId) {
 }
 
 async function updateAssignedStatus(client, recordId, staffId, previousStatus, status) {
-  const { rows } = await client.query(`UPDATE public.hosobenhan h SET trang_thai = $4
+  const { rows } = await client.query(`UPDATE public.hosobenhan h SET trang_thai = $4,
+      thoi_diem_kham_lan_dau = CASE
+        WHEN $4 = 'in_progress' THEN COALESCE(h.thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP)
+        ELSE h.thoi_diem_kham_lan_dau
+      END
     WHERE h.ma_ho_so = $1 AND h.trang_thai = $3 AND EXISTS (
       SELECT 1 FROM public.phienkham v
       WHERE v.ma_ho_so = h.ma_ho_so AND v.ma_bac_si = $2
@@ -19,4 +23,12 @@ async function updateAssignedStatus(client, recordId, staffId, previousStatus, s
   return rows[0] || null;
 }
 
-module.exports = { lockAssignedRecord, updateAssignedStatus };
+function createRecordWorkflowRepository(client) {
+  return {
+    lockAssigned: (recordId, staffId) => lockAssignedRecord(client, recordId, staffId),
+    updateAssignedStatus: (recordId, staffId, previousStatus, status) =>
+      updateAssignedStatus(client, recordId, staffId, previousStatus, status),
+  };
+}
+
+module.exports = { lockAssignedRecord, updateAssignedStatus, createRecordWorkflowRepository };

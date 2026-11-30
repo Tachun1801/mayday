@@ -64,6 +64,22 @@ function createClinicalService(pool) {
       await patient(principal, id);
       return serialize(await available().uas(principal, id, paging));
     },
+    uasCycles: async (principal, id, paging) => {
+      await patient(principal, id);
+      return serialize(await available().uasCycles(principal, id, paging));
+    },
+    recordUasCycles: (principal, id, paging) => recordList('recordUasCycles', principal, id, paging),
+    uasAssessments: (principal, id, paging) => recordList('uasAssessments', principal, id, paging),
+    recordUasCycleSummary: async (principal, id, cycleId) => {
+      const rec = await record(principal, id);
+      if (rec.loai_benh_an !== 'MAN') throw new HttpError(404, '4001', 'UAS cycle not found');
+      const result = await available().recordUasCycleSummary(principal, id, cycleId);
+      if (!result) throw new HttpError(404, '4001', 'UAS cycle not found');
+      return serialize(result);
+    },
+    proms: (principal, id, paging) => recordList('proms', principal, id, paging),
+    aas: (principal, id, paging) => recordList('aas', principal, id, paging),
+    provocationTests: (principal, id, paging) => recordList('provocationTests', principal, id, paging),
     drugs: async (paging, search) => serialize(await available().drugs(paging, search)),
     whealCharacteristics: async (paging) => serialize(await available().whealCharacteristics(paging)),
   };

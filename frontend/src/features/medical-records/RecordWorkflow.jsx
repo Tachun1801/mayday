@@ -1,41 +1,85 @@
 import { useEffect, useRef, useState } from 'react'
 import { requestApi } from '../../shared/api/business.js'
+import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useSession } from '../auth/context.js'
+import { hasAllowedAction } from '../auth/session.js'
 import { nextRecordAction, validateStatusResponse } from './record-workflow.js'
+
+const VALID_RECORD_STATUSES = new Set(['draft', 'in_progress', 'completed'])
+
+function isValidReloadedRecord(data, expectedRecordId) {
+  return Boolean(
+    data &&
+    typeof data === 'object' &&
+    !Array.isArray(data) &&
+    String(data.ma_ho_so) === String(expectedRecordId) &&
+    VALID_RECORD_STATUSES.has(data.trang_thai),
+  )
+}
 
 export function RecordWorkflow({ record, onChanged }) {
   const { session, signOut } = useSession()
+  const latch = useMutationRecovery(`/medical-records/${record.ma_ho_so}`).forKey('workflow-status')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [requiresReload, setRequiresReload] = useState(false)
   const request = useRef(null)
-  useEffect(() => () => request.current?.abort(), [])
+  const readbackRef = useRef(null)
+
+  useEffect(() => () => {
+    const activeWrite = request.current
+    if (activeWrite) {
+      request.current = null
+      if (activeWrite.writeToken) activeWrite.latch.finishUncertain(activeWrite.writeToken)
+      activeWrite.controller.abort()
+    }
+    const activeReadback = readbackRef.current
+    if (activeReadback) {
+      readbackRef.current = null
+      activeReadback.controller.abort()
+      activeReadback.latch.invalidateEvidence(activeReadback.token)
+    }
+  }, [])
+
   const action = nextRecordAction(record.trang_thai)
   if (record.trang_thai === 'completed') return <p role="status">Hồ sơ đã hoàn tất.</p>
-  if (!action || !session?.user.staff_id || record.assigned_to_current_doctor === false) return null
+  if (!action || !session?.user.staff_id || !hasAllowedAction(session.user, 'records.write') || record.assigned_to_current_doctor === false) return null
+  const isBusy = pending || latch.inFlight
+  const requiresReload = latch.locked
+
   async function submit(event) {
     event.preventDefault()
-    // The ref closes the gap before React renders disabled controls.
-    if (request.current || requiresReload) return
+    if (request.current || isBusy || requiresReload) return
+    const writeToken = latch.reserveWrite({ target: action.status })
+    if (!writeToken) return
+    const expectedSessionId = session?.id
+    const requestToken = session?.token
     const controller = new AbortController()
-    request.current = controller
+    request.current = { controller, writeToken, latch }
     setPending(true)
     setError('')
     try {
       const data = await requestApi(`/medical-records/${encodeURIComponent(record.ma_ho_so)}/status`, {
-        method: 'PATCH', token: session.token, data: { status: action.status }, signal: controller.signal,
+        method: 'PATCH', token: requestToken, data: { status: action.status }, signal: controller.signal,
       })
       if (controller.signal.aborted) return
       validateStatusResponse(data, record.ma_ho_so, action.status)
-      onChanged(action.status)
+      request.current = null
+      latch.finishSaved(writeToken, { resetForm: false })
+      try {
+        await onChanged(action.status)
+      } catch {
+        latch.markRefreshFailed()
+        setError('Đã cập nhật trạng thái nhưng chưa tải lại được hồ sơ. Vui lòng kiểm tra lại dữ liệu.')
+      }
     } catch (failure) {
       if (controller.signal.aborted) return
-      if (failure.status === 401) signOut()
+      request.current = null
+      if (failure.status === 401) signOut(expectedSessionId)
       else {
         setError(failure.message)
-        // A timeout can arrive after COMMIT. Require readback before another
-        // mutation, including after a concurrent transition or malformed reply.
-        setRequiresReload(true)
+        if (failure.status === 409) latch.finishConflict(writeToken)
+        else if (![400, 403, 404, 429].includes(failure.status)) latch.finishUncertain(writeToken)
+        else latch.finishRejected(writeToken)
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -44,11 +88,57 @@ export function RecordWorkflow({ record, onChanged }) {
       }
     }
   }
-  return <form className="record-workflow" onSubmit={submit} aria-busy={pending}>
+
+  async function handleReload() {
+    if (!requiresReload || latch.readbackPending) return
+    const controller = new AbortController()
+    const token = latch.beginReadback(controller)
+    if (!token) return
+    readbackRef.current = { controller, token, latch }
+    setError('')
+    try {
+      const refreshed = await onChanged(undefined, { signal: controller.signal })
+      if (controller.signal.aborted) {
+        latch.reportReadback(token, 'aborted')
+        return
+      }
+      if (!isValidReloadedRecord(refreshed, record.ma_ho_so)) {
+        throw new Error('Phản hồi tải lại hồ sơ không hợp lệ.')
+      }
+      if (!latch.reportReadback(token, 'success')) return
+      if (latch.conflict) latch.completeConflict(token)
+      else latch.confirmSaved(token, { resetForm: false })
+      setError('')
+    } catch (failure) {
+      if (controller.signal.aborted || failure?.aborted) {
+        latch.reportReadback(token, 'aborted')
+        return
+      }
+      latch.reportReadback(token, 'error')
+      setError(failure?.message || 'Chưa tải lại được trạng thái hồ sơ.')
+    } finally {
+      if (readbackRef.current?.controller === controller) {
+        readbackRef.current = null
+      }
+    }
+  }
+
+  return <form className="record-workflow" onSubmit={submit} aria-busy={isBusy}>
     <h2>Xử lý hồ sơ</h2>
     <p>Chỉ bác sĩ được phân công được chuyển trạng thái. Hồ sơ hoàn tất không thể chuyển ngược bằng thao tác này.</p>
     {error && <p role="alert" className="error">{error}</p>}
-    <button type="submit" disabled={pending || requiresReload}>{pending ? 'Đang cập nhật…' : action.label}</button>
-    {requiresReload && <button className="secondary" type="button" onClick={() => onChanged()}>Tải lại trạng thái hồ sơ</button>}
+    {requiresReload && !error && (
+      <p role="status">
+        {latch.uncertain
+          ? 'Kết quả chuyển trạng thái trước chưa xác định rõ trên máy chủ. Hãy tải lại trạng thái hồ sơ để đối soát trước khi thao tác tiếp.'
+          : 'Trạng thái hồ sơ trên máy chủ đã thay đổi. Cần tải lại trạng thái thành công trước khi tiếp tục.'}
+      </p>
+    )}
+    <button type="submit" disabled={isBusy || requiresReload}>{isBusy ? 'Đang cập nhật…' : action.label}</button>
+    {requiresReload && (
+      <button className="secondary" type="button" disabled={latch.readbackPending} onClick={handleReload}>
+        {latch.readbackPending ? 'Đang tải lại trạng thái…' : 'Tải lại trạng thái hồ sơ'}
+      </button>
+    )}
   </form>
 }

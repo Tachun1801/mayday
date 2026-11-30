@@ -1,4 +1,5 @@
 const { HttpError } = require('../../shared/errors');
+const { isValidNewPassword } = require('../../shared/password-policy');
 function invalid() { return new HttpError(400, '2003', 'Invalid administration request'); }
 function object(value, allowed) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some((key) => !allowed.includes(key))) throw invalid();
@@ -16,7 +17,7 @@ function identifier(value) {
 function staffInput(body) {
   object(body, ['username', 'password', 'full_name', 'phone', 'role_id']);
   const username = text(body.username, 100, true), fullName = text(body.full_name, 150, true);
-  if (typeof body.password !== 'string' || body.password.includes('\0') || Buffer.byteLength(body.password) < 12 || Buffer.byteLength(body.password) > 72 || typeof body.phone !== 'string' || !/^\d{10}$/.test(body.phone)) throw invalid();
+  if (!isValidNewPassword(body.password) || typeof body.phone !== 'string' || !/^\d{10}$/.test(body.phone)) throw invalid();
   return { username, password: body.password, full_name: fullName, phone: body.phone, role_id: identifier(body.role_id) };
 }
 function accountPatch(body) {

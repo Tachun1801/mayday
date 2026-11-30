@@ -61,4 +61,20 @@ function readAuthConfig(env = process.env, filePath = resolve(__dirname, '../../
   return { jwtSecret, actionPermissions, patientSignupRoleId };
 }
 
-module.exports = { readAuthConfig, DEFAULT_ACTION_PERMISSIONS };
+function isActionAllowed(permissions, mapping) {
+  if (!Array.isArray(permissions)) return false;
+  const required = typeof mapping === 'string' ? [mapping] : mapping;
+  if (!Array.isArray(required) || !required.length) return false;
+  return required.every((permission) => typeof permission === 'string' && permission.length > 0 && permissions.includes(permission));
+}
+
+function resolveAllowedActions(permissions, actionPermissions = {}) {
+  if (!actionPermissions || typeof actionPermissions !== 'object' || Array.isArray(actionPermissions)) return [];
+  const allowed = new Set();
+  for (const [action, mapping] of Object.entries(actionPermissions)) {
+    if (isActionAllowed(permissions, mapping)) allowed.add(action);
+  }
+  return [...allowed].sort();
+}
+
+module.exports = { readAuthConfig, DEFAULT_ACTION_PERMISSIONS, isActionAllowed, resolveAllowedActions };

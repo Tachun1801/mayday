@@ -65,7 +65,10 @@ for (const [source, target] of [['draft', 'in_progress'], ['in_progress', 'compl
     assert.equal(db.calls[0].sql, 'BEGIN');
     assert.equal(db.calls.at(-1).sql, 'COMMIT');
     assert.ok(db.calls.every((call) => call.client === db.calls[0].client));
-    assert.deepEqual(db.calls.find((call) => call.sql.startsWith('UPDATE')).values, [id, '7', source, target]);
+    const updateCall = db.calls.find((call) => call.sql.startsWith('UPDATE'));
+    assert.deepEqual(updateCall.values, [id, '7', source, target]);
+    assert.match(updateCall.sql, /thoi_diem_kham_lan_dau = CASE/);
+    assert.match(updateCall.sql, /WHEN \$4 = 'in_progress' THEN COALESCE\(h\.thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP\)/);
   });
 }
 

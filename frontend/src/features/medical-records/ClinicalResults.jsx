@@ -1,9 +1,53 @@
+import { useState } from 'react'
 import { DataTable, FieldDetails, RemoteTable } from '../../shared/ui/DataView.jsx'
+import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { useMutation } from '../../shared/use-mutation.js'
 import { labFields, medicationColumns, prescriptionFields } from './clinical-details.js'
 
-export function PrescriptionDetails({ item }) {
+export function PrescriptionCancelAction({ recordPath, item, onCancelled = null, recovery = null }) {
+  const rxId = String(item?.ma_don_thuoc ?? '')
+  const visitId = String(item?.ma_phien_kham ?? '')
+  const actionPath = `${recordPath}/visits/${encodeURIComponent(visitId)}/prescriptions/${encodeURIComponent(rxId)}/cancel`
+  const mutation = useMutation(actionPath, 'PATCH', () => onCancelled?.(), {
+    recovery,
+    kind: 'update',
+    validateResponse: (res) => Boolean(res && String(res.prescription_id) === rxId && res.status === 'HUY'),
+  })
+  const readback = {
+    path: `${recordPath}/prescriptions`,
+    paginated: true,
+    mode: 'terminal',
+    idField: 'ma_don_thuoc',
+    columns: [['ma_don_thuoc', 'Mã đơn'], ['ma_phien_kham', 'Mã phiên'], ['ngay_ke_don', 'Ngày kê'], ['trang_thai_don', 'Trạng thái']],
+    findTarget: (data) => data?.items?.find((row) => String(row.ma_don_thuoc) === rxId && row.trang_thai_don === 'HUY') || null,
+    apply: () => onCancelled?.(),
+  }
+  return <div className="prescription-cancel">
+    <p><small>Chỉ bác sĩ phụ trách đúng phiên khám mới được hủy đơn đang ở trạng thái DANG_DIEU_TRI trên hồ sơ còn đang theo dõi (schema hiện chỉ cập nhật cột trang_thai_don = HUY, không lưu lý do hoặc lịch sử phiên bản).</small></p>
+    <button
+      type="button"
+      className="secondary"
+      disabled={mutation.pending || mutation.requiresReadback}
+      onClick={() => mutation.save({})}
+    >
+      {mutation.pending ? 'Đang hủy đơn…' : `Hủy đơn thuốc #${rxId}`}
+    </button>
+    <MutationStatus mutation={mutation} reload={onCancelled} readback={readback} />
+  </div>
+}
+
+export function PrescriptionDetails({ item, recordPath = '', canCancel = false, onCancelled = null, recovery = null }) {
+  const cancellable = Boolean(canCancel && recordPath && item?.ma_don_thuoc && item?.ma_phien_kham && item?.trang_thai_don === 'DANG_DIEU_TRI')
   return <div className="clinical-detail">
     <FieldDetails record={item} fields={prescriptionFields} />
+    {cancellable && (
+      <PrescriptionCancelAction
+        recordPath={recordPath}
+        item={item}
+        onCancelled={onCancelled}
+        recovery={recovery?.forKey ? recovery.forKey(`rx-cancel:${item.ma_don_thuoc}`) : null}
+      />
+    )}
     <h3>Thuốc trong đơn {item.ma_don_thuoc}</h3>
     {!Array.isArray(item.items) ? <p role="alert">Phản hồi thiếu danh sách thuốc của đơn.</p>
       : item.items.length === 0 ? <p>Đơn chưa có chi tiết thuốc.</p>
@@ -25,14 +69,21 @@ export function LabDetails({ item }) {
   </div>
 }
 
-export function Prescriptions({ recordPath }) {
-  return <RemoteTable title="Đơn thuốc" path={`${recordPath}/prescriptions`} idField="ma_don_thuoc" columns={[
+export function Prescriptions({ recordPath, refreshKey = 0, canCancel = false, recovery = null }) {
+  const [localRev, setLocalRev] = useState(0)
+  return <RemoteTable title="Đơn thuốc" path={`${recordPath}/prescriptions`} refreshKey={refreshKey + localRev} idField="ma_don_thuoc" columns={[
     ['ma_don_thuoc', 'Mã đơn'], ['ma_phien_kham', 'Mã phiên'], ['ngay_ke_don', 'Ngày kê'], ['trang_thai_don', 'Trạng thái'],
-  ]} renderDetails={(item) => <PrescriptionDetails item={item} />} />
+  ]} renderDetails={(item) => <PrescriptionDetails
+    item={item}
+    recordPath={recordPath}
+    canCancel={canCancel}
+    onCancelled={() => setLocalRev((v) => v + 1)}
+    recovery={recovery}
+  />} />
 }
 
-export function LabResults({ recordPath }) {
-  return <RemoteTable title="Kết quả cận lâm sàng" path={`${recordPath}/labs`} idField="ma_ket_qua_can_lam_sang" columns={[
+export function LabResults({ recordPath, refreshKey = 0 }) {
+  return <RemoteTable title="Kết quả cận lâm sàng" path={`${recordPath}/labs`} refreshKey={refreshKey} idField="ma_ket_qua_can_lam_sang" columns={[
     ['ma_ket_qua_can_lam_sang', 'Mã kết quả'], ['ma_phien_kham', 'Mã phiên'], ['loai_ket_qua_can_lam_sang', 'Loại'],
     ['wbc', 'WBC (G/L)'], ['crp', 'CRP (mg/L)'], ['ige_toan_phan', 'IgE toàn phần (IU/mL)'], ['thoi_diem_thuc_hien', 'Thời điểm thực hiện'],
   ]} renderDetails={(item) => <LabDetails item={item} />} />

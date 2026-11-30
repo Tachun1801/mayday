@@ -26,18 +26,60 @@ before(async () => {
 })
 after(async () => { if (temporary) await rm(temporary, { recursive: true, force: true }) })
 
-function render(component, props, session = { token: 'synthetic-token', user: { staff_id: '7' } }) {
+function render(component, props, session = { token: 'synthetic-token', user: { staff_id: '7', allowed_actions: ['records.write'] } }, recoveryStore = ui.createRecoveryStore({ accountId: session?.user?.account_id || 'test' })) {
   const h = ui.createElement
   return ui.renderToStaticMarkup(h(ui.MemoryRouter, null,
-    h(ui.SessionContext.Provider, { value: { session, signOut() {} } }, h(ui[component], props))))
+    h(ui.SessionContext.Provider, { value: { session, signOut() {} } },
+      h(ui.RecoveryContext.Provider, { value: recoveryStore }, h(ui[component], props)))))
 }
 
-test('allowlisted fields preserve false, zero, precision and escape text', () => {
-  const html = render('FieldDetails', { record: { zero: 0, flag: false, nested: { value: '0.0000' }, text: '<script>synthetic</script>', private_field: 'MUST_NOT_RENDER' },
-    fields: [['zero', 'Số'], ['flag', 'Cờ'], ['nested.value', 'Độ chính xác'], ['text', 'Văn bản'], ['missing', 'Thiếu']] })
+test('screening starts with four required unanswered selections and the approved symptom wording', () => {
+  const html = render('PatientScreeningPage', {}, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.equal((html.match(/<select[^>]*name="co_[^"]+"[^>]*required/g) || []).length, 4)
+  assert.match(html, /Sưng nề nhanh ở môi, lưỡi hoặc cổ họng/)
+  assert.match(html, /Đau bụng quặn hoặc nôn mửa liên tục/)
+})
+
+test('read-only clinician cannot start or complete a record', () => {
+  for (const trang_thai of ['draft', 'in_progress']) {
+    const html = render('RecordWorkflow', { record: { ma_ho_so: '21', trang_thai, assigned_to_current_doctor: true } },
+      { token: 'synthetic', user: { staff_id: '7', allowed_actions: ['records.read'] } })
+    assert.doesNotMatch(html, /Bắt đầu khám|Hoàn tất hồ sơ|<form/)
+  }
+})
+
+test('one-entry forms lock writes until existing server data has been checked', () => {
+  const aas = render('DailyAasForm', { record: { ma_ho_so: '21' } })
+  const provocation = render('ProvocationTestEntryForm', { path: '/medical-records/21/visits/55' })
+  for (const html of [aas, provocation]) {
+    assert.match(html, /<fieldset disabled/)
+    assert.match(html, /Đang kiểm tra bản ghi đã lưu/)
+  }
+})
+
+test('UAS page tells a read-only patient that diary mutations are unavailable', () => {
+  const html = render('PatientUasPage', {}, { token: 'synthetic', user: { patient_id: '11', allowed_actions: ['uas.read', 'records.read'] } })
+  assert.match(html, /Tài khoản chỉ được xem nhật ký/)
+})
+
+test('PROMs uncertain write cannot be confirmed from an unrelated historical list', () => {
+  const store = ui.createRecoveryStore({ accountId: 'test' })
+  const token = store.reserveWrite('/medical-records/21/visits/55/proms', 'POST:create', { uct_diem: 12 })
+  store.finishUncertain('/medical-records/21/visits/55/proms', 'POST:create', token)
+  const html = render('PromsEntryForm', { path: '/medical-records/21/visits/55', recordPath: '/medical-records/21' }, undefined, store)
+  assert.match(html, /chưa xác định|chưa thể xác nhận/)
+  assert.match(html, /PROMs.*không.*mã thao tác/)
+})
+
+test('allowlisted fields preserve false, zero, precision, intervals including empty pg zero object and escape text', () => {
+  const html = render('FieldDetails', { record: { zero: 0, flag: false, nested: { value: '0.0000' }, duration: { days: 2, hours: 3 }, zeroDuration: {}, emptyNonInterval: {}, unknownObj: { secret: 'MUST_NOT_RENDER' }, text: '<script>synthetic</script>', private_field: 'MUST_NOT_RENDER' },
+    fields: [['zero', 'Số'], ['flag', 'Cờ'], ['nested.value', 'Độ chính xác'], ['duration', 'Thời lượng', { type: 'interval' }], ['zeroDuration', 'Thời lượng không', { type: 'interval' }], ['emptyNonInterval', 'Đối tượng rỗng thường'], ['unknownObj', 'Đối tượng lạ'], ['text', 'Văn bản'], ['missing', 'Thiếu']] })
   assert.match(html, /<dd>0<\/dd>/)
   assert.match(html, /Không/)
   assert.match(html, /0\.0000/)
+  assert.match(html, /2 ngày 3 giờ/)
+  assert.match(html, /<dt>Thời lượng không<\/dt><dd>0 giây<\/dd>/)
+  assert.match(html, /<dt>Đối tượng rỗng thường<\/dt><dd>—<\/dd>/)
   assert.match(html, /&lt;script&gt;/)
   assert.doesNotMatch(html, /MUST_NOT_RENDER|<script>/)
 })
@@ -70,11 +112,20 @@ test('lab details use exact subtype fields and stored units without recomputing 
   assert.match(render('LabDetails', { item: { loai_ket_qua_can_lam_sang: 'UNKNOWN' } }), /Loại kết quả chưa được hỗ trợ/)
 })
 
-test('expanded rows use native keyboard-accessible details and empty/error tables are explicit', () => {
-  const html = render('DataTable', { items: [{ id: '1', label: 'Tổng hợp' }], idField: 'id', columns: [['label', 'Nhãn']],
-    renderDetails: () => ui.createElement('p', null, 'Nội dung chi tiết') })
+test('expanded rows use native keyboard-accessible deferred details, do not mount collapsed children initially and format interval columns', () => {
+  let detailCalls = 0
+  const html = render('DataTable', { items: [{ id: '1', label: 'Tổng hợp', duration: { days: 1, minutes: 30 } }], idField: 'id',
+    columns: [['label', 'Nhãn'], ['duration', 'Thời lượng', { type: 'interval' }]],
+    renderDetails: () => { detailCalls++; return ui.createElement('p', null, 'Nội dung chi tiết') } })
   assert.match(html, /<details><summary>/)
-  assert.match(html, /Nội dung chi tiết/)
+  assert.match(html, /1 ngày 30 phút/)
+  assert.equal(detailCalls, 0)
+  assert.doesNotMatch(html, /Nội dung chi tiết/)
+  const opened = render('DeferredDetails', { summary: 'Mở sẵn', defaultOpen: true, children: ui.createElement('p', null, 'Nội dung chi tiết') })
+  assert.match(opened, /Nội dung chi tiết/)
+  const collapsedHistory = render('ClinicalHistory', { recordPath: '/medical-records/1', type: 'MAN', writable: true })
+  assert.match(collapsedHistory, /<details><summary>Tiền sử bản thân<\/summary><\/details>/)
+  assert.doesNotMatch(collapsedHistory, /Đang tải dữ liệu/)
   assert.match(render('DataTable', { items: [], columns: [] }), /Chưa có dữ liệu phù hợp/)
   assert.match(render('DataTable', { items: null, columns: [] }), /role="alert"/)
 })
@@ -136,10 +187,34 @@ test('private image is fetched only by explicit action and never renders an exte
   assert.match(html, /Xem ảnh được cấp quyền/); assert.doesNotMatch(html, /<img|cloudinary|signature|api_key/)
   assert.match(render('MediaPanel', { recordPath: '/synthetic', writable: true }), /Đang tải dữ liệu/)
 })
-test('lesion forms use explicit same-record attachment identifiers, NRS bounds and no AI/URL input', () => {
-  const html = render('LesionPhotoForm', { path: '/synthetic/photos', reload() {} })
-  assert.match(html, /name="attachment"/); assert.match(html, /name="stage"/); assert.match(html, /value="start"/); assert.match(html, /max="10"/)
+test('lesion forms use paginated same-record attachment/location selectors, NRS bounds and no raw ID or AI/URL input', () => {
+  const html = render('LesionPhotoForm', { path: '/synthetic/photos', recordPath: '/synthetic', locationPath: '/synthetic/locations', reload() {} })
+  assert.match(html, /select[^>]*name="attachment"/)
+  assert.match(html, /select[^>]*name="location"/)
+  assert.doesNotMatch(html, /input[^>]*name="attachment"|input[^>]*name="location"/)
+  assert.match(html, /name="stage"/); assert.match(html, /value="start"/); assert.match(html, /max="10"/)
   assert.doesNotMatch(html, /name="url_anh"|name="local_auas"|name="ma_benh_nhan"/)
+  const failClosed = render('LesionPhotoForm', { path: '/synthetic/photos', reload() {} })
+  assert.match(failClosed, /select[^>]*name="attachment"[^>]*disabled/)
+  assert.doesNotMatch(failClosed, /input[^>]*name="attachment"/)
+})
+
+test('workspace navigation and catalog pickers follow allowed_actions overrides and fail closed on legacy/missing fields', () => {
+  const navOf = (html) => html.match(/<nav[^>]*>[\s\S]*?<\/nav>/)?.[0] || ''
+  const legacyStaff = { token: 'synthetic', expiresAt: Date.now() + 900000, user: { staff_id: '7', full_name: 'Legacy staff', permissions: ['manage_medical_records', 'manage_clinical', 'manage_users_v2'] } }
+  const legacyNav = navOf(render('Workspace', {}, legacyStaff))
+  assert.doesNotMatch(legacyNav, /href="\/patients"|href="\/consultations\/queue"|href="\/medical-records"|href="\/facilities"|href="\/drugs"|href="\/admin"/)
+  assert.match(legacyNav, /href="\/profile"/); assert.match(legacyNav, /href="\/system"/)
+  assert.doesNotMatch(render('DrugPicker', { name: 'drug' }, legacyStaff), /Tìm trong danh mục thuốc/)
+  assert.match(render('RoomPicker', {}, legacyStaff), /không có quyền xem danh mục phòng khám/)
+
+  const partialOverride = { token: 'synthetic', expiresAt: Date.now() + 900000, user: { staff_id: '7', patient_id: '11', full_name: 'Dual override', permissions: ['manage_clinical'], allowed_actions: ['records.read', 'catalogs.read', 'records.write'] } }
+  const overrideHtml = render('Workspace', {}, partialOverride)
+  const overrideNav = navOf(overrideHtml)
+  assert.match(overrideNav, /href="\/medical-records"/); assert.match(overrideNav, /href="\/drugs"/); assert.match(overrideHtml, /href="\/portal"/)
+  assert.doesNotMatch(overrideNav, /href="\/patients"|href="\/consultations\/queue"|href="\/facilities"|href="\/admin"/)
+  assert.match(render('DrugPicker', { name: 'drug' }, partialOverride), /Tìm trong danh mục thuốc/)
+  assert.match(render('RoomPicker', {}, partialOverride), /không có quyền xem danh mục phòng khám/)
 })
 
 test('patient workspace offers only patient navigation and public signup has no role/owner fields', () => {
@@ -154,10 +229,57 @@ test('patient workspace offers only patient navigation and public signup has no 
   assert.match(dual, /Chuyển sang khu vực nhân viên/)
 })
 
-test('patient daily form has explicit unselected component scores and no date/owner/generated input', () => {
-  const html = render('DailyUasForm', { record: { ma_ho_so: '21' }, onSaved() {}, reload() {}, changeRecord() {} }, { token: 'synthetic', user: { patient_id: '11' } })
+test('patient daily form has explicit unselected component scores, optional cycle selector and no date/owner/generated/unapproved medication input', () => {
+  const cycles = [
+    { ma_chu_ky: '456', ngay_bat_dau: '2026-11-28', ngay_ket_thuc: '2026-12-04', trang_thai_chu_ky: 'DANG_THEO_DOI' },
+    { ma_chu_ky: '457', ngay_bat_dau: '2026-11-10', ngay_ket_thuc: '2026-11-16', trang_thai_chu_ky: 'DANG_THEO_DOI' },
+  ]
+  const html = render('DailyUasForm', { record: { ma_ho_so: '21' }, activeDay: '2026-11-30', cycles, defaultCycleId: '456', onSaved() {}, reload() {}, changeRecord() {} }, { token: 'synthetic', user: { patient_id: '11' } })
   assert.match(html, /name="hss"/); assert.match(html, /name="iss"/); assert.match(html, /Chọn điểm từ 0 đến 3/)
-  assert.doesNotMatch(html, /name="patient_id"|name="diem_uas_ngay"|type="date"|name="doctor"/)
+  assert.match(html, /name="medication_status"/); assert.match(html, /KHONG_DUNG_THUOC/); assert.match(html, /DUNG_THUOC_DEU/); assert.match(html, /DUNG_THUOC_KHONG_DEU/)
+  assert.match(html, /name="cycle_id"/); assert.match(html, /Chu kỳ #456/)
+  assert.doesNotMatch(html, /Chu kỳ #457/)
+  assert.doesNotMatch(html, /name="patient_id"|name="diem_uas_ngay"|type="date"|name="doctor"|name="trang_thai_dung_thuoc"|co_dung_thuoc/)
+
+  const cycleForm = render('UasCycleCreateForm', { record: { ma_ho_so: '21' }, activeDay: '2026-11-30', onCreated() {}, reload() {} }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(cycleForm, /Bắt đầu chu kỳ 7 ngày từ hôm nay/)
+  assert.doesNotMatch(cycleForm, /type="date"|name="ngay_ket_thuc"|name="ma_benh_nhan"/)
+
+  const loadingHtml = render('DailyUasForm', {
+    record: { ma_ho_so: '21' },
+    activeDay: '2026-11-30',
+    cyclesState: { loading: true, error: '', data: null },
+    onSaved() {},
+    reload() {},
+    changeRecord() {},
+  }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(loadingHtml, /Đang tải danh sách chu kỳ UAS7/)
+
+  const errorHtml = render('DailyUasForm', {
+    record: { ma_ho_so: '21' },
+    activeDay: '2026-11-30',
+    cyclesState: { loading: false, error: 'Tài khoản không có quyền thực hiện thao tác này.', data: null, refetch() {} },
+    onSaved() {},
+    reload() {},
+    changeRecord() {},
+  }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(errorHtml, /Không tải được danh sách chu kỳ UAS7/)
+  assert.match(errorHtml, /Thử lại tải chu kỳ/)
+  assert.match(errorHtml, /name="confirm_unlinked_on_error"/)
+
+  const pagedHtml = render('DailyUasForm', {
+    record: { ma_ho_so: '21' },
+    activeDay: '2026-11-30',
+    cyclesState: { loading: false, error: '', data: { items: cycles, total: 25 } },
+    cyclePage: 2,
+    onCyclePageChange() {},
+    onSaved() {},
+    reload() {},
+    changeRecord() {},
+  }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(pagedHtml, /Trang chu kỳ trước/)
+  assert.match(pagedHtml, /Trang chu kỳ 2 · 25 chu kỳ/)
+  assert.match(pagedHtml, /Trang chu kỳ sau/)
 })
 
 test('patient completed record excludes clinical editors and all lesion/media writes', () => {
@@ -167,4 +289,65 @@ test('patient completed record excludes clinical editors and all lesion/media wr
   const photo = render('PatientPhotoForm', { path: '/synthetic/photos', recordPath: '/synthetic', locationPath: '/synthetic/locations', reload() {} }, { token: 'synthetic', user: { patient_id: '11' } })
   assert.match(photo, /select[^>]*name="attachment"/); assert.match(photo, /select[^>]*name="location"/)
   assert.doesNotMatch(photo, /input[^>]*name="attachment"|input[^>]*name="location"|name="url_anh"|name="ma_benh_nhan"/)
+})
+
+test('consultation queue renders page-level unresolved accept recovery independently of current queue rows', () => {
+  const store = ui.createRecoveryStore({ accountId: '1', sessionNonce: 's-queue' })
+  const token = store.reserveWrite('consultation-queue', 'accept:302', {
+    record_id: '302',
+    patient_id: '11',
+    full_name: 'Synthetic browser patient',
+    loai_benh_an: 'CAP',
+    ngay_kham: '2026-11-28',
+  })
+  assert.ok(token)
+  assert.equal(store.finishUncertain('consultation-queue', 'accept:302', token), true)
+  const html = render('ConsultationQueuePage', {}, { token: 'synthetic', user: { staff_id: '7' } }, store)
+  assert.match(html, /Phục hồi nhận ca cho hồ sơ #302/)
+  assert.match(html, /Synthetic browser patient/)
+  assert.match(html, /Đọc lại dữ liệu/)
+  assert.match(html, /Chỉ xác nhận được khi đọc đúng hồ sơ #302/)
+})
+
+test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription cancel render deferred/scoped UI without auto-calculation', () => {
+  const collapsed = render('UasRecordSummary', { recordPath: '/medical-records/21' })
+  assert.match(collapsed, /<details><summary>Theo dõi UAS7 đã lưu \(chỉ đọc\)<\/summary><\/details>/)
+  assert.doesNotMatch(collapsed, /Đang tải dữ liệu|<button[^>]*type="submit"/)
+  const cycles = render('UasCyclesTable', { path: '/patients/11/uas-cycles' })
+  assert.match(cycles, /Chu kỳ theo dõi UAS7 đã lưu/)
+  assert.match(cycles, /Đang tải dữ liệu/)
+
+  const previewLoading = render('UasCycleRecordPreview', { recordPath: '/medical-records/21', cycleId: '456' })
+  assert.match(previewLoading, /Đang tải dữ liệu/)
+  assert.doesNotMatch(previewLoading, /<button[^>]*type="submit"/)
+
+  const scalesCollapsed = render('ChronicScalesSummary', { recordPath: '/medical-records/21' })
+  assert.match(scalesCollapsed, /<details><summary>PROMs, nhật ký AAS và nghiệm pháp kích thích đã lưu \(chỉ đọc\)<\/summary><\/details>/)
+  assert.doesNotMatch(scalesCollapsed, /Đang tải dữ liệu/)
+
+  const activeRx = render('PrescriptionDetails', {
+    recordPath: '/medical-records/21',
+    canCancel: true,
+    item: { ma_don_thuoc: '77', ma_phien_kham: '55', trang_thai_don: 'DANG_DIEU_TRI', items: [], stop_instructions: [] },
+  }, { token: 'synthetic', user: { staff_id: '7' } })
+  assert.match(activeRx, /Hủy đơn thuốc #77/)
+
+  const cancelledRx = render('PrescriptionDetails', {
+    recordPath: '/medical-records/21',
+    canCancel: true,
+    item: { ma_don_thuoc: '77', ma_phien_kham: '55', trang_thai_don: 'HUY', items: [], stop_instructions: [] },
+  }, { token: 'synthetic', user: { staff_id: '7' } })
+  assert.doesNotMatch(cancelledRx, /Hủy đơn thuốc #77/)
+
+  const promsForm = render('PromsEntryForm', { path: '/medical-records/21/visits/55', recordPath: '/medical-records/21', reload() {} }, { token: 'synthetic', user: { staff_id: '7' } })
+  assert.match(promsForm, /Nhập thang điểm PROMs \(mạn\)/); assert.match(promsForm, /name="uct_diem"/); assert.match(promsForm, /name="cu_q2ol_diem"/)
+
+  const provForm = render('ProvocationTestEntryForm', { path: '/medical-records/21/visits/55', recordPath: '/medical-records/21', reload() {} }, { token: 'synthetic', user: { staff_id: '7' } })
+  assert.match(provForm, /Nhập phiên nghiệm pháp kích thích \(mạn\)/); assert.match(provForm, /name="ngung_khang_histamine"/); assert.match(provForm, /Thêm dòng nghiệm pháp/)
+
+  const aasForm = render('DailyAasForm', { record: { ma_ho_so: '21' }, activeDay: '2026-11-30', reload() {} }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(aasForm, /Nhật ký phù mạch AAS ngày 2026-11-30/); assert.match(aasForm, /name="co_dot_sung_phu"/); assert.doesNotMatch(aasForm, /diem_aas7/)
+
+  const screeningPage = render('PatientScreeningPage', {}, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(screeningPage, /Sàng lọc báo động đỏ/); assert.match(screeningPage, /name="co_kho_tho_kho_khe_nghen_hong"/); assert.doesNotMatch(screeningPage, /115/)
 })

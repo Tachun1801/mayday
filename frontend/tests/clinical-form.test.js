@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { inputValue, changedFields } from '../src/features/medical-records/clinical-form.js'
+import { inputValue, changedFields, formatInterval } from '../src/features/medical-records/clinical-form.js'
 import { editorFields } from '../src/features/medical-records/editor-fields.js'
 
 test('clinical form preserves decimal strings, zero/false, nulls and untouched fields', () => {
@@ -12,10 +12,29 @@ test('clinical form preserves decimal strings, zero/false, nulls and untouched f
   form.set('detail.amount', '0.0000'); form.set('detail.flag', 'true'); form.set('detail.note', '')
   assert.deepEqual(changedFields(form, 'detail.', definitions, initial), { amount: '0.0000', flag: true, note: null })
 })
-test('interval values round-trip into explicit ISO durations and unknown objects are never stringified', () => {
+test('interval values round-trip into explicit ISO durations, format cleanly for display including pg zero {} and never stringify unknown objects', () => {
   assert.equal(inputValue({ days: 2, hours: 3 }, { type: 'interval' }), 'P0Y0M2DT3H0M0S')
+  assert.equal(inputValue({}, { type: 'interval' }), 'P0Y0M0DT0H0M0S')
+  const zeroForm = new FormData()
+  zeroForm.set('duration', 'P0Y0M0DT0H0M0S')
+  assert.deepEqual(changedFields(zeroForm, '', { duration: { type: 'interval' } }, { duration: {} }), {})
   assert.equal(inputValue({ secret: 'MUST_NOT_RENDER' }, { type: 'text' }), '')
+  assert.equal(inputValue({ secret: 'MUST_NOT_RENDER' }, { type: 'interval' }), '')
+  assert.equal(inputValue(new Date(), { type: 'interval' }), '')
   assert.equal(inputValue(false, { type: 'boolean' }), 'false')
+  assert.equal(formatInterval({ days: 2, hours: 3 }), '2 ngày 3 giờ')
+  assert.equal(formatInterval({ years: 1, months: 2, minutes: 15, seconds: 4, milliseconds: 250 }), '1 năm 2 tháng 15 phút 4 giây 250 ms')
+  assert.equal(formatInterval({}), '0 giây')
+  assert.equal(formatInterval({ seconds: 0 }), '0 giây')
+  assert.equal(formatInterval({ days: 0, hours: 0 }), '0 giây')
+  assert.equal(formatInterval(null), '—')
+  assert.equal(formatInterval(undefined), '—')
+  assert.equal(formatInterval(''), '—')
+  assert.equal(formatInterval([]), '—')
+  assert.equal(formatInterval(new Date()), '—')
+  assert.equal(formatInterval({ days: -1 }), '—')
+  assert.equal(formatInterval({ secret: 'MUST_NOT_RENDER' }), '—')
+  assert.equal(formatInterval({ days: 1, secret: 'MUST_NOT_RENDER' }), '—')
 })
 test('forms expose only fixed writable fields, with subtype precision and enum values', () => {
   assert.equal(editorFields.ketquacanlamsang.wbc.scale, 4)

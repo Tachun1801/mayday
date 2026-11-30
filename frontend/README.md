@@ -10,13 +10,13 @@ Từ frontend: `npm ci`, `npm run dev` (mặc định `127.0.0.1:5173`). Kiểm 
 
 ## Vercel
 
-Root Directory `frontend`, preset Vite, Install Command `npm ci`, Build Command `npm run build`, Output Directory `dist`, Node 24.x. Build không cần backend chạy. Đặt `VITE_API_BASE_URL` thành HTTPS origin Render trong environment của build; không dùng tên `VITE_API_URL` vì code không đọc tên đó. Sau thay env phải build/deploy lại. Không cần `VITE_HEALTH_URL` trừ khi muốn override health endpoint.
+Root `frontend`, Vite, Node 24.x, build `npm run build`, output `dist`. VITE_API_BASE_URL là HTTPS origin backend tại build time; SPA fallback không thay API proxy. Cấu hình CORS/domain và kiểm chứng theo [runbook](../doc/production-runbook.md).
 
-`vercel.json` thêm SPA fallback về index.html cho BrowserRouter/deep links. Cấu hình này không proxy API; production tách domain phải đặt absolute backend origin và cho phép frontend origin trong `CORS_ORIGINS` của backend. Local vẫn dùng `/` và Vite proxy `/api`, `/health`. [Audit deploy](../doc/deployment-audit.md) và [runbook](../doc/production-runbook.md) ghi quy trình/giới hạn xác minh.
+## Cấu trúc và tài liệu
 
-- [src/](src/README.md): app/features/shared và assets.
-- [tests/](tests/README.md): unit/render tests bằng Node.
-- [scripts/](scripts/README.md): browser opt-in CAP/MAN/PATIENT với API tổng hợp.
-- [public/](public/README.md): static assets public.
+- [src/](src/README.md): entry, app/router, features và shared infrastructure; README từng feature giữ màn hình và data flow.
+- [tests/](tests/README.md): unit/render với toolchain Vite/React hiện có.
+- [scripts/](scripts/README.md): browser workflow CAP/MAN/PATIENT/CONSULTATION/RECOVERY bằng API tổng hợp.
+- [public/](public/README.md): favicon công khai; không chứa ảnh bệnh nhân.
 
-Shared `/login`, `/register`; staff làm việc ở `/patients`, `/medical-records`, `/admin`; patient ở `/portal`. Token chỉ trong memory, backend quyết định quyền. Sau mutation không rõ outcome phải đọc lại trước retry. [Báo cáo chức năng](../doc/project-report.md), [contract](../doc/current-api.md); chưa nghiệm thu production/DB/provider thật.
+[API hiện hành](../doc/current-api.md), [trạng thái chức năng](../doc/project-report.md) và [kiểm thử](../doc/testing.md). Backend là thẩm quyền quyền/trạng thái/tính toán; UI không thay server authorization.

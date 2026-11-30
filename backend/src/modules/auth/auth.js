@@ -1,9 +1,10 @@
 const { Router } = require('express');
+const { isActionAllowed } = require('../../config/auth');
 const { createAuthRepository } = require('./auth.repository');
 const { createAuthService, authError } = require('./auth.service');
 const { createSignupService } = require('./signup.service');
 
-function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 10, windowMs = 60000 } = {}) {
+function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 10, windowMs = 60000, message = 'Too many login attempts' } = {}) {
   const attempts = new Map();
   return (req, res, next) => {
     const timestamp = now();
@@ -18,7 +19,7 @@ function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 1
     }
     if (!entry || entry.count >= maxAttempts) {
       res.set('Retry-After', String(Math.max(1, Math.ceil(((entry?.expiresAt || timestamp + windowMs) - timestamp) / 1000))));
-      return res.status(429).json({ message: 'Too many login attempts', data: null });
+      return res.status(429).json({ message, data: null });
     }
     entry.count += 1;
     return next();
@@ -27,11 +28,11 @@ function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 1
 
 function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVerifier, patientSignupRoleId }) {
   const repository = createAuthRepository(pool);
-  const service = createAuthService({ repository, jwtSecret, passwordVerifier });
+  const service = createAuthService({ repository, jwtSecret, passwordVerifier, actionPermissions });
   const router = Router();
   if (patientSignupRoleId) {
     const signup = createSignupService(pool, patientSignupRoleId);
-    router.post('/signup', createLoginLimiter({ maxAttempts: 5 }), async (req, res) => {
+    router.post('/signup', createLoginLimiter({ maxAttempts: 5, message: 'Too many registration attempts' }), async (req, res) => {
       const data = await signup(req.body);
       res.status(201).json({ code: '1000', message: 'OK', data });
     });
@@ -54,9 +55,7 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
     return (req, _res, next) => {
       if (!req.auth) return next(authError(401, '3003', 'User not authenticated'));
       const mapping = Object.hasOwn(actionPermissions, action) ? actionPermissions[action] : null;
-      const required = typeof mapping === 'string' ? [mapping] : mapping;
-      if (!Array.isArray(required) || !required.length ||
-          !required.every((permission) => typeof permission === 'string' && permission.length && req.auth.permissions.includes(permission))) {
+      if (!isActionAllowed(req.auth.permissions, mapping)) {
         return next(authError(403, '3101', 'Permission denied'));
       }
       return next();
@@ -82,7 +81,7 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
       next(error);
     }
   });
-  router.post('/change-password', authenticate, createLoginLimiter(), async (req, res, next) => {
+  router.post('/change-password', authenticate, createLoginLimiter({ message: 'Too many password change attempts' }), async (req, res, next) => {
     try {
       const data = await service.changePassword(req.auth.account_id, req.body);
       res.json({ code: '1000', message: 'OK', data });

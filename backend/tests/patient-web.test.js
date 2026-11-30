@@ -42,7 +42,7 @@ test('patient Web HTTP uses current grants and ownership; denies clinician/admin
       }; return client;
     },
   };
-  const server = createApp({ pool, authConfig: { jwtSecret: 'synthetic-patient-http-signing-secret', passwordVerifier: async () => true, actionPermissions: DEFAULT_ACTION_PERMISSIONS } }).listen(0, '127.0.0.1');
+  const server = createApp({ pool, databaseWriteEnabled: true, authConfig: { jwtSecret: 'synthetic-patient-http-signing-secret', passwordVerifier: async () => true, actionPermissions: DEFAULT_ACTION_PERMISSIONS } }).listen(0, '127.0.0.1');
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}/api/v1`;

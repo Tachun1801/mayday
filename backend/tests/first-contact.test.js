@@ -70,7 +70,7 @@ async function httpFixture(t, options = {}, { enabled = true } = {}) {
   const account = { account_id: '1', person_id: '7', staff_id: '7', patient_id: null, role_id: '3', branch_id: '9',
     username: 'synthetic-doctor', full_name: 'Synthetic Staff', is_active: true, password_hash: 'synthetic-private-hash', permissions: ['patients-write', 'records-write'] };
   db.pool.query = async (sql, values) => sql.includes('a.mat_khau_ma_hoa AS password_hash') ? { rows: [account] } : originalQuery(sql, values);
-  const server = createApp({ pool: db.pool, authConfig: {
+  const server = createApp({ pool: db.pool, databaseWriteEnabled: true, authConfig: {
     jwtSecret: 'synthetic-first-contact-signing-secret', passwordVerifier: async () => true,
     patientSignupRoleId: enabled ? '4' : undefined,
     actionPermissions: { 'patients.write': ['patients-write'], 'records.write': ['records-write'] },

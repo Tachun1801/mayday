@@ -128,10 +128,16 @@ test('existing-patient intake preserves identity and requires prior doctor assig
   }
   const db = fixture({ knownPatient: false }); await assert.rejects(createClinicalWriteService(db.pool).existingIntake(doctor, '11', { record: { loai_benh_an: 'CAP' }, visit: { ngay_kham: '2026-11-07' } }), (error) => error.status === 404); assert.equal(writes(db).length, 0);
 });
-test('wrong branch and wrong clinical subtype deny before creating data', async () => {
+test('wrong branch and wrong clinical subtype deny before creating data, while personal-history supports both CAP and MAN', async () => {
   const db = fixture({ room: false }); await assert.rejects(createClinicalWriteService(db.pool).addVisit(doctor, id, { ngay_kham: '2026-11-07', ma_phong_kham: '3' }), (error) => error.status === 403); assert.equal(writes(db).length, 0);
-  for (const [method, args] of [['updateRecord', [id, { detail: { chan_doan_chinh: 'CSU' } }]], ['addVisitDetail', [id, visitId, 'chronic-lesions', { vi_tri: 'Synthetic' }]], ['updateHistory', [id, 'personal-history', { tien_su_co_dia: false }]]]) {
+  for (const [method, args] of [['updateRecord', [id, { detail: { chan_doan_chinh: 'CSU' } }]], ['addVisitDetail', [id, visitId, 'chronic-lesions', { vi_tri: 'Synthetic' }]], ['updateHistory', [id, 'previous-episodes', { tung_co_dot_tuong_tu: false }]]]) {
     const other = fixture(); await assert.rejects(createClinicalWriteService(other.pool)[method](doctor, ...args), (error) => error.status === 400); assert.equal(writes(other).length, 0);
+  }
+  for (const type of ['CAP', 'MAN']) {
+    const allowed = fixture({ type });
+    const res = await createClinicalWriteService(allowed.pool).updateHistory(doctor, id, 'personal-history', { tien_su_co_dia: false, tien_su_co_dia_ghi_ro: null });
+    assert.deepEqual(res, { record_id: id });
+    assert.equal(writes(allowed).length, 1);
   }
 });
 test('completion serializes with clinical child writes on the same parent lock', async () => {
@@ -169,4 +175,42 @@ test('patient administration updates only verified assigned-active patient ident
   assert.deepEqual(calls.find(({ sql }) => sql.startsWith('UPDATE public.nguoi')).values, ['11', 'Synthetic City']);
   await assert.rejects(service.updatePatient({ patient_id: '11' }, '11', { person: { ho_ten: 'Synthetic' } }), (error) => error.status === 403);
   await assert.rejects(service.updatePatient(doctor, '11', { patient: { ma_benh_nhan: '12' } }), (error) => error.status === 400);
+});
+
+test('N04 cancelPrescription locks record -> visit -> prescription and transitions only DANG_DIEU_TRI to HUY', async () => {
+  function rxCancelFixture({ rxStatus = 'DANG_DIEU_TRI', rxFound = true, recordStatus = 'in_progress' } = {}) {
+    const calls = [];
+    const client = {
+      async query(sql, values) {
+        calls.push({ sql, values });
+        if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id, status: recordStatus, loai_benh_an: 'MAN', patient_id: '11' }] };
+        if (sql.includes('FOR UPDATE OF v')) return { rows: [{ id: visitId, loai_benh_an: 'MAN', ngay_kham: '2026-11-07' }] };
+        if (sql.includes('FOR UPDATE OF d')) return { rows: rxFound ? [{ id: '77', status: rxStatus }] : [] };
+        if (sql.startsWith('UPDATE public.donthuoc d')) {
+          return { rows: [{ prescription_id: '77', record_id: id, visit_id: visitId, status: 'HUY' }] };
+        }
+        return { rows: [] };
+      },
+      release() { calls.push({ sql: 'release' }); },
+    };
+    return { calls, service: createClinicalWriteService({ async connect() { return client; } }) };
+  }
+
+  const okDb = rxCancelFixture();
+  const res = await okDb.service.cancelPrescription(doctor, id, visitId, '77', {});
+  assert.deepEqual(res, { prescription_id: '77', record_id: id, visit_id: visitId, status: 'HUY' });
+  const hIdx = okDb.calls.findIndex(({ sql }) => sql.includes('FOR UPDATE OF h'));
+  const vIdx = okDb.calls.findIndex(({ sql }) => sql.includes('FOR UPDATE OF v'));
+  const dIdx = okDb.calls.findIndex(({ sql }) => sql.includes('FOR UPDATE OF d'));
+  const uIdx = okDb.calls.findIndex(({ sql }) => sql.startsWith('UPDATE public.donthuoc d'));
+  assert.ok(hIdx > 0 && hIdx < vIdx && vIdx < dIdx && dIdx < uIdx);
+  assert.equal(okDb.calls.at(-2).sql, 'COMMIT');
+
+  // Rejects extra body fields (no fake reason column), patient-only caller, missing rx, or non-DANG_DIEU_TRI status
+  await assert.rejects(okDb.service.cancelPrescription(doctor, id, visitId, '77', { reason: 'not-in-ddl' }), (e) => e.status === 400);
+  await assert.rejects(okDb.service.cancelPrescription({ patient_id: '11' }, id, visitId, '77', {}), (e) => e.status === 403);
+  await assert.rejects(rxCancelFixture({ rxFound: false }).service.cancelPrescription(doctor, id, visitId, '77', {}), (e) => e.status === 404);
+  await assert.rejects(rxCancelFixture({ rxStatus: 'HUY' }).service.cancelPrescription(doctor, id, visitId, '77', {}), (e) => e.status === 409 && e.code === '4009');
+  await assert.rejects(rxCancelFixture({ rxStatus: 'HOAN_THANH' }).service.cancelPrescription(doctor, id, visitId, '77', {}), (e) => e.status === 409 && e.code === '4009');
+  await assert.rejects(rxCancelFixture({ recordStatus: 'completed' }).service.cancelPrescription(doctor, id, visitId, '77', {}), (e) => e.status === 409 && e.code === '4003');
 });

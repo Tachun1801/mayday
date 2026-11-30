@@ -30,6 +30,9 @@ function readConfig(env = process.env, filePath = resolve(__dirname, '../../.env
   const enabledText = values.DATABASE_ENABLED || 'false';
   if (!['true', 'false'].includes(enabledText)) throw new Error('DATABASE_ENABLED must be true or false');
   const databaseEnabled = enabledText === 'true';
+  const writeText = values.DATABASE_WRITE_ENABLED ?? 'false';
+  if (!['true', 'false'].includes(writeText)) throw new Error('DATABASE_WRITE_ENABLED must be true or false');
+  const databaseWriteEnabled = writeText === 'true';
   const databaseUrl = values.DATABASE_URL || undefined;
   if (databaseEnabled && !databaseUrl) throw new Error('DATABASE_URL is required when DATABASE_ENABLED=true');
   if (databaseUrl) {
@@ -46,6 +49,13 @@ function readConfig(env = process.env, filePath = resolve(__dirname, '../../.env
       throw new Error('DATABASE_URL must be a PostgreSQL URL; use sslmode=verify-full for TLS or explicitly approved sslmode=disable');
     }
   }
+  if (databaseEnabled && databaseWriteEnabled) {
+    const target = new URL(databaseUrl);
+    const privateCopy = ['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) &&
+      (target.port || '5432') === '5432' && target.pathname === '/mayday_test_20261129_2238' &&
+      decodeURIComponent(target.username) === 'mayday_app_20261129_2238';
+    if (!privateCopy) throw new Error('Writes require the verified private database; keep DATABASE_WRITE_ENABLED=false for shared database');
+  }
   const corsOrigins = (values.CORS_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean);
   for (const origin of corsOrigins) {
     let valid = false;
@@ -60,7 +70,7 @@ function readConfig(env = process.env, filePath = resolve(__dirname, '../../.env
   if (!/^[0-8]$/.test(proxyText)) throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 8');
   return Object.freeze({
     nodeEnv, host: values.HOST || (nodeEnv === 'production' ? '0.0.0.0' : '127.0.0.1'),
-    port: Number(portText), databaseEnabled, databaseUrl, corsOrigins, trustProxyHops: Number(proxyText),
+    port: Number(portText), databaseEnabled, databaseWriteEnabled, databaseUrl, corsOrigins, trustProxyHops: Number(proxyText),
   });
 }
 

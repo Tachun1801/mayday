@@ -17,6 +17,7 @@ function createClinicalWriteController(pool) {
     addVisitDetail: handler('addVisitDetail', 201, (req) => [req.params.id, req.params.visitId, req.params.kind]),
     addLab: handler('addLab', 201, (req) => [req.params.id, req.params.visitId]),
     prescribe: handler('prescribe', 201, (req) => [req.params.id, req.params.visitId]),
+    cancelPrescription: handler('cancelPrescription', 200, (req) => [req.params.id, req.params.visitId, req.params.prescriptionId]),
   };
 }
 module.exports = { createClinicalWriteController };

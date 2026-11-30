@@ -12,6 +12,9 @@ function createIntakeService(pool) {
     try {
       return await withTransaction(pool, (client) => insertIntake(client, staffId, input));
     } catch (error) {
+      if (['40001', '40P01'].includes(error.code)) {
+        throw new HttpError(409, '2003', 'Intake conflict; verify assigned records before retrying');
+      }
       if (['23503', '23514', '22007', '22008', '22001'].includes(error.code)) {
         // Internal SQL errors are intentionally not retained in an exposed HTTP error.
         throw new HttpError(400, '2003', 'Invalid intake request');

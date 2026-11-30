@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { createApp } = require('../src/app/app');
 const { readConfig } = require('../src/config/env');
-const { errorHandler } = require('../src/shared/http');
+const { HttpError } = require('../src/shared/errors');
+const { createErrorHandler } = require('../src/shared/http');
 const { createDatabasePool } = require('../src/database/pool');
 
 const absentEnv = '/tmp/mayday-foundation-missing-env-file';
@@ -60,12 +61,65 @@ test('HTTP health, missing route and malformed JSON are controlled', async (t) =
   assert.equal(large.status, 413);
 });
 
-test('unexpected errors never expose internal details', () => {
+test('unexpected and 503 errors log only allowlisted metadata and never expose internal details', async (t) => {
+  const entries = [];
+  const handler = createErrorHandler({ logger: (entry) => entries.push(entry) });
   const response = {
     status(value) { this.statusCode = value; return this; },
     json(value) { this.body = value; return this; },
   };
-  errorHandler(new Error('private database details'), {}, response, () => {});
+  const leakedError = Object.assign(new Error('postgresql://user:secret@host/db?patient=NguyenVanA'), {
+    code: '23505',
+    stack: 'secret-stack-trace',
+  });
+  handler(leakedError, {
+    method: 'POST',
+    baseUrl: '/api/v1/medical-records/99999/attachments',
+    route: { path: '/:attachmentId/content' },
+    originalUrl: '/api/v1/medical-records/99999/attachments/888?token=secret-jwt',
+    headers: { authorization: 'Bearer secret-jwt', 'x-request-id': 'spoofed-client-id' },
+    body: { full_name: 'Private Patient' },
+  }, response, () => {});
   assert.equal(response.statusCode, 500);
   assert.deepEqual(response.body, { code: '9901', message: 'Internal server error', data: null });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].method, 'POST');
+  assert.equal(entries[0].route, '/api/v1/medical-records/:param/attachments/:attachmentId/content');
+  assert.equal(entries[0].status, 500);
+  assert.equal(entries[0].error_name, 'Error');
+  assert.equal(entries[0].error_code, '23505');
+  assert.notEqual(entries[0].request_id, 'spoofed-client-id');
+  assert.doesNotMatch(JSON.stringify(entries), /secret|NguyenVanA|Private Patient|99999|888|spoofed/);
+
+  const appEntries = [];
+  const pool = {
+    async query() {
+      throw new HttpError(503, '9902', 'Database connection unavailable');
+    },
+  };
+  const app = createApp({
+    pool,
+    authConfig: { jwtSecret: 'synthetic-foundation-secret-at-least-32-bytes' },
+    logger: (entry) => appEntries.push(entry),
+    createRequestId: () => 'server-generated-req-1',
+  });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'client-supplied-id' },
+    body: JSON.stringify({ username: 'private-user', password: 'private-password-123' }),
+  });
+  assert.equal(res.status, 503);
+  assert.equal(appEntries.length, 1);
+  assert.deepEqual(appEntries[0], {
+    request_id: 'server-generated-req-1',
+    method: 'POST',
+    route: '/api/v1/auth/login',
+    status: 503,
+    error_name: 'Error',
+    error_code: '9902',
+  });
+  assert.doesNotMatch(JSON.stringify(appEntries), /private-user|private-password|client-supplied-id/);
 });

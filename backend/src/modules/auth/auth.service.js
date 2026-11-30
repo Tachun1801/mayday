@@ -1,17 +1,19 @@
 const { createHmac, timingSafeEqual } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const { BCRYPT_COST, DUMMY_BCRYPT_HASH, isValidNewPassword } = require('../../shared/password-policy');
+const { resolveAllowedActions } = require('../../config/auth');
 
 const TOKEN_TTL_SECONDS = 900;
 const JWT_OPTIONS = { algorithm: 'HS256', issuer: 'mayday', audience: 'mayday-clients' };
-const DUMMY_BCRYPT_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
 function authError(status, code, message) {
   return Object.assign(new Error(message), { status, code, expose: true });
 }
 
-function safeUserInfo(account) {
+function safeUserInfo(account, actionPermissions = {}) {
   const id = (value) => value == null ? null : String(value);
+  const permissions = Array.isArray(account.permissions) ? [...new Set(account.permissions)] : [];
   return {
     account_id: id(account.account_id),
     person_id: id(account.person_id),
@@ -24,7 +26,8 @@ function safeUserInfo(account) {
     branch_id: id(account.branch_id),
     staff_id: id(account.staff_id),
     patient_id: id(account.patient_id),
-    permissions: Array.isArray(account.permissions) ? [...new Set(account.permissions)] : [],
+    permissions,
+    allowed_actions: resolveAllowedActions(permissions, actionPermissions),
   };
 }
 
@@ -65,7 +68,7 @@ function validateProfilePatch(input) {
   return changes;
 }
 
-function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcryptPassword }) {
+function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcryptPassword, actionPermissions = {} }) {
   if (typeof jwtSecret !== 'string' || Buffer.byteLength(jwtSecret) < 32) {
     throw new Error('Authentication requires a JWT secret of at least 32 bytes');
   }
@@ -96,7 +99,7 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       const token = jwt.sign({ credential_version: version(account) }, jwtSecret, {
         ...JWT_OPTIONS, subject: String(account.account_id), expiresIn: TOKEN_TTL_SECONDS,
       });
-      return { token, expires_in: TOKEN_TTL_SECONDS, user_info: safeUserInfo(account) };
+      return { token, expires_in: TOKEN_TTL_SECONDS, user_info: safeUserInfo(account, actionPermissions) };
     },
     async authenticateToken(token) {
       let claims;
@@ -115,30 +118,30 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
           !timingSafeEqual(Buffer.from(currentVersion), Buffer.from(claimedVersion))) {
         throw authError(401, '3001', 'Token is invalid');
       }
-      return safeUserInfo(account);
+      return safeUserInfo(account, actionPermissions);
     },
     async loadPrincipal(accountId) {
-      return safeUserInfo(await currentAccount(accountId));
+      return safeUserInfo(await currentAccount(accountId), actionPermissions);
     },
     async updateOwnProfile(accountId, input) {
       const changes = validateProfilePatch(input);
       const account = await currentAccount(accountId);
       const updated = await repository.updatePerson(account.person_id, account.account_id, changes);
       if (!updated) throw authError(401, '3001', 'Token is invalid');
-      return { user_info: safeUserInfo(await currentAccount(accountId)) };
+      return { user_info: safeUserInfo(await currentAccount(accountId), actionPermissions) };
     },
     async changePassword(accountId, input) {
       if (!input || typeof input !== 'object' || Array.isArray(input) ||
           !Object.keys(input).every((field) => ['old_password', 'new_password'].includes(field)) ||
           typeof input.old_password !== 'string' || !input.old_password || Buffer.byteLength(input.old_password) > 72 ||
-          typeof input.new_password !== 'string' || Buffer.byteLength(input.new_password) < 12 || Buffer.byteLength(input.new_password) > 72) {
+          !isValidNewPassword(input.new_password)) {
         throw authError(400, '2003', 'Invalid parameter value');
       }
       const account = await currentAccount(accountId);
       if (!await passwordVerifier(input.old_password, account.password_hash)) {
         throw authError(400, '3009', 'Old password incorrect');
       }
-      const replacementHash = await bcrypt.hash(input.new_password, 12);
+      const replacementHash = await bcrypt.hash(input.new_password, BCRYPT_COST);
       const updated = await repository.changePassword(account.account_id, account.password_hash, replacementHash);
       if (!updated) throw authError(409, '3009', 'Password changed concurrently; sign in again');
       return { reauthenticate: true };

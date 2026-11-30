@@ -1,9 +1,10 @@
 const bcrypt = require('bcryptjs');
 const { HttpError } = require('../../shared/errors');
+const { BCRYPT_COST } = require('../../shared/password-policy');
 const { withTransaction } = require('../../database/transaction');
 const { validateSignup } = require('./signup.validation');
 const { signupRole, insertPatientAccount } = require('./signup.repository');
-function createSignupService(pool, roleId, { hashPassword = (password) => bcrypt.hash(password, 12) } = {}) {
+function createSignupService(pool, roleId, { hashPassword = (password) => bcrypt.hash(password, BCRYPT_COST) } = {}) {
   if (typeof roleId !== 'string' || !/^[1-9]\d{0,18}$/.test(roleId) || BigInt(roleId) > 9223372036854775807n) throw new Error('Patient registration requires a configured role identifier');
   return async (body) => {
     const input = validateSignup(body);

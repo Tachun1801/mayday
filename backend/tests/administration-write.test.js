@@ -28,7 +28,13 @@ function fixture({ outside = false, target = true, targetPermissions = ['manage_
 const changed = (db) => db.calls.filter(({ sql }) => /^(INSERT|UPDATE|DELETE)/.test(sql));
 test('staff validation rejects identity injection, phone/hash mistakes and bcrypt truncation', () => {
   const valid = { username: 'synthetic', password: 'synthetic-password', full_name: 'Synthetic Staff', phone: '0000000000', role_id: '6' };
-  for (const body of [{ ...valid, branch_id: '99' }, { ...valid, password: 'short' }, { ...valid, password: 'é'.repeat(37) }, { ...valid, phone: 'abc' }, { ...valid, role_id: 6 }]) assert.throws(() => staffInput(body));
+  for (const body of [
+    { ...valid, branch_id: '99' }, { ...valid, password: 'short' },
+    { ...valid, password: '            ' }, { ...valid, password: '\t\n\r \u00a0\u2003\t\n\r \u00a0\u2003' },
+    { ...valid, password: 'valid-12-byte\0null' }, { ...valid, password: 'é'.repeat(37) },
+    { ...valid, phone: 'abc' }, { ...valid, role_id: 6 },
+  ]) assert.throws(() => staffInput(body));
+  assert.equal(staffInput({ ...valid, password: '  kept-spaces  ' }).password, '  kept-spaces  ');
   assert.throws(() => accountPatch({ password_hash: 'synthetic' }));
   assert.throws(() => accountPatch({ is_active: 1 }));
 });

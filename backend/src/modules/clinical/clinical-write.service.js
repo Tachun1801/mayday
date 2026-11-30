@@ -7,7 +7,7 @@ const { lockAssignedRecord } = require('./record-workflow.repository');
 const { serialize } = require('./clinical.service');
 
 const history = {
-  'personal-history': ['tiensubanthan', 'ma_tien_su_ban_than', 'MAN'],
+  'personal-history': ['tiensubanthan', 'ma_tien_su_ban_than', null],
   'previous-episodes': ['benhsucacdotbenhtruoc', 'ma_tien_su', 'MAN'],
   'allergy-context': ['hoancanhkhoiphatdiung', 'ma_hoan_canh_khoi_phat', null],
   infections: ['tinhtrangnhiemtrung', 'ma_tinh_trang_nhiem_trung', 'CAP'],
@@ -148,6 +148,21 @@ function createClinicalWriteService(pool) {
         await repository.lockVisit(client, recordId, visitId, staffId);
         const prescriptionId = await repository.insertPrescription(client, recordId, visitId, input);
         return { prescription_id: String(prescriptionId), record_id: recordId };
+      });
+    },
+    async cancelPrescription(principal, id, visitId, prescriptionId, body) {
+      staff(principal);
+      const validVisitId = identifier(visitId);
+      const validRxId = identifier(prescriptionId);
+      validate.object(body ?? {}, []);
+      return assigned(principal, id, async (client, _record, staffId, recordId) => {
+        await repository.lockVisit(client, recordId, validVisitId, staffId);
+        const rx = await repository.lockPrescription(client, recordId, validVisitId, validRxId);
+        if (!rx) throw new HttpError(404, '4001', 'Prescription not found');
+        if (rx.status !== 'DANG_DIEU_TRI') throw new HttpError(409, '4009', 'Prescription cannot be cancelled');
+        const updated = await repository.cancelPrescription(client, validRxId, recordId, validVisitId);
+        if (!updated) throw new HttpError(409, '4009', 'Prescription cannot be cancelled');
+        return updated;
       });
     },
   };

@@ -39,7 +39,7 @@ function fixture({ race = false } = {}) {
       assert.fail('Unexpected query');
     },
   };
-  return { account, calls, auth: createAuthModule({ pool, jwtSecret: 'synthetic-profile-test-secret-at-least-32-bytes' }) };
+  return { account, calls, auth: createAuthModule({ pool, jwtSecret: 'synthetic-profile-test-secret-at-least-32-bytes', actionPermissions: { 'records.read': ['manage_medical_records'] } }) };
 }
 
 test('own-profile patch updates only authenticated person and returns a safe refreshed DTO', async () => {
@@ -84,7 +84,10 @@ test('wrong old password and invalid new passwords cannot change credentials', a
   await assert.rejects(auth.service.changePassword(account.account_id, { old_password: 'wrong', new_password: NEW_PASSWORD }), { status: 400, code: '3009' });
   for (const body of [
     {}, { old_password: PASSWORD, new_password: 'short' },
+    { old_password: PASSWORD, new_password: '            ' },
+    { old_password: PASSWORD, new_password: '\t\n\r \u00a0\u2003\t\n\r \u00a0\u2003' },
     { old_password: PASSWORD, new_password: 'x'.repeat(73) },
+    { old_password: PASSWORD, new_password: 'valid-length-\0-null-byte' },
     { old_password: PASSWORD, new_password: NEW_PASSWORD, account_id: 'another' },
   ]) {
     await assert.rejects(auth.service.changePassword(account.account_id, body), { status: 400, code: '2003' });
@@ -137,6 +140,7 @@ test('self-service HTTP routes reject ID injection, return safe profile and requ
   assert.equal(profileBody.code, '1000');
   assert.equal(profileBody.data.user_info.person_id, account.person_id);
   assert.equal(profileBody.data.user_info.full_name, 'Updated Fixture');
+  assert.deepEqual(profileBody.data.user_info.allowed_actions, []);
   const password = await fetch(`${base}/change-password`, { method: 'POST', headers, body: JSON.stringify({ old_password: PASSWORD, new_password: NEW_PASSWORD }) });
   assert.equal(password.status, 200);
   assert.deepEqual(await password.json(), { code: '1000', message: 'OK', data: { reauthenticate: true } });

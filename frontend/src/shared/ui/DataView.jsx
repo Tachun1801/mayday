@@ -1,13 +1,8 @@
 import { Link } from 'react-router-dom'
 import { Fragment, useId, useState } from 'react'
 import { useResource } from '../use-resource.js'
-
-function showValue(value) {
-  if (value === null || value === undefined || value === '') return '—'
-  if (typeof value === 'boolean') return value ? 'Có' : 'Không'
-  if (typeof value === 'object') return '—'
-  return String(value)
-}
+import { DeferredDetails } from './DeferredDetails.jsx'
+import { showValue } from './format-value.js'
 
 export function ResourceState({ loading, error, retry }) {
   if (loading) return <p role="status">Đang tải dữ liệu…</p>
@@ -16,7 +11,7 @@ export function ResourceState({ loading, error, retry }) {
 }
 
 export function FieldDetails({ record, fields }) {
-  return <dl className="details">{fields.map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{showValue(field.split('.').reduce((value, part) => value?.[part], record))}</dd></div>)}</dl>
+  return <dl className="details">{fields.map(([field, label, meta]) => <div key={field}><dt>{label}</dt><dd>{showValue(field.split('.').reduce((value, part) => value?.[part], record), meta)}</dd></div>)}</dl>
 }
 
 export function DetailView({ path, fields, children, dataKey }) {
@@ -24,15 +19,15 @@ export function DetailView({ path, fields, children, dataKey }) {
   if (state.loading || state.error) return <ResourceState {...state} />
   const record = dataKey ? state.data?.[dataKey] : state.data
   if (!record) return <p>Chưa có dữ liệu.</p>
-  return <><FieldDetails record={record} fields={fields} />{typeof children === 'function' ? children(record, state.retry) : children}</>
+  return <><FieldDetails record={record} fields={fields} />{typeof children === 'function' ? children(record, state.refetch, { applyData: state.applyData, refetch: state.refetch, retry: state.retry }) : children}</>
 }
 
 export function DataTable({ items, columns, idField, detailBase, title = 'Danh sách dữ liệu', renderDetails }) {
   if (!Array.isArray(items)) return <p role="alert">Phản hồi danh sách không hợp lệ.</p>
   if (items.length === 0) return <p>Chưa có dữ liệu phù hợp.</p>
   return <div className="table-scroll"><table><caption className="sr-only">{title}</caption><thead><tr>{columns.map(([field, label]) => <th key={field} scope="col">{label}</th>)}{detailBase && <th scope="col">Chi tiết</th>}</tr></thead>
-    <tbody>{items.map((item) => <Fragment key={String(item[idField])}><tr>{columns.map(([field]) => <td key={field}>{showValue(item[field])}</td>)}{detailBase && <td><Link to={`${detailBase}/${encodeURIComponent(item[idField])}`}>Xem <span className="sr-only">{showValue(item[idField])}</span></Link></td>}</tr>
-      {renderDetails && <tr><td colSpan={columns.length + (detailBase ? 1 : 0)}><details><summary>Xem chi tiết {showValue(item[idField])}</summary>{renderDetails(item)}</details></td></tr>}
+    <tbody>{items.map((item) => <Fragment key={String(item[idField])}><tr>{columns.map(([field, , meta]) => <td key={field}>{showValue(item[field], meta)}</td>)}{detailBase && <td><Link to={`${detailBase}/${encodeURIComponent(item[idField])}`}>Xem <span className="sr-only">{showValue(item[idField])}</span></Link></td>}</tr>
+      {renderDetails && <tr><td colSpan={columns.length + (detailBase ? 1 : 0)}><DeferredDetails summary={`Xem chi tiết ${showValue(item[idField])}`}>{() => renderDetails(item)}</DeferredDetails></td></tr>}
     </Fragment>)}</tbody>
   </table></div>
 }
@@ -51,13 +46,13 @@ export function Pagination({ page, total, limit = 20, title = 'danh sách', onCh
   </nav>
 }
 
-function ResourceTable({ path, columns, idField, detailBase, search = false, title, renderDetails }) {
+function ResourceTable({ path, columns, idField, detailBase, search = false, title, renderDetails, refreshKey = 0 }) {
   const searchId = useId()
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
   const query = new URLSearchParams({ page: String(page), limit: '20' })
   if (keyword) query.set('keyword', keyword)
-  const state = useResource(`${path}?${query}`)
+  const state = useResource(`${path}?${query}`, { refreshKey })
   const items = state.data?.items
   function submit(event) {
     event.preventDefault()

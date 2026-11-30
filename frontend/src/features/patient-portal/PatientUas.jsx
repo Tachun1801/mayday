@@ -1,50 +1,449 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useSession } from '../auth/context.js'
+import { hasAllowedAction } from '../auth/session.js'
 import { RemoteTable } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { UasCyclesTable } from '../medical-records/UasSummary.jsx'
+import { DailyAasForm } from './PatientAasForm.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
-import { activeRecord, dailyPayload, ownRecord, todayInVietnam } from './portal.js'
+import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
+import { useResource } from '../../shared/use-resource.js'
+import {
+  activeRecord,
+  addCalendarDays,
+  buildCycleRecoveryContext,
+  createCyclePayload,
+  dailyPayload,
+  eligibleCyclesForDay,
+  isValidCycleDto,
+  matchCycleConflictReadback,
+  matchCycleReadback,
+  msUntilNextVietnamDay,
+  ownRecord,
+  todayInVietnam,
+} from './portal.js'
+
+function useVietnamDay() {
+  const [day, setDay] = useState(() => todayInVietnam())
+
+  useEffect(() => {
+    let timerId = null
+    const syncDay = () => {
+      const nextDay = todayInVietnam()
+      setDay((current) => (current === nextDay ? current : nextDay))
+    }
+    const schedule = () => {
+      if (timerId !== null) clearTimeout(timerId)
+      const waitMs = Math.min(msUntilNextVietnamDay(new Date()) + 50, 1000)
+      timerId = setTimeout(() => {
+        syncDay()
+        schedule()
+      }, waitMs)
+    }
+    const handleWake = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      syncDay()
+      schedule()
+    }
+    schedule()
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleWake)
+      window.addEventListener('pageshow', handleWake)
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleWake)
+    }
+    return () => {
+      if (timerId !== null) clearTimeout(timerId)
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleWake)
+        window.removeEventListener('pageshow', handleWake)
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleWake)
+      }
+    }
+  }, [])
+
+  return day
+}
 
 export function PatientUasPage() {
-  const [version, setVersion] = useState(0)
-  return <PatientUas key={version} reload={() => setVersion((value) => value + 1)} />
-}
-function PatientUas({ reload }) {
   const { session } = useSession(), patientId = session.user.patient_id
+  const canWrite = hasAllowedAction(session.user, 'uas.write')
   const [record, setRecord] = useState(null), [saved, setSaved] = useState(null)
+  const [createdCycle, setCreatedCycle] = useState(null)
+  const [cyclePage, setCyclePage] = useState(1)
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const recovery = useMutationRecovery(`uas:${patientId}`)
+  const reloadHistory = () => setHistoryRevision((value) => value + 1)
+  const activeToday = useVietnamDay()
+  const prevDayRef = useRef(activeToday)
+  const cyclesState = useResource(`/patients/${encodeURIComponent(patientId)}/uas-cycles?page=${cyclePage}&limit=20`, { refreshKey: historyRevision })
+  const availableCycles = eligibleCyclesForDay(cyclesState.data?.items || [], activeToday)
+
+  useEffect(() => {
+    if (prevDayRef.current === activeToday) return
+    prevDayRef.current = activeToday
+    setSaved((current) => (current?.ngay_cham_diem === activeToday ? current : null))
+    setCreatedCycle((current) => (current && current.ngay_bat_dau <= activeToday && activeToday <= current.ngay_ket_thuc ? current : null))
+    setHistoryRevision((value) => value + 1)
+  }, [activeToday])
+
+  const activeSaved = saved && saved.ngay_cham_diem === activeToday ? saved : null
+  const activeCreatedCycle = createdCycle && createdCycle.ngay_bat_dau <= activeToday && activeToday <= createdCycle.ngay_ket_thuc ? createdCycle : null
+  const preferredCycleId = activeCreatedCycle?.cycle_id || ''
   return <section><h1>Nhật ký UAS</h1><p>Ghi điểm hôm nay theo giờ Việt Nam. Mỗi ngày chỉ gửi một lần cho bệnh nhân; các giá trị cần được ghi theo hướng dẫn của cơ sở y tế.</p>
-    {saved ? <div role="status"><h2>Đã lưu điểm ngày {saved.ngay_cham_diem}</h2><p>HSS: {saved.diem_san_phu_hss} · ISS: {saved.diem_ngua_iss} · UAS ngày đã lưu: {saved.diem_uas_ngay}</p></div> : record
-      ? <DailyUasForm record={record} onSaved={setSaved} reload={reload} changeRecord={() => setRecord(null)} />
-      : <><p>Chọn hồ sơ mề đay mạn đang theo dõi để ghi điểm. Nếu chưa có hồ sơ phù hợp, liên hệ cơ sở y tế.</p>
+    {!canWrite && <p role="status">Tài khoản chỉ được xem nhật ký; không có quyền ghi UAS/AAS hoặc tạo chu kỳ.</p>}
+    {record && canWrite && <UasCycleCreateForm
+      key={`cycle:${record.ma_ho_so}`}
+      record={record}
+      patientId={patientId}
+      activeDay={activeToday}
+      hasEligibleCycle={availableCycles.length > 0 || Boolean(activeCreatedCycle)}
+      createdCycle={activeCreatedCycle}
+      onCreated={(result) => { setCreatedCycle(result); reloadHistory() }}
+      reload={reloadHistory}
+      recovery={recovery.forKey(`uas-cycle:${record.ma_ho_so}`)}
+    />}
+    {activeSaved ? <div role="status"><h2>Đã lưu điểm ngày {activeSaved.ngay_cham_diem}</h2><p>HSS: {activeSaved.diem_san_phu_hss} · ISS: {activeSaved.diem_ngua_iss} · UAS ngày đã lưu: {activeSaved.diem_uas_ngay}{activeSaved.ma_chu_ky ? ` · Chu kỳ #${activeSaved.ma_chu_ky}${activeSaved.ngay_thu_may_trong_chu_ky ? ` (ngày ${activeSaved.ngay_thu_may_trong_chu_ky}/7)` : ''}` : ''}{activeSaved.trang_thai_dung_thuoc ? ` · Thuốc: ${activeSaved.trang_thai_dung_thuoc}` : ''}</p></div> : record
+      ? canWrite && <DailyUasForm
+          key={`${record.ma_ho_so}:${activeToday}`}
+          record={record}
+          patientId={patientId}
+          activeDay={activeToday}
+          cycles={availableCycles}
+          cyclesState={cyclesState}
+          cyclePage={cyclePage}
+          onCyclePageChange={setCyclePage}
+          createdCycle={activeCreatedCycle}
+          defaultCycleId={preferredCycleId}
+          onSaved={(result) => { setSaved(result); reloadHistory() }}
+          reload={reloadHistory}
+          changeRecord={() => { setRecord(null); setCreatedCycle(null); setCyclePage(1) }}
+          recovery={recovery.forKey(`uas:${record.ma_ho_so}`)}
+        />
+      : <><p>Chọn hồ sơ mề đay mạn đang theo dõi để ghi điểm hoặc tạo chu kỳ 7 ngày. Nếu chưa có hồ sơ phù hợp, liên hệ cơ sở y tế.</p>
         <RemoteTable title="Chọn hồ sơ để ghi UAS" path={`/patients/${encodeURIComponent(patientId)}/medical-records`} idField="ma_ho_so" columns={[
           ['ma_ho_so', 'Hồ sơ'], ['loai_benh_an', 'CAP: cấp / MAN: mạn'], ['trang_thai', 'Trạng thái'],
         ]} renderDetails={(item) => ownRecord(item, patientId) && item.loai_benh_an === 'MAN' && activeRecord(item)
           ? <button type="button" onClick={() => setRecord(item)}>Chọn hồ sơ này để ghi UAS</button>
           : <p>Chỉ ghi điểm trên hồ sơ mề đay mạn còn đang theo dõi của bạn.</p>} /></>}
-    <RemoteTable key={saved?.id || 'history'} title="Lịch sử điểm đã lưu" path={`/patients/${encodeURIComponent(patientId)}/uas`} idField="ma_nhat_ky_uas" columns={[
-      ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'],
+    {record && <>
+      {canWrite && <DailyAasForm
+        key={`aas:${record.ma_ho_so}:${activeToday}`}
+        record={record}
+        activeDay={activeToday}
+        reload={reloadHistory}
+        recovery={recovery.forKey(`aas:${record.ma_ho_so}`)}
+      />}
+      <RemoteTable
+        title={`Lịch sử AAS đã lưu · hồ sơ ${record.ma_ho_so}`}
+        path={`/medical-records/${encodeURIComponent(record.ma_ho_so)}/aas`}
+        refreshKey={historyRevision}
+        idField="ma_nhat_ky_aas"
+        columns={[
+          ['ngay_theo_doi', 'Ngày theo dõi'],
+          ['co_dot_sung_phu', 'Có sưng phù'],
+          ['diem_aas_ngay', 'Điểm AAS ngày'],
+        ]}
+      />
+    </>}
+    <RemoteTable title="Lịch sử điểm đã lưu" path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} idField="ma_nhat_ky_uas" columns={[
+      ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'], ['trang_thai_dung_thuoc', 'Dùng thuốc'],
     ]} />
-    <p>Nếu điểm hôm nay đã có trong lịch sử, không gửi lại. Sau lỗi kết nối, kiểm tra lịch sử trước khi tiếp tục. Hiện chưa hỗ trợ nhập bù hoặc sửa điểm đã lưu.</p>
+    <UasCyclesTable path={`/patients/${encodeURIComponent(patientId)}/uas-cycles`} refreshKey={historyRevision} />
+    <p>Nếu điểm hôm nay đã có trong lịch sử, không gửi lại. Sau lỗi kết nối, kiểm tra lịch sử trước khi tiếp tục. Hiện chưa hỗ trợ nhập bù, sửa điểm hoặc tổng hợp/lưu đánh giá tuần tự động.</p>
   </section>
 }
-export function DailyUasForm({ record, onSaved, reload, changeRecord }) {
-  const id = useId(), day = todayInVietnam()
-  const mutation = useMutation('/uas/daily', 'POST', onSaved), [error, setError] = useState('')
+export function UasCycleCreateForm({ record, patientId, activeDay = null, hasEligibleCycle = false, createdCycle = null, onCreated, reload, recovery }) {
+  const { session } = useSession()
+  const resolvedPatientId = patientId || session?.user?.patient_id
+  const observedDay = useVietnamDay()
+  const [overrideDay, setOverrideDay] = useState(null)
+  const day = overrideDay && overrideDay > (activeDay || observedDay) ? overrideDay : (activeDay || observedDay)
+  const lastVerifiedCycleRef = useRef(null)
+  const mutation = useMutation(
+    `/medical-records/${encodeURIComponent(record.ma_ho_so)}/uas-cycles`,
+    'POST',
+    onCreated,
+    {
+      recovery,
+      kind: 'create',
+      validateResponse: (res) => isValidCycleDto(res, res?.ngay_bat_dau, res?.ngay_ket_thuc),
+    },
+  )
+  const [errorState, setErrorState] = useState({ text: '', day })
+  const error = errorState.day === day ? errorState.text : ''
+
+  function submit(event) {
+    event.preventDefault()
+    try {
+      const nowDay = todayInVietnam()
+      if (day !== nowDay) {
+        setOverrideDay(nowDay)
+        throw new Error('Ngày đã bước sang ngày mới theo giờ Việt Nam. Vui lòng kiểm tra lại ngày bắt đầu chu kỳ trước khi gửi.')
+      }
+      const data = createCyclePayload(day)
+      const snapshot = buildCycleRecoveryContext(record.ma_ho_so, resolvedPatientId, day)
+      lastVerifiedCycleRef.current = null
+      setErrorState({ text: '', day })
+      mutation.save(data, snapshot)
+    } catch (failure) {
+      setErrorState({ text: failure.message, day: todayInVietnam() })
+    }
+  }
+
+  const activeSnapshot = mutation.recovery?.context || (
+    resolvedPatientId && record?.ma_ho_so && /^\d{4}-\d{2}-\d{2}$/.test(day)
+      ? { record_id: String(record.ma_ho_so), patient_id: String(resolvedPatientId), ngay_bat_dau: day, ngay_ket_thuc: addCalendarDays(day, 6) }
+      : null
+  )
+
+  const readback = resolvedPatientId ? {
+    path: `/patients/${encodeURIComponent(resolvedPatientId)}/uas-cycles`,
+    paginated: true,
+    mode: 'create',
+    idField: 'ma_chu_ky',
+    columns: [['ma_chu_ky', 'Mã chu kỳ'], ['ngay_bat_dau', 'Ngày bắt đầu'], ['ngay_ket_thuc', 'Ngày kết thúc'], ['trang_thai_chu_ky', 'Trạng thái']],
+    findTarget: (data) => {
+      const snapshot = mutation.recovery?.context || activeSnapshot
+      const matched = mutation.recovery?.conflict
+        ? matchCycleConflictReadback(data?.items, snapshot)
+        : matchCycleReadback(data?.items, snapshot)
+      lastVerifiedCycleRef.current = matched
+      return matched
+    },
+    apply: () => {
+      reload?.()
+    },
+    onConfirmed: () => {
+      const matched = lastVerifiedCycleRef.current
+      lastVerifiedCycleRef.current = null
+      if (matched) {
+        onCreated?.({
+          cycle_id: String(matched.ma_chu_ky ?? matched.cycle_id),
+          ngay_bat_dau: matched.ngay_bat_dau,
+          ngay_ket_thuc: matched.ngay_ket_thuc,
+          trang_thai_chu_ky: matched.trang_thai_chu_ky,
+        })
+      }
+    },
+  } : null
+
+  return <form key={`${mutation.recovery.generation}:${record.ma_ho_so}`} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+    <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+      <legend>Chu kỳ theo dõi UAS7 (7 ngày) · bắt đầu từ {day}</legend>
+      <p>Hệ thống tự tính ngày kết thúc (+6 ngày) và chặn tạo chu kỳ chồng lấn khoảng ngày đã có.</p>
+      {createdCycle && <p role="status">Đã tạo chu kỳ #{createdCycle.cycle_id} ({createdCycle.ngay_bat_dau} → {createdCycle.ngay_ket_thuc}). Bạn có thể chọn chu kỳ này khi ghi điểm hôm nay.</p>}
+      {!createdCycle && hasEligibleCycle && <p>Bạn đã có chu kỳ đang theo dõi phủ ngày hôm nay; bạn có thể chọn trực tiếp trong biểu mẫu ghi điểm bên dưới.</p>}
+      <button type="submit">Bắt đầu chu kỳ 7 ngày từ hôm nay</button>
+    </fieldset>
+    {error && <p role="alert" className="error">{error}</p>}
+    <MutationStatus mutation={mutation} reload={reload} readback={readback} />
+  </form>
+}
+export function DailyUasForm({
+  record,
+  patientId,
+  activeDay = null,
+  cycles = [],
+  cyclesState = null,
+  cyclePage = 1,
+  onCyclePageChange = null,
+  createdCycle = null,
+  defaultCycleId = '',
+  onSaved,
+  reload,
+  changeRecord,
+  recovery,
+}) {
+  const { session } = useSession()
+  const resolvedPatientId = patientId || session?.user?.patient_id
+  const id = useId()
+  const observedDay = useVietnamDay()
+  const [overrideDay, setOverrideDay] = useState(null)
+  const day = overrideDay && overrideDay > (activeDay || observedDay) ? overrideDay : (activeDay || observedDay)
+  const mutation = useMutation('/uas/daily', 'POST', onSaved, { recovery, kind: 'create' })
+  const [errorState, setErrorState] = useState({ text: '', day })
+  const error = errorState.day === day ? errorState.text : ''
+
+  const [draftScores, setDraftScores] = useState({ hss: '', iss: '', medicationStatus: '', day, generation: mutation.recovery.generation })
+  const currentHss = draftScores.day === day && draftScores.generation === mutation.recovery.generation ? draftScores.hss : ''
+  const currentIss = draftScores.day === day && draftScores.generation === mutation.recovery.generation ? draftScores.iss : ''
+  const currentMedicationStatus = draftScores.day === day && draftScores.generation === mutation.recovery.generation ? draftScores.medicationStatus : ''
+
+  const [cycleChoice, setCycleChoice] = useState({ value: '', item: null, explicit: false, day })
+  const [confirmUnlinkedState, setConfirmUnlinkedState] = useState({ checked: false, day })
+  const confirmUnlinkedOnError = confirmUnlinkedState.day === day && confirmUnlinkedState.checked
+
+  const cyclesLoading = Boolean(cyclesState?.loading)
+  const cyclesError = cyclesState?.error || ''
+  const rawCycleItems = cyclesState
+    ? (Array.isArray(cyclesState.data?.items) ? cyclesState.data.items : [])
+    : (Array.isArray(cycles) ? cycles : [])
+  const totalCycles = cyclesState && cyclesState.data?.total !== undefined
+    ? Number(cyclesState.data.total)
+    : rawCycleItems.length
+  const pageEligible = eligibleCyclesForDay(rawCycleItems, day)
+
+  const normCreated = createdCycle && isValidCycleDto(createdCycle) && createdCycle.ngay_bat_dau <= day && day <= createdCycle.ngay_ket_thuc
+    ? {
+        ma_chu_ky: String(createdCycle.cycle_id ?? createdCycle.ma_chu_ky),
+        ngay_bat_dau: createdCycle.ngay_bat_dau,
+        ngay_ket_thuc: createdCycle.ngay_ket_thuc,
+        trang_thai_chu_ky: createdCycle.trang_thai_chu_ky,
+      }
+    : null
+
+  const selectableCycles = [...pageEligible]
+  if (normCreated && !selectableCycles.some((item) => String(item.ma_chu_ky) === normCreated.ma_chu_ky)) {
+    selectableCycles.unshift(normCreated)
+  }
+  if (cycleChoice.day === day && cycleChoice.item && !selectableCycles.some((item) => String(item.ma_chu_ky) === String(cycleChoice.item.ma_chu_ky))) {
+    selectableCycles.unshift(cycleChoice.item)
+  }
+
+  const effectiveSelectedCycleId = (cycleChoice.day === day && cycleChoice.explicit)
+    ? cycleChoice.value
+    : (defaultCycleId && selectableCycles.some((item) => String(item.ma_chu_ky) === String(defaultCycleId)))
+      ? String(defaultCycleId)
+      : (cycleChoice.day === day ? cycleChoice.value : '')
+
   function submit(event) {
     event.preventDefault()
     try {
       const form = new FormData(event.currentTarget)
-      if (day !== todayInVietnam()) throw new Error('Ngày đã thay đổi. Vui lòng đọc lại dữ liệu trước khi ghi điểm.')
-      const data = dailyPayload(record.ma_ho_so, day, String(form.get('hss')), String(form.get('iss')))
-      setError(''); mutation.save(data)
-    } catch (failure) { setError(failure.message) }
+      const nowDay = todayInVietnam()
+      if (day !== nowDay) {
+        setOverrideDay(nowDay)
+        throw new Error('Ngày đã bước sang ngày mới theo giờ Việt Nam. Biểu mẫu đã cập nhật ngày mới; vui lòng kiểm tra lại và gửi điểm.')
+      }
+      if (cyclesLoading) {
+        throw new Error('Đang tải danh sách chu kỳ UAS7. Vui lòng chờ tải xong trước khi gửi điểm.')
+      }
+      const chosenCycleId = String(form.get('cycle_id') ?? effectiveSelectedCycleId ?? '').trim()
+      if (cyclesError && !chosenCycleId && !confirmUnlinkedOnError) {
+        throw new Error('Không tải được danh sách chu kỳ UAS7. Hãy bấm "Thử lại tải chu kỳ" hoặc tích xác nhận lưu điểm ngày độc lập không gắn chu kỳ.')
+      }
+      const hssVal = String(form.get('hss') ?? currentHss)
+      const issVal = String(form.get('iss') ?? currentIss)
+      const medVal = String(form.get('medication_status') ?? currentMedicationStatus).trim()
+      const data = dailyPayload(record.ma_ho_so, day, hssVal, issVal, chosenCycleId, medVal)
+      setErrorState({ text: '', day })
+      mutation.save(data, {
+        record_id: String(record.ma_ho_so),
+        patient_id: String(resolvedPatientId || ''),
+        ngay_cham_diem: day,
+        diem_san_phu_hss: data.diem_san_phu_hss,
+        diem_ngua_iss: data.diem_ngua_iss,
+        ma_chu_ky: data.ma_chu_ky || null,
+        trang_thai_dung_thuoc: data.trang_thai_dung_thuoc || null,
+      })
+    } catch (failure) {
+      setErrorState({ text: failure.message, day: todayInVietnam() })
+    }
   }
-  return <div><form className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+  const readback = resolvedPatientId ? {
+    path: `/patients/${encodeURIComponent(resolvedPatientId)}/uas`,
+    paginated: true,
+    mode: 'terminal',
+    idField: 'ma_nhat_ky_uas',
+    columns: [['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_dung_thuoc', 'Dùng thuốc']],
+    apply: (data) => {
+      reload?.()
+      const targetDay = mutation.recovery?.context?.ngay_cham_diem || day
+      const todayRow = data?.items?.find((row) => row.ngay_cham_diem === targetDay)
+      if (todayRow) onSaved(todayRow)
+    },
+  } : null
+  return <div><form key={`${mutation.recovery.generation}:${day}`} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Điểm ngày {day} · hồ sơ {record.ma_ho_so}</legend>
-      {[['hss', 'Điểm sẩn phù (HSS)'], ['iss', 'Điểm ngứa (ISS)']].map(([name, label]) => <label key={name} htmlFor={`${id}-${name}`}>{label}<select id={`${id}-${name}`} name={name} required defaultValue="">
+      <label htmlFor={`${id}-hss`}>Điểm sẩn phù (HSS)<select
+        id={`${id}-hss`}
+        name="hss"
+        required
+        value={currentHss}
+        onChange={(event) => setDraftScores({ hss: event.target.value, iss: currentIss, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
+      >
         <option value="" disabled>Chọn điểm từ 0 đến 3</option>{[0, 1, 2, 3].map((score) => <option key={score} value={score}>{score}</option>)}
-      </select></label>)}
+      </select></label>
+      <label htmlFor={`${id}-iss`}>Điểm ngứa (ISS)<select
+        id={`${id}-iss`}
+        name="iss"
+        required
+        value={currentIss}
+        onChange={(event) => setDraftScores({ hss: currentHss, iss: event.target.value, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
+      >
+        <option value="" disabled>Chọn điểm từ 0 đến 3</option>{[0, 1, 2, 3].map((score) => <option key={score} value={score}>{score}</option>)}
+      </select></label>
+      <label htmlFor={`${id}-medication-status`}>Trạng thái dùng thuốc hôm nay (tùy chọn)<select
+        id={`${id}-medication-status`}
+        name="medication_status"
+        value={currentMedicationStatus}
+        onChange={(event) => setDraftScores({ hss: currentHss, iss: currentIss, medicationStatus: event.target.value, day, generation: mutation.recovery.generation })}
+      >
+        <option value="">Chưa ghi nhận trạng thái dùng thuốc</option>
+        <option value="KHONG_DUNG_THUOC">Không dùng thuốc</option>
+        <option value="DUNG_THUOC_DEU">Dùng thuốc đều</option>
+        <option value="DUNG_THUOC_KHONG_DEU">Dùng thuốc không đều</option>
+      </select></label>
+      <label htmlFor={`${id}-cycle`}>Chu kỳ UAS7 (tùy chọn)
+        <select
+          id={`${id}-cycle`}
+          name="cycle_id"
+          value={effectiveSelectedCycleId}
+          onChange={(event) => {
+            const nextVal = event.target.value
+            const nextItem = selectableCycles.find((item) => String(item.ma_chu_ky) === nextVal) || null
+            setCycleChoice({ value: nextVal, item: nextItem, explicit: true, day })
+          }}
+        >
+          <option value="">Không gắn chu kỳ (lưu điểm ngày độc lập)</option>
+          {selectableCycles.map((item) => <option key={item.ma_chu_ky} value={item.ma_chu_ky}>Chu kỳ #{item.ma_chu_ky} ({item.ngay_bat_dau} → {item.ngay_ket_thuc})</option>)}
+        </select>
+      </label>
+      {cyclesLoading && <p role="status">Đang tải danh sách chu kỳ UAS7…</p>}
+      {!cyclesLoading && cyclesError && <div role="alert" className="error">
+        <p>Không tải được danh sách chu kỳ UAS7: {cyclesError}</p>
+        {(typeof cyclesState?.retry === 'function' || typeof cyclesState?.refetch === 'function') && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setErrorState({ text: '', day })
+              if (typeof cyclesState.retry === 'function') cyclesState.retry()
+              else cyclesState.refetch()
+            }}
+          >
+            Thử lại tải chu kỳ
+          </button>
+        )}
+        <label htmlFor={`${id}-confirm-unlinked`}>
+          <input
+            id={`${id}-confirm-unlinked`}
+            type="checkbox"
+            name="confirm_unlinked_on_error"
+            checked={confirmUnlinkedOnError}
+            onChange={(event) => setConfirmUnlinkedState({ checked: event.target.checked, day })}
+          />
+          Tôi chọn lưu điểm ngày độc lập (không gắn chu kỳ) dù chưa tải được danh sách chu kỳ
+        </label>
+      </div>}
+      {!cyclesLoading && !cyclesError && cyclesState && totalCycles === 0 && (
+        <p>Chưa có chu kỳ UAS7 nào được tạo. Bạn có thể tạo chu kỳ 7 ngày ở trên hoặc lưu điểm ngày độc lập.</p>
+      )}
+      {!cyclesLoading && !cyclesError && cyclesState && totalCycles > 0 && pageEligible.length === 0 && (
+        <p>Trang chu kỳ hiện tại không có chu kỳ đang theo dõi phủ ngày {day}.{totalCycles > 20 ? ' Hãy chuyển trang chu kỳ để tìm tiếp.' : ''}</p>
+      )}
+      {onCyclePageChange && Number.isFinite(totalCycles) && (totalCycles > 20 || cyclePage > 1) && (
+        <div className="pagination" aria-label="Phân trang lựa chọn chu kỳ UAS7">
+          <button type="button" className="secondary" disabled={cyclePage <= 1 || cyclesLoading} onClick={() => onCyclePageChange(cyclePage - 1)}>Trang chu kỳ trước</button>
+          <span>Trang chu kỳ {cyclePage} · {totalCycles} chu kỳ</span>
+          <button type="button" className="secondary" disabled={cyclePage * 20 >= totalCycles || cyclesLoading} onClick={() => onCyclePageChange(cyclePage + 1)}>Trang chu kỳ sau</button>
+        </div>
+      )}
       <button type="submit">Gửi điểm hôm nay</button>
-    </fieldset>{error && <p role="alert" className="error">{error}</p>}<MutationStatus mutation={mutation} reload={reload} />
+    </fieldset>{error && <p role="alert" className="error">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
   </form><button className="secondary" type="button" onClick={changeRecord} disabled={mutation.pending || mutation.requiresReadback}>Chọn hồ sơ khác</button></div>
 }

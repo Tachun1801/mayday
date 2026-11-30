@@ -1,10 +1,11 @@
 const bcrypt = require('bcryptjs');
 const { HttpError } = require('../../shared/errors');
+const { BCRYPT_COST } = require('../../shared/password-policy');
 const { withTransaction } = require('../../database/transaction');
 const validate = require('./administration-write.validation');
 const { createAdministrationWriteRepository } = require('./administration-write.repository');
 const denied = () => new HttpError(403, '3101', 'Permission denied');
-function createAdministrationWriteService(pool, { hashPassword = (password) => bcrypt.hash(password, 12) } = {}) {
+function createAdministrationWriteService(pool, { hashPassword = (password) => bcrypt.hash(password, BCRYPT_COST) } = {}) {
   async function run(principal, operation) {
     if (!principal?.staff_id || !principal?.account_id || !Array.isArray(principal.permissions)) throw denied();
     const accountId = validate.identifier(String(principal.account_id));

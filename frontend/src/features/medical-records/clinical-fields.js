@@ -37,7 +37,7 @@ const personalHistory = [
   ['phan_ve', 'phản vệ'], ['viem_nhiem_man', 'viêm nhiễm mạn'], ['benh_khac', 'bệnh khác'],
 ].flatMap(([field, label]) => [[`tien_su_${field}`, `Tiền sử ${label}`], [`tien_su_${field}_ghi_ro`, `Chi tiết tiền sử ${label}`]])
 export const recordSections = [
-  { path: 'personal-history', title: 'Tiền sử bản thân', id: 'ma_tien_su_ban_than', type: 'MAN', fields: personalHistory },
+  { path: 'personal-history', title: 'Tiền sử bản thân', id: 'ma_tien_su_ban_than', fields: personalHistory },
   { path: 'previous-episodes', title: 'Bệnh sử các đợt trước', id: 'ma_tien_su', type: 'MAN', fields: [
     ['tung_co_dot_tuong_tu', 'Từng có đợt tương tự'], ['tuoi_khoi_phat', 'Tuổi khởi phát'], ['so_dot_truoc', 'Số đợt trước'],
     ['kieu_dien_bien', 'Kiểu diễn biến'], ['bieu_hien_dot_truoc', 'Biểu hiện đợt trước'], ['da_tung_nhap_vien', 'Đã từng nhập viện'],

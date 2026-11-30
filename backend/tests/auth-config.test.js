@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readAuthConfig } = require('../src/config/auth');
+const { readAuthConfig, resolveAllowedActions } = require('../src/config/auth');
 const absent = '/tmp/mayday-no-auth-config';
 
 test('authentication configuration requires a long secret and validates permission mapping', () => {
@@ -19,4 +19,19 @@ test('patient signup role is opt-in and admin action names match the verified ca
   assert.equal(config.patientSignupRoleId, '4'); assert.deepEqual(config.actionPermissions['accounts.write'], ['manage_users_v2']);
   assert.equal(readAuthConfig({}, absent).patientSignupRoleId, undefined);
   for (const value of ['0', '4;DROP', '9223372036854775808']) assert.throws(() => readAuthConfig({ PATIENT_SIGNUP_ROLE_ID: value }, absent), /PATIENT_SIGNUP_ROLE_ID/);
+});
+
+test('resolveAllowedActions evaluates overrides, multi-permission actions and invalid configs fail-closed', () => {
+  const mapping = {
+    'facilities.read': ['custom_facilities'],
+    'catalogs.read': ['manage_clinical'],
+    'combo.write': ['perm_a', 'perm_b'],
+    'string.read': 'perm_a',
+    'empty.read': [],
+    'blank.read': [''],
+  };
+  assert.deepEqual(resolveAllowedActions(['manage_clinical', 'perm_a'], mapping), ['catalogs.read', 'string.read']);
+  assert.deepEqual(resolveAllowedActions(['perm_a', 'perm_b'], mapping), ['combo.write', 'string.read']);
+  assert.deepEqual(resolveAllowedActions(null, mapping), []);
+  assert.deepEqual(resolveAllowedActions(['manage_clinical'], null), []);
 });

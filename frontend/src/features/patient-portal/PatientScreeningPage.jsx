@@ -1,0 +1,215 @@
+import { useId, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation } from '../../shared/use-mutation.js'
+import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
+import { RemoteTable } from '../../shared/ui/DataView.jsx'
+import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { useSession } from '../auth/context.js'
+import { RED_FLAG_QUESTIONS, redFlagScreeningPayload, matchScreeningReadback } from './portal.js'
+
+const emptyAnswers = () => Object.fromEntries(RED_FLAG_QUESTIONS.map(([key]) => [key, null]))
+
+export function PatientScreeningPage() {
+  const id = useId()
+  const { session } = useSession()
+  const patientId = session.user.patient_id
+  const recovery = useMutationRecovery(`red-flag:${patientId}`)
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const [latestResult, setLatestResult] = useState(null)
+  const [error, setError] = useState('')
+  const [answers, setAnswers] = useState(emptyAnswers)
+  const operationId = useRef(null)
+  const matchedResult = useRef(null)
+  const [confirmCall, setConfirmCall] = useState('')
+  const [pressedCall, setPressedCall] = useState(false)
+  const [phoneInput, setPhoneInput] = useState('')
+  const [pressedAt, setPressedAt] = useState('')
+
+  const reloadHistory = () => setHistoryRevision((value) => value + 1)
+  function finishScreening(saved) {
+    setLatestResult(saved)
+    setAnswers(emptyAnswers())
+    setConfirmCall('')
+    setPressedCall(false)
+    setPhoneInput('')
+    setPressedAt('')
+    operationId.current = null
+    reloadHistory()
+  }
+  const mutation = useMutation(
+    '/red-flag-screenings',
+    'POST',
+    finishScreening,
+    { recovery: recovery.forKey('submit'), kind: 'create', validateResponse: (saved) =>
+      Boolean(saved?.id && saved.ma_phien_ung_dung === operationId.current &&
+        ['CHUYEN_BUOC_1', 'NGUY_CO_PHAN_VE'].includes(saved.ket_qua_dieu_huong)) },
+  )
+
+  const hasDanger = Object.values(answers).some(Boolean)
+
+  function toggleAnswer(key, checked) {
+    setLatestResult(null)
+    setAnswers((prev) => {
+      const next = { ...prev, [key]: checked }
+      if (!Object.values(next).some(Boolean)) {
+        setConfirmCall('')
+        setPressedCall(false)
+        setPhoneInput('')
+        setPressedAt('')
+      }
+      return next
+    })
+  }
+
+  function submit(event) {
+    event.preventDefault()
+    try {
+      const draft = {
+        answers,
+        xacNhanGoi: confirmCall,
+        daNhanNutGoi: pressedCall,
+        soDienThoaiCapCuu: phoneInput,
+        thoiDiemNhanNutGoi: pressedAt,
+      }
+      // Validate before allocating an operation; rerenders/recovery never mint another UUID.
+      redFlagScreeningPayload(draft)
+      operationId.current ||= crypto.randomUUID()
+      const payload = redFlagScreeningPayload({ ...draft, applicationSessionId: operationId.current })
+      setError('')
+      mutation.save(payload, { patient_id: String(patientId), payload })
+    } catch (failure) {
+      setError(failure.message)
+    }
+  }
+
+  const readback = {
+    path: '/red-flag-screenings/me',
+    paginated: true,
+    mode: 'create',
+    idField: 'ma_luot_sang_loc',
+    findTarget: (data) => {
+      const row = matchScreeningReadback(data.items, mutation.recovery.context, String(patientId))
+      matchedResult.current = row
+      return row
+    },
+    apply: (row) => setLatestResult(row),
+    onConfirmed: () => finishScreening(matchedResult.current),
+    onConflictResolved: () => finishScreening(matchedResult.current),
+    columns: [
+      ['ma_luot_sang_loc', 'Mã lượt'],
+      ['co_nguy_co_phan_ve', 'Nguy cơ phản vệ'],
+      ['ket_qua_dieu_huong', 'Điều hướng hệ thống'],
+      ['thoi_diem_hoan_tat', 'Thời điểm hoàn tất'],
+    ],
+  }
+
+  return <section>
+    <h1>Sàng lọc báo động đỏ</h1>
+    <p>Ghi nhận 4 dấu hiệu sàng lọc ban đầu cho tài khoản bệnh nhân của bạn. Biểu mẫu chỉ lưu dữ liệu và trả kết quả điều hướng từ cơ sở dữ liệu, không thay thế tư vấn y tế trực tiếp.</p>
+    {latestResult && (
+      <div role="status" className="clinical-detail">
+        <h2>Kết quả lượt sàng lọc #{latestResult.id || latestResult.ma_luot_sang_loc}</h2>
+        <p>
+          Nguy cơ phản vệ: {latestResult.co_nguy_co_phan_ve ? 'Có (NGUY_CO_PHAN_VE)' : 'Không (CHUYEN_BUOC_1)'} · Điều hướng đã lưu: {latestResult.ket_qua_dieu_huong}
+        </p>
+        {latestResult.ket_qua_dieu_huong === 'CHUYEN_BUOC_1' && <Link to="/portal/consultations/new">Tiếp tục gửi khai báo và ảnh vết thương</Link>}
+      </div>
+    )}
+    <form key={mutation.recovery.generation} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+      <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+        <legend>Câu hỏi sàng lọc triệu chứng cấp</legend>
+        {RED_FLAG_QUESTIONS.map(([key, label]) => (
+          <label key={key} htmlFor={`${id}-${key}`}>
+            {label}
+            <select
+              id={`${id}-${key}`}
+              name={key}
+              required
+              value={answers[key] === null ? '' : String(answers[key])}
+              onChange={(event) => toggleAnswer(key, event.target.value === 'true')}
+            >
+              <option value="" disabled>Chọn Có hoặc Không</option>
+              <option value="true">Có</option>
+              <option value="false">Không</option>
+            </select>
+          </label>
+        ))}
+
+        {hasDanger && <fieldset>
+          <legend>Xác nhận liên hệ cấp cứu (khi có dấu hiệu cảnh báo)</legend>
+          <label htmlFor={`${id}-confirm-call`}>Bạn có xác nhận muốn gọi hỗ trợ cấp cứu không?
+            <select
+              id={`${id}-confirm-call`}
+              name="xac_nhan_muon_goi_cap_cuu"
+              required
+              value={confirmCall}
+              onChange={(event) => {
+                const next = event.target.value
+                setConfirmCall(next)
+                if (next !== 'true') {
+                  setPressedCall(false)
+                  setPhoneInput('')
+                  setPressedAt('')
+                }
+              }}
+            >
+              <option value="" disabled>Chọn Có hoặc Không</option>
+              <option value="true">Có, xác nhận muốn liên hệ cấp cứu</option>
+              <option value="false">Không</option>
+            </select>
+          </label>
+          <label htmlFor={`${id}-pressed-call`}>
+            <input
+              id={`${id}-pressed-call`}
+              name="da_nhan_nut_goi_cap_cuu"
+              type="checkbox"
+              disabled={confirmCall !== 'true'}
+              checked={pressedCall}
+              onChange={(event) => {
+                const checked = event.target.checked
+                setPressedCall(checked)
+                if (checked) setPressedAt(new Date().toISOString())
+                else {
+                  setPhoneInput('')
+                  setPressedAt('')
+                }
+              }}
+            />
+            Ghi nhận đã thực hiện thao tác gọi cấp cứu
+          </label>
+          {pressedCall && <>
+            <label htmlFor={`${id}-emergency-phone`}>Số điện thoại cấp cứu đã liên hệ (bạn tự nhập)
+              <input
+                id={`${id}-emergency-phone`}
+                name="so_dien_thoai_cap_cuu"
+                type="text"
+                maxLength={20}
+                required
+                value={phoneInput}
+                onChange={(event) => setPhoneInput(event.target.value)}
+                placeholder="Nhập số điện thoại bạn đã gọi"
+              />
+            </label>
+            <p>Thời điểm ghi nhận thao tác: {pressedAt}</p>
+          </>}
+        </fieldset>}
+        <button type="submit">{mutation.pending ? 'Đang lưu…' : 'Gửi kết quả sàng lọc'}</button>
+      </fieldset>
+      {error && <p role="alert" className="error">{error}</p>}
+      <MutationStatus mutation={mutation} reload={reloadHistory} readback={readback} />
+    </form>
+
+    <RemoteTable
+      title="Lịch sử sàng lọc báo động đỏ của tôi"
+      path="/red-flag-screenings/me"
+      refreshKey={historyRevision}
+      idField="ma_luot_sang_loc"
+      columns={[
+        ['ma_luot_sang_loc', 'Mã lượt'],
+        ['thoi_diem_hoan_tat', 'Thời điểm hoàn tất'],
+        ['co_nguy_co_phan_ve', 'Nguy cơ phản vệ'],
+        ['ket_qua_dieu_huong', 'Kết quả điều hướng'],
+      ]}
+    />
+  </section>
+}

@@ -45,6 +45,7 @@ test('quoted assignments preserve URI characters rather than treating them as co
     host: '127.0.0.1',
     port: 3456,
     databaseEnabled: true,
+    databaseWriteEnabled: false,
     databaseUrl: uri,
     corsOrigins: [],
     trustProxyHops: 0,

@@ -1,0 +1,216 @@
+import { useId, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useMutation } from '../../shared/use-mutation.js'
+import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
+import { useResource } from '../../shared/use-resource.js'
+import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
+import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
+import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
+import { showValue } from '../../shared/ui/format-value.js'
+import { todayInVietnam } from '../patient-portal/portal.js'
+
+const RECORD_READBACK_FIELDS = [
+  ['ma_ho_so', 'Mã hồ sơ'],
+  ['ma_benh_nhan', 'Mã bệnh nhân'],
+  ['loai_benh_an', 'Loại bệnh án'],
+  ['trang_thai', 'Trạng thái'],
+  ['has_visit', 'Đã tạo phiên khám', { type: 'boolean' }],
+  ['assigned_to_current_doctor', 'Đã phân công cho bạn', { type: 'boolean' }],
+]
+
+function acceptRecordId(formKey, context) {
+  if (context?.record_id) return String(context.record_id)
+  return formKey.startsWith('accept:') ? formKey.slice('accept:'.length) : formKey
+}
+
+function PendingAcceptRecoveryCard({ entry, recovery, refreshQueue, onAccepted }) {
+  const latch = recovery.forKey(entry.formKey)
+  const recordId = acceptRecordId(entry.formKey, entry.context)
+  const patientLabel = [
+    entry.context?.full_name,
+    entry.context?.patient_id ? `BN #${entry.context.patient_id}` : '',
+    entry.context?.loai_benh_an,
+    entry.context?.ngay_kham ? `ngày khám ${entry.context.ngay_kham}` : '',
+  ].filter(Boolean).join(' · ')
+
+  const readback = latch.conflict
+    ? {
+        mode: 'update',
+        validate: (data) => Array.isArray(data?.items),
+      }
+    : {
+        path: `/medical-records/${encodeURIComponent(recordId)}`,
+        mode: 'create',
+        expectedIdField: 'ma_ho_so',
+        expectedId: recordId,
+        fields: RECORD_READBACK_FIELDS,
+        validate: (data) =>
+          String(data?.ma_ho_so) === String(recordId) &&
+          data?.assigned_to_current_doctor === true &&
+          data?.has_visit === true,
+        onConfirmed: () => onAccepted({ record_id: recordId }),
+      }
+
+  return (
+    <article className="recovery-card" aria-label={`Phục hồi nhận ca hồ sơ #${recordId}`}>
+      <h3>Phục hồi nhận ca cho hồ sơ #{recordId}</h3>
+      {patientLabel && <p>Ngữ cảnh đã gửi: {patientLabel}</p>}
+      <p role="alert" className="error">
+        {latch.conflict
+          ? `Hồ sơ #${recordId} gặp xung đột khi tiếp nhận (409 — có thể bác sĩ khác vừa nhận ca hoặc trạng thái hồ sơ đã thay đổi). Hãy bấm Đọc lại dữ liệu để làm mới hàng đợi.`
+          : `Kết quả nhận ca cho hồ sơ #${recordId} chưa xác định rõ (lỗi máy chủ hoặc mất kết nối). Chỉ xác nhận được khi đọc đúng hồ sơ #${recordId} đã được phân công cho bạn.`}
+      </p>
+      <ReadbackPanel recovery={latch} reload={refreshQueue} config={readback} />
+    </article>
+  )
+}
+
+function QueueRowAcceptForm({ item, recovery, onAccepted }) {
+  const id = useId()
+  const latch = recovery.forKey(`accept:${item.record_id}`)
+  const mutation = useMutation(
+    `/patient-consultations/${encodeURIComponent(item.record_id)}/accept`,
+    'POST',
+    (data) => onAccepted(data),
+    {
+      recovery: latch,
+      kind: 'create',
+      validateResponse: (data) =>
+        String(data?.record_id) === String(item.record_id) &&
+        typeof data?.visit_id === 'string' &&
+        /^[1-9]\d*$/.test(data.visit_id),
+    },
+  )
+
+  function submit(event) {
+    event.preventDefault()
+    if (mutation.pending || mutation.requiresReadback) return
+    const form = new FormData(event.currentTarget)
+    const ngay_kham = String(form.get('date') || '')
+    const ma_phong_kham = String(form.get('room') || '').trim() || null
+    mutation.save(
+      {
+        visit: {
+          ngay_kham,
+          ma_phong_kham,
+        },
+      },
+      {
+        record_id: String(item.record_id),
+        patient_id: String(item.patient_id ?? ''),
+        full_name: String(item.full_name ?? ''),
+        loai_benh_an: String(item.loai_benh_an ?? ''),
+        ngay_kham,
+        ma_phong_kham: ma_phong_kham || '',
+      },
+    )
+  }
+
+  return <details>
+    <summary>Nhận ca khám #{item.record_id}</summary>
+    <form key={latch.generation} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+      <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+        <legend>Tiếp nhận hồ sơ #{item.record_id} ({item.full_name})</legend>
+        <label htmlFor={`${id}-date`}>Ngày khám
+          <input id={`${id}-date`} name="date" type="date" required defaultValue={todayInVietnam()} />
+        </label>
+        <RoomPicker id={`${id}-room`} name="room" />
+        <button type="submit">{mutation.pending ? 'Đang nhận ca…' : 'Xác nhận nhận ca khám'}</button>
+      </fieldset>
+      {!latch.locked && mutation.error && <p role="alert" className="error">{mutation.error}</p>}
+      {latch.locked && (
+        <p role="status">Thao tác nhận ca cho hồ sơ #{item.record_id} đang chờ đối soát ở mục Khôi phục phía trên.</p>
+      )}
+    </form>
+  </details>
+}
+
+export function ConsultationQueuePage() {
+  const navigate = useNavigate()
+  const [page, setPage] = useState(1)
+  const recovery = useMutationRecovery('consultation-queue')
+  const state = useResource(`/patient-consultations/queue?page=${page}&limit=20`)
+  const items = state.data?.items
+  const unresolvedAccepts = recovery
+    .listUnresolved()
+    .filter((entry) => entry.formKey.startsWith('accept:') && entry.lockMode !== null)
+
+  const acceptRecord = (data) => navigate(`/medical-records/${encodeURIComponent(data.record_id)}`)
+  const refreshQueue = ({ signal } = {}) => state.refetch({ signal })
+
+  return <section>
+    <Link to="/patients">← Danh sách bệnh nhân</Link>
+    <h1>Hàng đợi bệnh nhân chờ tiếp nhận</h1>
+    <p>Danh sách các hồ sơ nháp chưa có phiên khám nào trong hệ thống. Chỉ hiển thị thông tin tối thiểu trước khi nhận ca; bác sĩ nhận ca thành công sẽ tạo phiên khám đầu tiên và mở quyền xem chi tiết bệnh án cùng ảnh lâm sàng.</p>
+    {unresolvedAccepts.length > 0 && (
+      <section aria-label="Thao tác nhận ca đang chờ đối soát">
+        <h2>Thao tác nhận ca đang chờ đối soát ({unresolvedAccepts.length})</h2>
+        {unresolvedAccepts.map((entry) => (
+          <PendingAcceptRecoveryCard
+            key={entry.formKey}
+            entry={entry}
+            recovery={recovery}
+            refreshQueue={refreshQueue}
+            onAccepted={acceptRecord}
+          />
+        ))}
+      </section>
+    )}
+    <p>
+      <button type="button" className="secondary" disabled={state.loading} onClick={() => state.refetch().catch(() => {})}>
+        {state.loading ? 'Đang tải…' : 'Làm mới hàng đợi'}
+      </button>
+    </p>
+    <ResourceState {...state} />
+    {!state.loading && !state.error && (
+      !Array.isArray(items) ? (
+        <p role="alert">Phản hồi hàng đợi không hợp lệ.</p>
+      ) : (
+        <>
+          {items.length === 0 ? (
+            <p>
+              {page > 1
+                ? 'Trang này hiện không có hồ sơ nào đang chờ tiếp nhận. Dùng nút Trước bên dưới để quay lại trang trước.'
+                : 'Hiện không có hồ sơ nào đang chờ tiếp nhận.'}
+            </p>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <caption className="sr-only">Hàng đợi bệnh nhân chờ tiếp nhận</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Mã hồ sơ</th>
+                    <th scope="col">Mã bệnh nhân</th>
+                    <th scope="col">Họ tên</th>
+                    <th scope="col">Mẫu khai báo</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <tr key={String(item.record_id)}>
+                      <td>{showValue(item.record_id)}</td>
+                      <td>{showValue(item.patient_id)}</td>
+                      <td>{showValue(item.full_name)}</td>
+                      <td>{showValue(item.loai_benh_an)}</td>
+                      <td>{showValue(item.status)}</td>
+                      <td>
+                        <QueueRowAcceptForm
+                          item={item}
+                          recovery={recovery}
+                          onAccepted={acceptRecord}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Pagination page={page} total={state.data.total} onChange={setPage} title="hàng đợi tiếp nhận" />
+        </>
+      )
+    )}
+  </section>
+}

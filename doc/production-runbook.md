@@ -1,50 +1,42 @@
-# Vận hành và nghiệm thu DrMayDay
+# Chạy, cấu hình và vận hành
 
-Đây là hướng dẫn, chưa phải bằng chứng production đã chạy. Trạng thái chức năng và checkpoint kiểm chứng tại [báo cáo](project-report.md); payload/quyền tại [current-api](current-api.md).
+## Database và secrets
 
-## Cấu hình và artifact
+DB riêng được thêm/sửa/xóa dữ liệu và test bình thường nhưng không đổi cấu trúc. DB chung tuyệt đối cấm ghi dữ liệu/đổi schema/grants. Không import `mayday.sql`, migration, seed/reset hoặc dựng DB mới trong các bước dưới đây. Lấy cấu hình private từ người phụ trách; không đưa `.env`, credentials, dữ liệu y tế hoặc private locators vào Git.
 
-- Node.js 24+, cài dependency theo lockfile từng ứng dụng bằng `npm ci`. Backend: `npm run lint`, `npm test`, `npm start`; frontend: `npm test`, `npm run lint`, `npm run build`, artifact `frontend/dist`.
-- Backend private env: NODE_ENV/HOST/PORT, DATABASE_ENABLED/DATABASE_URL, JWT_SECRET tối thiểu 32 bytes; không ghi đè `.env` hiện có hoặc in giá trị thật. Business API chỉ mount khi có pool và JWT; `/health` không chứng minh DB/provider ready.
-- PATIENT_SIGNUP_ROLE_ID là existing patient role được duyệt, bật signup và first-contact; không role từ client, auto-grant, phone verification hoặc auto-login.
-- Default action permissions: admin dùng manage_users_v2, facilities/catalog dùng manage_clinical, clinical/UAS/media/lesion dùng manage_medical_records. RBAC_ACTION_PERMISSIONS override thay toàn mapping; thiếu action/grant phải 403. Capability không thay staff/owner/assignment/branch checks.
-- Cloudinary cần private CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET; authenticated assets, không public medical URLs hoặc VITE secrets. JPEG/PNG/static WebP ≤5 MiB/ảnh, UI ≤10 ảnh gửi tuần tự; 1 operation/account, 4/process. [Media module](../backend/src/modules/media/README.md) ghi orchestration/compensation.
-- DB endpoint hiện có giữ owner-approved sslmode=disable vì không hỗ trợ TLS; không áp sang endpoint khác hoặc tắt certificate verification cho TLS. Không startup statement_timeout; pool dùng client query timeout.
+Backend cần `DATABASE_ENABLED=true`, private `DATABASE_URL`, `JWT_SECRET` ≥32 byte và existing `PATIENT_SIGNUP_ROLE_ID` để bật business/signup/first-contact. Thiếu DB/JWT chỉ có health. `DATABASE_WRITE_ENABLED=false` mặc định; true chỉ cho đúng private database/role loopback đã xác minh trong `config/env.js`. Shared-readonly config không tự được nạp và không fallback. Restart backend đang chạy khi đổi env; `/health` không chứng minh DB/provider ready.
 
-## HTTP hosting
+`RBAC_ACTION_PERMISSIONS` override toàn mapping; action/grant thiếu phải deny. Admin thường dùng `manage_users_v2`, facilities/catalog `manage_clinical`, clinical/UAS/media `manage_medical_records`. Không tự cấp lại grants khi login/startup. Global catalog/role không phải dataset của riêng nhóm.
 
-Render: Root `backend`, Node 24.x, build `npm ci --omit=dev`, start `npm start`; NODE_ENV=production/HOST=0.0.0.0, PORT do platform cấp. Bật DB/JWT như trên, CORS_ORIGINS chứa exact HTTPS frontend origins, không wildcard hoặc slash cuối. TRUST_PROXY_HOPS mặc định 0; kiểm chứng ingress chain/header trước khi chọn số hop để IP limiter đúng và không tin header do client giả mạo. CORS hỗ trợ JSON/Bearer/X-File-Name, không bypass JWT/RBAC/ownership.
+Cloudinary dùng private CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET và authenticated assets. Frontend không chứa DB/provider secrets. Chỉ endpoint DB hiện hữu có ngoại lệ owner-approved sslmode=disable; TLS endpoint khác vẫn phải verify certificate. Không gửi startup statement_timeout, dùng query timeout phía client.
 
-Vercel: Root `frontend`, Vite, Node 24.x, install `npm ci`, build `npm run build`, output `dist`; VITE_API_BASE_URL là HTTPS origin Render, cấu hình tại build time. `frontend/vercel.json` cung cấp SPA fallback; không API proxy. Preview origin phải thêm rõ ràng vào backend allowlist nếu được phép. Frontend build độc lập; thiếu backend chỉ làm API runtime không khả dụng.
+## Local và kiểm tra
 
-Local vẫn dùng HOST loopback và VITE_API_BASE_URL=/ với Vite proxy /api,/health. Với hosting same-origin riêng, HTTPS reverse proxy phải đưa `/api/v1` và `/health` tới backend trước SPA fallback; không trả index.html thay API error. [Audit deploy](deployment-audit.md) ghi kiểm chứng đã chạy; chưa có bằng chứng domain Render/Vercel thật hoạt động.
+Node 24+, `npm ci` theo lockfile riêng ở backend/frontend; giữ dependencies local nhưng không commit. `npm run dev` mở backend 127.0.0.1:3000, frontend 127.0.0.1:5173. Frontend VITE_API_BASE_URL=/ dùng Vite proxy `/api`, `/health`; không dùng biến VITE_API_URL hoặc public DB URI.
 
-## Preflight database và quyền
+Từ backend, `npm run db:check` và `npm run db:verify` chỉ READ ONLY metadata/catalog, không clinical/account rows. Verify đối chiếu columns/RBAC, không tự sửa drift/quyền hoặc chứng minh mọi constraint/runtime write. Sai đích/drift phải dừng; không dùng DB chung để thay thế bản riêng bị lỗi. `db:patient-access` mặc định preview READ ONLY; `--apply` là utility operator lịch sử, không phải bước startup/test và không được chạy vào shared DB. Không dùng INSERT authorization năm cũ để mở lại quyền ghi shared.
 
-Từ backend, `npm run db:check` kiểm tra connection/version/TLS/read-only; `npm run db:verify` parse local DDL và audit column metadata/RBAC bằng BEGIN READ ONLY → SELECT → ROLLBACK. Chỉ đọc metadata/catalogue, không clinical/account rows, không DDL hoặc sửa grants. Exit 1 có thể do drift/readiness gap, không tự động có nghĩa connection hỏng.
+Checks thường ngày và bộ API opt-in được mô tả trong [kiểm thử](testing.md). Bộ API tự mở Express thật/PG riêng đã guard, provider giả, fixture mới có IDs trong report, không sửa schema hoặc DELETE cleanup dữ liệu cũ. Browser synthetic tách khỏi PG/provider evidence.
 
-Checkpoint 07/11: 44 bảng/507 cột khớp tên/thứ tự/type/NOT NULL/generated/identity/default presence. Sau một INSERT liên kết quyền bệnh nhân được owner cho phép, audit độc lập exit 0/ok:true, patientActionsWithoutGrant:[]. Những ghi nhận cũ “patient thiếu grants” đã được thay thế. Audit capability không chứng minh staff subtype, assignment hoặc runtime write privileges; điều dưỡng chưa có mapped actions ở checkpoint được ghi nhận, không suy quyền từ tên role.
+## Render/Vercel
 
-`npm run db:patient-access` mặc định preview READ ONLY; `-- --apply` là thao tác operator INSERT-only có chủ đích trong phạm vi owner đã cho phép. Chỉ thêm missing existing role-permission link, ON CONFLICT DO NOTHING, không refresh timestamps hay tạo account/clinical fixtures. Có guards schema/PK/default/triggers/rules/RLS/target/no-staff và khóa role/permission; [scripts README](../backend/scripts/README.md). Không chạy lại apply chỉ để test, không dùng admin API bypass để bootstrap grants.
+| Thành phần | Cấu hình |
+|---|---|
+| Render | Root `backend`, Node 24.x; Build `npm ci --omit=dev`, Start `npm start`, health `/health`; NODE_ENV=production, HOST=0.0.0.0, PORT do Render cấp. Không có bước transpile backend. |
+| Vercel | Root `frontend`, preset Vite, Node 24.x; Install `npm ci`, Build `npm run build`, Output `dist`. VITE_API_BASE_URL là HTTPS origin backend tại build time. `vercel.json` có SPA fallback, không proxy API production. |
+| CORS/proxy | CORS_ORIGINS chứa exact HTTPS origins đã duyệt, không wildcard/slash cuối; JSON/Bearer/X-File-Name. TRUST_PROXY_HOPS chỉ đặt sau kiểm chứng ingress, không trust mọi forwarded header. |
 
-Chưa so sánh default/generated expressions, toàn bộ constraints/FK/UNIQUE/CHECK/delete semantics/indexes/triggers/functions hoặc quyền ghi runtime. Không thử INSERT rồi ROLLBACK để nghiệm thu trên DB hiện có vì sequence/provider vẫn có side effects. Owner cho phép INSERT cần thiết, vẫn cấm operator UPDATE/DELETE/TRUNCATE/MERGE/ON CONFLICT DO UPDATE và thay schema; tests vẫn mocked nếu chưa có scope real-data riêng. Các API edit được duyệt không bị thay đổi bởi giới hạn operator này.
+Frontend build độc lập backend; đổi VITE env phải build/deploy lại. Same-origin hosting cần route `/api/v1` và `/health` tới backend trước SPA fallback. Health chỉ liveness; cấu hình đúng không đồng nghĩa đã nghiệm thu bản live. Trong quy tắc hiện tại, nếu target là DB chung thì giữ writes false, chỉ đọc.
 
-## Nghiệm thu trước phát hành
+## Trước chia sẻ hoặc phát hành
 
-1. Chạy lint/test hai ứng dụng và frontend build; kiểm tra secrets/config không lộ trong bundle/log.
-2. Dùng tài khoản/dataset được phép: login, expiry/inactive/password invalidation, thiếu quyền 401/403; không lưu credentials/token/medical data vào ảnh chụp hoặc artifact.
-3. Staff flow: intake mới/cũ/first-contact → khám CAP/MAN → tái khám → đơn/kết quả → hoàn tất; kiểm tra unassigned/wrong branch/completed writes bị chặn, keyboard/loading/error/readback.
-4. Patient flow: register/login → own records/đơn/kết quả → today UAS/duplicate → ảnh/lesion → profile/password; wrong owner/record và staff/admin actions bị chặn; dual identity giữ own-record guard trong portal.
-5. PostgreSQL thật chỉ trong phạm vi môi trường/dataset/ghi được duyệt: deferred FK, generated values, UNIQUE, concurrent visit numbering/first-contact và child-write vs complete. Không seed/reset hoặc DELETE cleanup dữ liệu hiện có.
-6. Kiểm tra upload → metadata → authorized binary read với fixture tổng hợp được phép. Provider smoke upload/download/destroy riêng không thay toàn luồng; kiểm tra wrong owner/cross-record/completed và ambiguous COMMIT.
-7. Đối chiếu phần chưa triển khai trong [báo cáo](project-report.md); chốt phạm vi phát hành. Đo trước khi công bố SLA/hiệu năng; hosting/TLS/domain/backup cần người phụ trách xác nhận.
+Working tree `doc/mayday.sql` hiện không có COPY data. Tuy nhiên **commit `4b4bef9` trong lịch sử vẫn chứa 65 dòng COPY**, trong đó audit trước đã xác định dữ liệu định danh và hash tài khoản. Dọn/xóa file hiện tại hoặc thêm .gitignore không xóa lịch sử. Chưa tự rewrite history, force push hoặc đổi mật khẩu DB chung; việc làm sạch lịch sử và xử lý tài khoản liên quan cần owner/người quản lý DB thực hiện theo phạm vi được phép.
 
-Browser opt-in từ frontend: `npm run test:browser` (CAP), `npm run test:browser -- MAN`, `npm run test:browser -- PATIENT`. Chrome profile tạm và API tổng hợp, không PG/provider thật; hướng dẫn tại [frontend scripts](../frontend/scripts/README.md).
+Trước khi đưa lên remote chung: kiểm diff và secrets của toàn bộ phần định đưa lên, không stage .env/node_modules/dist/report local; bảo toàn thay đổi của người khác. Lockfiles và .env.example phải được giữ. Không công bố production-ready khi chưa đối chiếu live, private media, group isolation, TLS/config và scope còn thiếu trong [báo cáo](project-report.md).
 
 ## Lỗi và phục hồi
 
-Mutation timeout có thể sau COMMIT: đọc lại list/detail và xác minh ID/trạng thái trước retry, không tự gửi lại POST vì chưa có idempotency persistence. Signup outcome không rõ: thử login/liên hệ trước đăng ký lại. Transaction rollback/release; rollback lỗi thì loại connection khỏi pool.
-
-Media upload trước DB: trước COMMIT lỗi thì bù trừ asset mới; outcome COMMIT không rõ phải readback đúng record/account/locator. Nếu chưa xác minh được, giữ asset riêng tư và đối soát thủ công bằng quyền truy cập được duyệt; không xóa object có thể đã referenced. Không log raw bodies, passwords, Bearer, ảnh hoặc private paths để điều tra.
-
-SIGINT/SIGTERM đóng HTTP/pool trong giới hạn hiện có. Rollback application theo artifact đã duyệt, không reset/rollback schema hoặc dữ liệu. Repository chưa chứng minh deployment, live clinical write/concurrency hoặc full provider integration acceptance.
+- Mutation timeout có thể xảy ra sau COMMIT: đọc lại đúng ID/trạng thái/payload trước retry. Không tự gửi lại POST. PROMs thiếu operation key thì giữ khóa để đối soát; signup uncertain thử login/liên hệ trước đăng ký lại.
+- Media upload trước DB: lỗi trước COMMIT bù trừ asset mới; outcome COMMIT mơ hồ phải giữ asset có thể đã referenced, đối soát bằng quyền được phép. Unlink không tự destroy object, retention chưa mở.
+- Transaction luôn rollback/release; rollback lỗi loại connection khỏi pool. SIGINT/SIGTERM đóng HTTP/pool trong giới hạn hiện có. Rollback application theo artifact đã duyệt, không reset schema/data.
+- Không log body/token/password/SQL/raw provider errors hoặc ảnh để debug. Bằng chứng mock/clock/fake provider phải có nhãn, không gọi chúng là runtime PG/provider acceptance.

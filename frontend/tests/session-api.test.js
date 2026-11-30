@@ -1,14 +1,40 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createSession, isSessionActive, sessionHome } from '../src/features/auth/session.js'
+import { allowedActions, applySessionUserUpdate, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isValidClientPassword, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
 import { businessPath } from '../src/shared/api/business-path.js'
 import { ApiError, performRequest } from '../src/shared/api/request.js'
+import { shouldRequireReadback } from '../src/shared/use-mutation.js'
 
-test('session lifetime is finite and expires at the exact boundary', () => {
-  const session = createSession({ token: 'synthetic-token', expires_in: 900, user_info: { account_id: '1', staff_id: '1' } }, 1000)
-  assert.equal(isSessionActive(session, 1000), true)
-  assert.equal(isSessionActive(session, 901000), false)
+test('session lifetime is finite, each signIn allocates a distinct session ID and stale callbacks cannot mutate or sign out another session', () => {
+  const sessionA1 = createSession({ token: 'synthetic-token-1', expires_in: 900, user_info: { account_id: '1', staff_id: '1', full_name: 'Doctor A' } }, 1000)
+  const sessionA2 = createSession({ token: 'synthetic-token-2', expires_in: 900, user_info: { account_id: '1', staff_id: '1', full_name: 'Doctor A' } }, 2000)
+  const sessionB = createSession({ token: 'synthetic-token-b', expires_in: 900, user_info: { account_id: '2', patient_id: '11', full_name: 'Patient B' } }, 3000)
+  assert.ok(sessionA1.id && sessionA2.id && sessionA1.id !== sessionA2.id)
+  assert.equal(isSessionActive(sessionA1, 1000), true)
+  assert.equal(isSessionActive(sessionA1, 901000), false)
   assert.equal(isSessionActive(null), false)
+
+  // Stale profile update from sessionA1 cannot overwrite sessionB or even re-login sessionA2 of the same account
+  assert.equal(applySessionUserUpdate(sessionB, { account_id: '1', staff_id: '1', full_name: 'Stale A' }, sessionA1.id), sessionB)
+  assert.equal(applySessionUserUpdate(sessionA2, { account_id: '1', staff_id: '1', full_name: 'Stale A1' }, sessionA1.id), sessionA2)
+  assert.equal(applySessionUserUpdate(sessionA2, { account_id: '1', staff_id: '1', full_name: 'Missing SessionId' }), sessionA2)
+  const updatedA2 = applySessionUserUpdate(sessionA2, { account_id: '1', staff_id: '1', full_name: 'Updated A2' }, sessionA2.id)
+  assert.equal(updatedA2.user.full_name, 'Updated A2')
+
+  // Stale 401 from sessionA1 cannot sign out sessionB or sessionA2, while active user click (undefined / click event) can
+  assert.equal(shouldSignOutSession(sessionB, sessionA1.id), false)
+  assert.equal(shouldSignOutSession(sessionA2, sessionA1.id), false)
+  assert.equal(shouldSignOutSession(sessionA2, sessionA2.id), true)
+  assert.equal(shouldSignOutSession(sessionA2, undefined), true)
+  assert.equal(shouldSignOutSession(sessionA2, { type: 'click' }), true)
+
+  // Client password helper rejects whitespace-only, NUL, <12 bytes, >72 bytes
+  assert.equal(isValidClientPassword('            '), false)
+  assert.equal(isValidClientPassword('valid-12-\0-b'), false)
+  assert.equal(isValidClientPassword('short'), false)
+  assert.equal(isValidClientPassword('é'.repeat(37)), false)
+  assert.equal(isValidClientPassword('  kept-spaces  '), true)
+
   const patient = createSession({ token: 'synthetic-token', expires_in: 900, user_info: { patient_id: '1', staff_id: null } })
   assert.equal(sessionHome(patient.user), '/portal')
   assert.equal(sessionHome({ staff_id: '7', patient_id: '1' }), '/patients')
@@ -53,4 +79,49 @@ test('permission and network failures are errors without leaking backend details
 test('HTTP success with a business failure is never treated as usable data', async () => {
   const client = { request: async () => ({ status: 200, data: { code: '3101', data: { items: [] } } }) }
   await assert.rejects(performRequest(client, 'patients'), ApiError)
+})
+
+test('allowlisted business codes and 429 Retry-After map to safe user guidance while 400 does not lock readback', async () => {
+  const duplicateUas = { request: async () => { throw { response: { status: 409, data: { code: '5002', message: 'raw sql unique' } } } } }
+  await assert.rejects(performRequest(duplicateUas, 'uas/daily'), (error) => {
+    assert.equal(error.status, 409)
+    assert.equal(error.code, '5002')
+    assert.match(error.message, /Điểm UAS hôm nay/)
+    assert.doesNotMatch(error.message, /raw sql/)
+    return true
+  })
+  const completedRecord = { request: async () => { throw { response: { status: 409, data: { code: '4003' } } } } }
+  await assert.rejects(performRequest(completedRecord, 'medical-records/1/content'), (error) => error.code === '4003' && /đã hoàn tất/.test(error.message))
+  const wrongOldPassword = { request: async () => { throw { response: { status: 400, data: { code: '3009' } } } } }
+  await assert.rejects(performRequest(wrongOldPassword, 'auth/change-password'), (error) => error.code === '3009' && /Mật khẩu hiện tại không đúng/.test(error.message))
+  const rateLimited = { request: async () => { throw { response: { status: 429, headers: { 'retry-after': '15' }, data: { message: 'internal limiter' } } } } }
+  await assert.rejects(performRequest(rateLimited, 'auth/login'), (error) => error.status === 429 && error.retryAfterSeconds === 15 && /15 giây/.test(error.message))
+
+  assert.equal(shouldRequireReadback(400), false)
+  assert.equal(shouldRequireReadback(403), false)
+  assert.equal(shouldRequireReadback(404), false)
+  assert.equal(shouldRequireReadback(429), false)
+  assert.equal(shouldRequireReadback(409), true)
+  assert.equal(shouldRequireReadback(500), true)
+  assert.equal(shouldRequireReadback(503), true)
+  assert.equal(shouldRequireReadback(0), true)
+})
+
+test('allowedActions helpers fail closed on legacy/missing fields and evaluate multi-action gates', () => {
+  const legacyUser = { staff_id: '7', permissions: ['manage_clinical', 'manage_medical_records'] }
+  assert.deepEqual(allowedActions(legacyUser), [])
+  assert.equal(hasAllowedAction(legacyUser, 'facilities.read'), false)
+  assert.equal(hasAllAllowedActions(legacyUser, ['patients.write', 'records.write']), false)
+
+  const mappedUser = {
+    staff_id: '7',
+    permissions: ['manage_medical_records'],
+    allowed_actions: ['records.read', 'records.write', 'catalogs.read', ''],
+  }
+  assert.deepEqual(allowedActions(mappedUser), ['records.read', 'records.write', 'catalogs.read'])
+  assert.equal(hasAllowedAction(mappedUser, 'catalogs.read'), true)
+  assert.equal(hasAllowedAction(mappedUser, 'facilities.read'), false)
+  assert.equal(hasAllAllowedActions(mappedUser, ['patients.write', 'records.write']), false)
+  assert.equal(hasAllAllowedActions(mappedUser, ['records.read', 'records.write']), true)
+  assert.equal(hasAllAllowedActions(mappedUser, []), false)
 })
