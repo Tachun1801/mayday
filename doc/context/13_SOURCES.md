@@ -36,6 +36,10 @@ Folder: [DrMayDay slide library](https://drive.google.com/drive/folders/1Zkisee3
 - User required detailed README files at every nested directory, with broader parent-level overviews.
 - A previous chat referenced an uploaded `mayday.sql` with a report of 44 tables; no SQL file bytes were available in this context-export session.
 
+## Re-read for the Sheet adapters (2026-12)
+
+Slides 1–11 and the Sheet tabs for the built APIs, plus the `3. response code` tab, were read again between 06/12 and 08/12/2026 while building the adapters; the per-API outcome (built, refused fields, not built and why) is in [`../slide-gaps.md`](../slide-gaps.md). Where this file's older statements about what was available at export time differ, the checkout and those documents win.
+
 ## Not treated as a DrMayDay source
 
 SLIDE1 contains an unrelated Google Docs link on its title page that resolves to a programming assignment about `net.xml`, not a Mayday specification. It was **excluded** deliberately.

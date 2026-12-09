@@ -1,0 +1,43 @@
+// SQL for branches/departments/rooms. Every function takes a pool or transaction client; table metadata comes from facility.definitions.js.
+const { FACILITY_KINDS } = require('./facility.definitions');
+
+async function findFacility(db, kind, id) {
+  const definition = FACILITY_KINDS[kind];
+  return (await db.query(`SELECT ${definition.select} FROM public.${definition.table} WHERE ${definition.key} = $1`, [id])).rows[0] || null;
+}
+
+async function listFacilities(db, kind, filterValue) {
+  const definition = FACILITY_KINDS[kind];
+  const values = [];
+  let where = '';
+  if (filterValue !== undefined) { values.push(filterValue); where = ` WHERE ${definition.filter[1]} = $1`; }
+  return (await db.query(`SELECT ${definition.select} FROM public.${definition.table}${where} ORDER BY ${definition.order} LIMIT 1001`, values)).rows;
+}
+
+async function facilityNameTaken(client, kind, name, exceptId = null) {
+  const definition = FACILITY_KINDS[kind];
+  const text = `SELECT 1 FROM public.${definition.table} WHERE lower(${definition.uniqueName}) = lower($1)`;
+  const result = exceptId === null ? await client.query(text, [name]) : await client.query(`${text} AND ${definition.key} <> $2`, [name, exceptId]);
+  return result.rows.length > 0;
+}
+
+async function insertFacility(client, kind, values) {
+  const definition = FACILITY_KINDS[kind];
+  const columns = Object.keys(values);
+  const { rows } = await client.query(`INSERT INTO public.${definition.table} (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${definition.key}::text AS id`, columns.map((column) => values[column]));
+  return rows[0].id;
+}
+
+async function updateFacility(client, kind, id, values) {
+  const definition = FACILITY_KINDS[kind];
+  const columns = Object.keys(values);
+  const { rowCount } = await client.query(`UPDATE public.${definition.table} SET ${columns.map((column, i) => `${column} = $${i + 1}`).join(', ')} WHERE ${definition.key} = $${columns.length + 1}`, [...columns.map((column) => values[column]), id]);
+  return rowCount;
+}
+
+async function deleteFacility(client, kind, id) {
+  const definition = FACILITY_KINDS[kind];
+  return (await client.query(`DELETE FROM public.${definition.table} WHERE ${definition.key} = $1`, [id])).rowCount;
+}
+
+module.exports = { findFacility, listFacilities, facilityNameTaken, insertFacility, updateFacility, deleteFacility };

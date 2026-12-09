@@ -1,3 +1,4 @@
+const { publicCode } = require('../shared/response-codes');
 // Browser access only. Authentication and resource authorization still run on requests.
 function corsMiddleware(origins = []) {
   const allowed = new Set(origins);
@@ -8,7 +9,7 @@ function corsMiddleware(origins = []) {
     const origin = req.get('origin');
     if (!origin) return next();
     if (!allowed.has(origin)) {
-      if (req.method === 'OPTIONS') return res.status(403).json({ message: 'Origin not allowed', data: null });
+      if (req.method === 'OPTIONS') return res.status(403).json({ code: publicCode('3101'), message: 'Origin not allowed', data: null });
       // Like standard CORS middleware, omit permission headers for other origins.
       // This preserves same-origin development requests through the Vite proxy.
       return next();
@@ -22,7 +23,7 @@ function corsMiddleware(origins = []) {
       .map((value) => value.trim().toLowerCase()).filter(Boolean);
     if (!methods.includes(req.get('access-control-request-method')) ||
         requestedHeaders.some((header) => !headers.includes(header))) {
-      return res.status(403).json({ message: 'CORS request not allowed', data: null });
+      return res.status(403).json({ code: publicCode('3101'), message: 'CORS request not allowed', data: null });
     }
     res.set('Access-Control-Allow-Methods', methods.join(', '));
     res.set('Access-Control-Allow-Headers', headers.join(', '));

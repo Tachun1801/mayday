@@ -1,6 +1,6 @@
 # Context theo nhiệm vụ
 
-Đọc `AGENTS.md`, [tổng quan](00_PROJECT_OVERVIEW.md) và [quyết định hiện hành](11_DECISIONS_AND_GAPS.md) trước; sau đó chỉ đọc nhóm liên quan. [Báo cáo](../project-report.md) ghi trạng thái, [current-api](../current-api.md) ghi contract đang chạy.
+Đọc `AGENTS.md`, [tổng quan](00_PROJECT_OVERVIEW.md) và [quyết định hiện hành](11_DECISIONS_AND_GAPS.md) trước; sau đó chỉ đọc nhóm liên quan. [Báo cáo](../project-report.md) ghi trạng thái, [current-api](../current-api.md) ghi contract đang chạy, [slide-gaps](../slide-gaps.md) ghi các API theo slide/Sheet chưa làm và lý do.
 
 | Nhóm | Tài liệu |
 |---|---|

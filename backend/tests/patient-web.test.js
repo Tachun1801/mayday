@@ -4,6 +4,8 @@ const { once } = require('node:events');
 const { createApp } = require('../src/app/app');
 const { DEFAULT_ACTION_PERMISSIONS } = require('../src/config/auth');
 const { scoreDate } = require('../src/modules/clinical/uas.service');
+const { withSessions } = require('./session-fake');
+const { publicCode: pc } = require('../src/shared/response-codes');
 
 test('patient Web HTTP uses current grants and ownership; denies clinician/admin writes and wrong patient', async (t) => {
   const account = { account_id: '8', person_id: '11', patient_id: '11', staff_id: null, role_id: '4', branch_id: null,
@@ -42,7 +44,7 @@ test('patient Web HTTP uses current grants and ownership; denies clinician/admin
       }; return client;
     },
   };
-  const server = createApp({ pool, databaseWriteEnabled: true, authConfig: { jwtSecret: 'synthetic-patient-http-signing-secret', passwordVerifier: async () => true, actionPermissions: DEFAULT_ACTION_PERMISSIONS } }).listen(0, '127.0.0.1');
+  const server = createApp({ pool: withSessions(pool), databaseWriteEnabled: true, authConfig: { jwtSecret: 'synthetic-patient-http-signing-secret', passwordVerifier: async () => true, actionPermissions: DEFAULT_ACTION_PERMISSIONS } }).listen(0, '127.0.0.1');
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}/api/v1`;
@@ -67,7 +69,7 @@ test('patient Web HTTP uses current grants and ownership; denies clinician/admin
   const success = await write('/uas/daily', score);
   assert.equal(success.status, 201); assert.equal((await success.json()).data.diem_uas_ngay, 3);
   const duplicate = await write('/uas/daily', score);
-  assert.equal(duplicate.status, 409); assert.equal((await duplicate.json()).code, '5002');
+  assert.equal(duplicate.status, 409); assert.equal((await duplicate.json()).code, pc('5002'));
   account.permissions = [];
   assert.equal((await get('/medical-records/21')).status, 403);
   assert.equal((await write('/uas/daily', score)).status, 403);

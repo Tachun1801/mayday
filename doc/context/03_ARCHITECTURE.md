@@ -9,7 +9,7 @@ React Web (staff + patient portal)
                                 └→ private Cloudinary adapter
 ```
 
-App inject pool/auth/storage, repository dùng SQL tham số hóa; service giữ policy và transaction cùng client. Controllers chỉ xử lý HTTP; shared chỉ chứa hạ tầng dùng chung. Clinical cung cấp public record-access cho media, không import private repository xuyên module.
+App inject pool/auth/storage, repository dùng SQL tham số hóa; service giữ policy và transaction cùng client. Controllers chỉ xử lý HTTP; shared chỉ chứa hạ tầng dùng chung. Clinical cung cấp public record-access cho media, không import private repository xuyên module. Ngoại lệ có chủ đích: các adapter `sheet-*` dùng lại vài hàm repository/service có sẵn (tra cứu chủ hồ sơ, `insertDailyScore`, `insertPrescription`, upload của media) và `sheet-records.service` gọi repository của auth để tạo bệnh nhân; mỗi ngoại lệ được ghi trong README module.
 
 Mọi protected request xác minh JWT/principal/quyền hiện hành rồi resource ownership/assignment/branch. Parent lock tuần tự hóa child writes và complete; cha/subtype cùng transaction. FE guards chỉ hỗ trợ UX, session memory-only, mutation không rõ outcome cần readback. Không SQL/DB credentials trong browser.
 

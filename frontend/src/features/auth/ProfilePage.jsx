@@ -59,7 +59,7 @@ export function ProfilePage() {
     const form = new FormData(event.currentTarget)
     const oldPassword = String(form.get('old_password'))
     const newPassword = String(form.get('new_password'))
-    if (!isValidClientPassword(newPassword)) { setError('Mật khẩu mới cần dài từ 12 đến 72 byte và có ký tự khác khoảng trắng.'); return }
+    if (!isValidClientPassword(newPassword)) { setError('Mật khẩu mới cần dài từ 6 đến 72 byte và có ký tự khác khoảng trắng.'); return }
     if (newPassword !== form.get('confirm_password')) { setError('Xác nhận mật khẩu chưa khớp.'); return }
     const controller = new AbortController()
     activeControllerRef.current = controller
@@ -96,7 +96,7 @@ export function ProfilePage() {
       <form onSubmit={changePassword} className="intake-form" aria-busy={pending === 'password'}>
         <h2>Đổi mật khẩu</h2><p>Đổi mật khẩu làm mất hiệu lực các token cũ. Bạn sẽ cần đăng nhập lại.</p>
         <label htmlFor="old-password">Mật khẩu hiện tại<input id="old-password" name="old_password" type="password" autoComplete="current-password" required /></label>
-        <label htmlFor="new-password">Mật khẩu mới (12–72 byte)<input id="new-password" name="new_password" type="password" autoComplete="new-password" required aria-describedby="password-help" /></label>
+        <label htmlFor="new-password">Mật khẩu mới (6–72 byte)<input id="new-password" name="new_password" type="password" autoComplete="new-password" required aria-describedby="password-help" /></label>
         <p id="password-help">Ký tự có dấu có thể chiếm nhiều byte; backend tiếp tục kiểm tra mật khẩu.</p>
         <label htmlFor="confirm-password">Nhập lại mật khẩu mới<input id="confirm-password" name="confirm_password" type="password" autoComplete="new-password" required /></label>
         <button type="submit" disabled={Boolean(pending)}>{pending === 'password' ? 'Đang đổi…' : 'Đổi mật khẩu'}</button>

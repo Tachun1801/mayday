@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { createApp } = require('../src/app/app');
+const { withSessions } = require('./session-fake');
 
 const secret = 'synthetic-jwt-signing-key-for-tests-only';
 
@@ -18,7 +19,7 @@ test('integrated login/profile/read flows enforce permission and return safe DTO
     if (sql.startsWith('SELECT count')) return { rows: [{ total: '0' }] };
     return { rows: [] };
   } };
-  const server = createApp({ pool, authConfig: {
+  const server = createApp({ pool: withSessions(pool), databaseWriteEnabled: true, authConfig: {
     jwtSecret: secret, passwordVerifier: async () => true,
     actionPermissions: { 'records.read': ['manage_medical_records'], 'accounts.read': ['manage_users'] },
   } }).listen(0, '127.0.0.1');

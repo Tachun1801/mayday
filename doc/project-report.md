@@ -6,7 +6,7 @@ Cập nhật 30/11/2026, dựa trên code, routes, DDL và kiểm thử thực c
 
 - Backend Express 5/CommonJS, frontend React 19/Vite/JSX, React Router/Axios; Node 24+, REST `/api/v1` và envelope `code/message/data`.
 - Modular monolith, feature-first; controller → service → repository; một pg.Pool. Frontend chỉ gọi HTTP.
-- DDL baseline 44 bảng và view `v_chukytheodoiuas7`, không có COPY data. Bản riêng là bản sao cấu trúc + fixture tổng hợp, không chứa toàn bộ dữ liệu DB chung.
+- DDL baseline 46 bảng (cập nhật 08/12: thêm `phiendangnhap`, `refreshtoken`) và view `v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`, không có COPY data. Bản riêng là bản sao cấu trúc + fixture tổng hợp, không chứa toàn bộ dữ liệu DB chung.
 - DB riêng được ghi dữ liệu/test, không đổi cấu trúc. DB chung cấm ghi/đổi cấu trúc. HTTP write barrier mặc định false, guard chỉ cho bật trên bản riêng đã xác minh, không fallback.
 
 ## Chức năng đã triển khai
@@ -26,6 +26,10 @@ Cập nhật 30/11/2026, dựa trên code, routes, DDL và kiểm thử thực c
 | Hạ tầng | Health, CORS allowlist, rate limits, safe errors, shutdown pool, READ ONLY DB diagnostics, frontend recovery và draft isolation. |
 
 [API](current-api.md), [cấu trúc backend](../backend/src/README.md), [frontend](../frontend/src/README.md), [tự khai](self-report-field-map.md) và README module giữ chi tiết triển khai.
+
+## Cập nhật 08/12/2026: API theo slide/Sheet
+
+Slide 1–9 đã làm thành adapter mỏng bọc service cũ (admin, cơ sở, bệnh nhân/hồ sơ, UAS7, đơn thuốc, ảnh/tệp, theo dõi tổn thương); route web cũ giữ nguyên. Slide 10 (thông báo) và 11 (biểu mẫu động) không làm vì DB không có chỗ lưu. Các API lẻ không làm, trường bị từ chối và khác biệt với Sheet nằm trong [slide-gaps](slide-gaps.md). Kiểm chứng: unit 261/261, chạy thật 223/0 trên DB riêng (xem [testing](testing.md)); bộ `test:api` đã được gỡ ngày 08/12. DB riêng là bản local tạm của owner.
 
 ## Phần chưa hoàn tất
 

@@ -1,15 +1,17 @@
 # 09 — Xác thực, phân quyền và riêng tư
 
-Review 30/11: cấm agent ghi shared DB tuyệt đối, ghi đè ngoại lệ INSERT lịch sử. HTTP barrier mặc định từ chối mutation (`DATABASE_WRITE_ENABLED=false`, 403/3101), whitelist POST login/first-contact lookup chỉ đọc; bật cờ không cấp RBAC hoặc scope. Không sửa env thật. Scope cá nhân/bác sĩ/chi nhánh chưa phải group isolation; không thể ngăn ứng dụng khác SELECT cùng bảng bằng filter trong backend này. `ReadbackPanel` kiểm live token sau matcher async; PROMs uncertain không xác nhận saved từ candidate trùng điểm.
+Review 30/11 cấm ghi shared DB; owner thay đổi 08/12: được ghi DỮ LIỆU vào shared DB, vẫn cấm đổi cấu trúc (DDL/bảng/cột/grant), và khóa mã chỉ cho phép ghi trên bản riêng đã bị gỡ. HTTP barrier mặc định từ chối mutation (`DATABASE_WRITE_ENABLED=false`, 403/3101), whitelist gồm POST first-contact lookup và 3 route phiên login/refresh-token/logout (owner chọn 08/12; dữ liệu nghiệp vụ vẫn khóa ghi); bật cờ không cấp RBAC hoặc scope. Không sửa env thật. Scope cá nhân/bác sĩ/chi nhánh chưa phải group isolation; không thể ngăn ứng dụng khác SELECT cùng bảng bằng filter trong backend này. `ReadbackPanel` kiểm live token sau matcher async; PROMs uncertain không xác nhận saved từ candidate trùng điểm.
 
 Policy hiện hành theo owner và code, không theo ví dụ English-schema nguồn. [Contract](../current-api.md), [decisions](11_DECISIONS_AND_GAPS.md), [báo cáo kiểm chứng](../project-report.md).
 
 ## Authentication/session
 
-- Username/bcrypt; signup password mới 12..72 UTF-8 bytes, bcrypt12; không link existing identity theo phone hoặc claim đã xác minh điện thoại. Role signup từ backend config.
+- Username/bcrypt; mật khẩu mới 6..72 UTF-8 bytes (owner hạ mức tối thiểu từ 12 xuống 6, `shared/password-policy.js`), bcrypt cost 12; không link existing identity theo phone hoặc claim đã xác minh điện thoại. Role signup từ backend config.
 - JWT HS256, TTL 900s, issuer/audience/subject kiểm tra; secret backend ≥32 bytes, không frontend/log. Mỗi request reload active, credential version và quyền; inactive/hash thay đổi/quyền rút có hiệu lực qua cơ chế đó.
-- Web memory-only token, expiry/401 kết thúc session; logout thiết bị không thu hồi JWT còn hạn. Đổi password có old-password check/conditional update và vô hiệu JWT hash version cũ; chưa OTP/refresh/per-token blacklist.
+- Web memory-only token, expiry/401 kết thúc session; từ 08/12 JWT có `sid`, mỗi request kiểm phiên còn hiệu lực, logout thu hồi phiên và refresh token xoay vòng (refresh token chỉ lưu SHA-256 trong DB, Web giữ trong bộ nhớ nên mất khi tải lại trang). Đổi password có old-password check/conditional update và vô hiệu JWT hash version cũ; chưa OTP/refresh/per-token blacklist.
 - Limiter login/signup theo IP và first-contact theo account là process-local; không tuyên bố distributed/persistent quota. Generic controlled auth errors, không lộ hash/token/SQL hoặc thông tin account vượt contract.
+
+- Adapter admin/bác sĩ theo Sheet (owner duyệt): số điện thoại là tên đăng nhập; mã lỗi nội bộ theo bảng chi tiết, trả ra bằng bảng gộp (`3103` cần bác sĩ, `3104` cần bệnh nhân, `3105` bác sĩ không phụ trách, `3106` truy cập dữ liệu người khác).
 
 ## Capability và resource scope
 
@@ -24,7 +26,7 @@ Policy hiện hành theo owner và code, không theo ví dụ English-schema ngu
 
 - Validate allowlists/path/query/ID/pagination/date/type/size; SQL tham số, identifiers cố định; DB constraints/transactions và authorization backend là thẩm quyền cuối.
 - Ảnh private Cloudinary, JPEG/PNG/static WebP ≤5 MiB, UI ≤10 ảnh tuần tự; auth + scope trước download, active recheck dưới parent lock trước metadata write. Binary no-store, không public URLs/private locator trong response; Blob revoke khi hide/unmount.
-- Ambiguous COMMIT phải readback; chưa rõ giữ asset có thể referenced, không destroy/xóa lịch sử để cleanup. Unlink không tự xóa attachment/object dùng chung; delete policy chưa mở.
+- Ambiguous COMMIT phải readback; chưa rõ giữ asset có thể referenced, không destroy/xóa lịch sử để cleanup. Unlink không tự xóa attachment/object dùng chung; Delete theo Sheet có quy tắc riêng: `DELETE /image-attachments/:id` chỉ người tải lên, hồ sơ còn ghi được, ảnh không còn được tham chiếu (FK RESTRICT trả `409/2003`), kho ảnh phải quản lý đúng đường dẫn rồi mới xóa tệp thật; xóa đợt/vị trí/ảnh tổn thương cũng theo RESTRICT, không cascade.
 - Secrets chỉ backend env, placeholders trong .env.example; không passwords/hash/OTP/Bearer/FCM keys/private paths/clinical data trong log, test fixture, screenshot hoặc docs. Dùng dữ liệu kiểm thử tổng hợp.
 - HTTPS/TLS cho remote sensitive transports; ngoại lệ DB sslmode=disable chỉ endpoint hiện có được owner duyệt, không tắt verification cho TLS endpoint khác.
 - Operator scope hiện hành: cấm mọi ghi dữ liệu/schema/grant lên shared DB; discovery chỉ metadata READ ONLY khi cần và được phép, tests mocked/synthetic. Các API ghi chỉ chạy ở môi trường writable được cấp phép riêng, không seed hoặc dùng shared data làm test disposable.

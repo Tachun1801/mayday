@@ -6,8 +6,20 @@ export function createSession(data, now = Date.now(), sessionId = `session-${++n
     throw new Error('Phản hồi đăng nhập không hợp lệ.')
   }
   if (!data.user_info.staff_id && !data.user_info.patient_id) throw new Error('Tài khoản chưa có hồ sơ nhân viên hoặc bệnh nhân được hỗ trợ.')
-  return { id: String(sessionId), token: data.token, user: data.user_info, expiresAt: now + data.expires_in * 1000 }
+  const refreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : null
+  return { id: String(sessionId), token: data.token, refreshToken, user: data.user_info, expiresAt: now + data.expires_in * 1000 }
 }
+
+// Refresh-token rotation: the same client session keeps its id and user, and only the credentials change.
+export function applyRefreshedTokens(currentSession, data, expectedSessionId, now = Date.now()) {
+  if (!currentSession || typeof expectedSessionId !== 'string' || currentSession.id !== expectedSessionId) return currentSession
+  if (typeof data?.token !== 'string' || !data.token || typeof data.refresh_token !== 'string' || !data.refresh_token ||
+      !Number.isFinite(data.expires_in) || data.expires_in <= 0) return currentSession
+  return { ...currentSession, token: data.token, refreshToken: data.refresh_token, expiresAt: now + data.expires_in * 1000 }
+}
+
+// Refresh shortly before the access token expires; the margin keeps requests in flight valid.
+export const REFRESH_MARGIN_MS = 30000
 
 export function applySessionUserUpdate(currentSession, user, expectedSessionId) {
   if (!currentSession || (!user?.staff_id && !user?.patient_id)) return currentSession
@@ -29,7 +41,7 @@ export function shouldSignOutSession(currentSession, expectedSessionId) {
 export function isValidClientPassword(password) {
   if (typeof password !== 'string' || password.includes('\0') || !password.trim()) return false
   const bytes = new TextEncoder().encode(password).length
-  return bytes >= 12 && bytes <= 72
+  return bytes >= 6 && bytes <= 72
 }
 
 export function sessionHome(user) {

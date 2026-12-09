@@ -9,6 +9,7 @@ const { image, filename, MAX_IMAGE_BYTES } = require('../src/modules/media/media
 const { readCloudinaryConfig } = require('../src/config/cloudinary');
 const { errorHandler } = require('../src/shared/http');
 const { HttpError } = require('../src/shared/errors');
+const { publicCode: pc } = require('../src/shared/response-codes');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLzQAAAAASUVORK5CYII=', 'base64');
 const recordId = '21', publicId = 'mayday/12345678-1234-4234-8234-123456789abc';
 const locator = `cloudinary://synthetic/image/authenticated/${publicId}.png`;
@@ -118,7 +119,7 @@ test('media HTTP accepts bounded raw images after auth and returns private bytes
   const uploaded = await fetch(base, { method: 'POST', body: PNG, headers: { Authorization: 'allowed', 'Content-Type': 'image/png' } }); assert.equal(uploaded.status, 201); assert.deepEqual((await uploaded.json()).data, { id: '31', record_id: recordId });
   const downloaded = await fetch(`${base}/31/content`, { headers: { Authorization: 'allowed' } }); assert.equal(downloaded.status, 200); assert.equal(downloaded.headers.get('cache-control'), 'private, no-store'); assert.equal(downloaded.headers.get('location'), null); assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), PNG);
   assert.equal((await fetch(base, { method: 'POST', body: '<svg/>', headers: { Authorization: 'allowed', 'Content-Type': 'image/svg+xml' } })).status, 415);
-  const oversized = await fetch(base, { method: 'POST', body: Buffer.alloc(MAX_IMAGE_BYTES + 1), headers: { Authorization: 'allowed', 'Content-Type': 'image/png' } }); assert.equal(oversized.status, 413); assert.equal((await oversized.json()).code, '6003');
+  const oversized = await fetch(base, { method: 'POST', body: Buffer.alloc(MAX_IMAGE_BYTES + 1), headers: { Authorization: 'allowed', 'Content-Type': 'image/png' } }); assert.equal(oversized.status, 413); assert.equal((await oversized.json()).code, pc('6003'));
 });
 
 test('image capacity is checked before buffering and remains held while aborted provider work settles', async (t) => {

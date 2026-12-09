@@ -4,6 +4,7 @@ const { readAuthConfig } = require('../config/auth');
 const { createDatabasePool } = require('../database/pool');
 const { readCloudinaryConfig } = require('../config/cloudinary');
 const { createCloudinaryStorage } = require('../modules/media/cloudinary.client');
+const { createSessionCleanup } = require('../modules/auth/session-cleanup');
 
 function startServer() {
   const config = readConfig();
@@ -14,7 +15,11 @@ function startServer() {
   const server = createApp({ pool, authConfig, mediaStorage, databaseWriteEnabled: config.databaseWriteEnabled, corsOrigins: config.corsOrigins, trustProxyHops: config.trustProxyHops }).listen(config.port, config.host, () => {
     console.info(`Mayday API listening on port ${config.port}`);
   });
+  const stopCleanup = createSessionCleanup({
+    pool, intervalMinutes: config.databaseEnabled ? config.sessionCleanupIntervalMinutes : 0, retainDays: config.sessionCleanupRetainDays,
+  }).start();
   server.on('error', async () => {
+    stopCleanup();
     console.error('HTTP server failed to start');
     try {
       if (pool) await pool.end();
@@ -28,6 +33,7 @@ function startServer() {
   function shutdown() {
     if (stopping) return;
     stopping = true;
+    stopCleanup();
     const deadline = setTimeout(() => process.exit(1), 10000);
     deadline.unref();
     server.close(async () => {

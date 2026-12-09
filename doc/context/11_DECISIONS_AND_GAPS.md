@@ -4,11 +4,11 @@
 
 Quyết định cuối 30/11/2026 thay chỉ dẫn READ ONLY DB riêng trước đó: DB riêng dùng như DB phát triển/test bình thường, được thêm/sửa/xóa dữ liệu; **cả hai DB không thay cấu trúc**, DB chung vẫn tuyệt đối cấm ghi dữ liệu. Không tự tạo DB, thêm migration/storage, GRANT/REVOKE/RLS hoặc import dump. `.env` phát triển riêng đã trỏ bản sao và bật HTTP writes sau xác minh target; source/example mặc định false, shared-readonly config giữ nguyên. Không tự deploy hoặc chuyển sang DB chung.
 
-Baseline 44 bảng/507 cột và view `v_chukytheodoiuas7`. Bản riêng là copy cấu trúc với fixture tổng hợp, không phải copy toàn bộ PII/account dữ liệu chung. Quyền SQL nhóm khác và mapping tenant chưa được xác minh; ownership/doctor/branch không đồng nghĩa group isolation. [Ranh giới DB](../database-boundaries.md) giữ inventory và câu hỏi cho manager.
+Baseline 46 bảng/527 cột (08/12; trước đó 44/507) và view `v_chukytheodoiuas7`. Bản riêng là copy cấu trúc với fixture tổng hợp, không phải copy toàn bộ PII/account dữ liệu chung. Quyền SQL nhóm khác và mapping tenant chưa được xác minh; ownership/doctor/branch không đồng nghĩa group isolation. [Ranh giới DB](../database-boundaries.md) giữ inventory và câu hỏi cho manager.
 
 ## Contract đang dùng
 
-- Express/CommonJS, React/Vite/JSX, một pg.Pool; `/api/v1`, envelope code/message/data, success `1000` kể cả create; bigint ID chuỗi, decimal giữ precision. Ngoại lệ patient-not-found hiện không có code, record-not-found có `4001`.
+- Express/CommonJS, React/Vite/JSX, một pg.Pool; `/api/v1`, envelope code/message/data, success `1000` kể cả create; bigint ID chuỗi, decimal giữ precision. Patient-not-found và record-not-found đều trả `404/4001` (bảng mã chi tiết không có mã riêng cho bệnh nhân).
 - Username/bcrypt, JWT HS256 15 phút, token Web trong memory. Reload principal/quyền mỗi request; password đổi vô hiệu JWT qua credential version. Logout thiết bị không revoke từng token.
 - DB role–permission + backend action mapping. Capability luôn đi cùng resource scope; admin không tự được đọc tất cả bệnh án. Admin staff same-branch, subset grants, chặn self role/active và own-role mapping; không hard-delete/branch transfer/reset người khác.
 - Self-report dùng field thật cho CAP/MAN và tiền sử theo cặp, queue chung; patient sửa khi draft chưa visit. Accept nguyên tử tạo initial visit, record `draft → in_progress → completed`, first-exam ghi một lần khi bắt đầu; follow-up trên assigned record.
@@ -19,12 +19,20 @@ Baseline 44 bảng/507 cột và view `v_chukytheodoiuas7`. Bản riêng là cop
 
 [API hiện hành](../current-api.md), [quy tắc nghiệp vụ](../clinical-policy.md) và README module giữ contract cụ thể, trạng thái approved/pending và lock ordering.
 
+## Cập nhật 08/12/2026: adapter theo slide/Sheet
+
+- DB riêng là bản local tạm thời của owner; khi xong owner trỏ lại DB chung và xóa mọi code/cấu hình liên quan DB riêng. Trong lúc đó backend khởi động với `CLOUDINARY_*` để trống để các dòng `tepdinhkem` sao chép không xóa được ảnh thật.
+- Slide 1–9 được làm thành adapter mỏng bọc service cũ, dùng mã nội bộ của bảng chi tiết, trả ra bằng bảng gộp từ 08/12 (`1000` kể cả HTTP 201, `3007`/`3008`, `3103`–`3106`, `4xxx`–`8xxx`). Trường Sheet không có cột hoặc trái chính sách bị từ chối `2003`. Xung đột hoặc thiếu chỗ lưu thì không làm, chỉ ghi vào [slide-gaps](../slide-gaps.md).
+- Slide 10 (thông báo, 4 API) và slide 11 (biểu mẫu động, 11 API) không làm: DB không có bảng; trùng gap B01/B03/B04 bên dưới.
+- Thư viện mới: `multer@2.5.0` cho `POST /image-attachments/upload`.
+- Kiểm chứng hiện tại: 261 unit test backend, 223 kiểm tra chạy thật trên DB riêng (0 lỗi); DB chung chỉ được đọc và khớp baseline.
+
 ## Những gap chưa được tự đóng
 
 | Phần | Tình trạng |
 |---|---|
 | B01/B02/E02 | Form động, tự khai đầy đủ, draft/snapshot độc lập thiếu persistence/contract phù hợp. Field tự khai hiện có đã làm; xem [field map](../self-report-field-map.md). |
-| B03/B04/B05 | OTP/FCM/provider/history/session-revocation bền vững còn thiếu; không thay bằng storage tự chế. |
+| B03/B04/B05 | OTP/FCM/provider/history/session-revocation đã làm 08/12 qua `phiendangnhap`/`refreshtoken`; không thay bằng storage tự chế. |
 | B06/B07 | Phiếu chỉ định riêng, DB endpoint mapping và hierarchy theo nguồn chưa có persistence. |
 | U05/E01/E05 | Assessment có provenance cycle, durable idempotency/audit chưa đủ schema. |
 | Chuyên môn | P05–P08 và các vòng đời mở rộng vẫn cần xác nhận riêng; không coi code/test PASS là clinical approval. |
@@ -35,4 +43,4 @@ Các ví dụ slide/workbook về table count, prefix, code1001, ISS/HSS, items/
 
 ## Kiểm chứng
 
-Checkpoint 30/11: 173 API HTTP→PG riêng, 204 backend unit, 66 frontend unit/render, năm browser synthetic và lint/build đạt. Schema fingerprint trước/sau không đổi; không kết nối DB chung. [Kiểm thử](../testing.md) phân biệt evidence PG thật, provider giả và checkpoint provider thật lịch sử; không tuyên bố toàn bộ yêu cầu nguồn hoặc production hoàn tất.
+Checkpoint 30/11 (số liệu lịch sử; số hiện tại ở mục cập nhật 08/12): 173 API HTTP→PG riêng, 204 backend unit, 66 frontend unit/render, năm browser synthetic và lint/build đạt. Schema fingerprint trước/sau không đổi; không kết nối DB chung. [Kiểm thử](../testing.md) phân biệt evidence PG thật, provider giả và checkpoint provider thật lịch sử; không tuyên bố toàn bộ yêu cầu nguồn hoặc production hoàn tất.

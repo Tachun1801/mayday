@@ -7,10 +7,16 @@
 | Backend unit/integration với doubles | `cd backend`, `npm test`, `npm run lint` | Không kết nối DB thật |
 | Frontend unit/render/build | `cd frontend`, `npm test`, `npm run lint`, `npm run build` | Không kết nối DB/provider |
 | Browser workflow | Từ frontend: `npm run test:browser -- CAP` (hoặc MAN/PATIENT/CONSULTATION/RECOVERY) | HTTP/Chrome thật với API tổng hợp |
-| API contract | Từ backend: `npm run test:api -- --list`; chạy thật cần opt-in | Express và PostgreSQL riêng thật, media provider giả |
-| Regression UAS chuyên biệt | `backend/acceptance/verify-t09-1-pg.mjs`, opt-in | PG riêng, transaction rollback; kiểm scope/dual identity/role không có grant |
 
-Hướng dẫn chi tiết: [backend tests](../backend/tests/README.md), [API suite](../backend/acceptance/api-contract/README.md), [PG acceptance](../backend/acceptance/README.md), [frontend tests](../frontend/tests/README.md), [browser](../frontend/scripts/README.md). Không cần thêm framework test.
+Hướng dẫn chi tiết: [backend tests](../backend/tests/README.md), [frontend tests](../frontend/tests/README.md), [browser](../frontend/scripts/README.md). Không cần thêm framework test.
+
+## Cập nhật 08/12/2026: adapter theo slide/Sheet
+
+- Backend unit **261/261** và lint sạch (gồm `sheet-*.test.js`, pool và kho ảnh giả).
+- Từng chạy thật script kiểm sống vào backend trên DB riêng: **223 đạt, 0 lỗi**, 1 cảnh báo đã biết (tên chi nhánh không có UNIQUE). Script và cấu hình DB riêng đã gỡ ngày 08/12; kết quả này không còn tái hiện được trong repo.
+- DB chung chỉ được đọc sau mỗi đợt; số đếm các bảng chính khớp baseline (tài khoản 40, hồ sơ 12, `tepdinhkem` 5, đợt tổn thương 4...).
+- Lần chạy đầu bị chặn vì `doc/mayday.sql` (44 bảng) lệch DB thật (đã thêm `phiendangnhap`, `refreshtoken`, 2 cột `vaitro`); đã cập nhật dump thành 46 bảng/527 cột rồi mới chạy được.
+- 8 case phải sửa kỳ vọng (AUTH-003, 005, 006, 015, 017, 018, 020 và TRACK-010; AUTH-004 chỉ đổi tên mô tả) vì theo quyết định của owner đã đổi hợp đồng: đăng nhập sai tên `3007` (trước `3008`), thiếu/sai kiểu trường đăng nhập `2001`/`2002`, mật khẩu tối thiểu 6 byte (trước 12), username mặc định là số điện thoại, trùng tài khoản `3006`, bệnh nhân không tồn tại `4001`. Ngoài ra fixture đăng ký đổi số điện thoại giả `0000000000` thành số di động hợp lệ vì đăng ký nay kiểm đúng đầu số Việt Nam.
 
 ## Kết quả đã xác minh ngày 30/11/2026
 
@@ -34,17 +40,7 @@ Lịch sử nghiệm thu 29/11 ghi nhận 60 nhóm case hỗn hợp trên PG ri�
 
 ## Chạy API local
 
-Từ `backend`:
-
-```powershell
-npm run test:api -- --list
-$env:MAYDAY_ISOLATED_PG_HARNESS = '1'
-npm run test:api -- --run-isolated-pg --scratch-dir '<absolute-private-directory>' --out-dir acceptance-results
-# Chọn một hoặc nhiều suite:
-npm run test:api -- --run-isolated-pg --scratch-dir '<absolute-private-directory>' --suite auth,records --out-dir acceptance-results
-```
-
-Các file credentials/manifest/actors nằm ngoài Git, lấy qua kênh riêng của nhóm. Runner tự mở Express loopback/port ngẫu nhiên và đóng cuối lượt, không dùng `.env` hoặc ambient DATABASE_URL, không dừng backend dev và không nhận target URL tùy ý. Guard khóa đúng bản riêng đã xác minh; không nới guard hoặc đổi đích sang DB chung nếu thiếu cấu hình. [README suite](../backend/acceptance/api-contract/README.md) ghi format private config, fixture và report.
+Bộ `test:api` (173 case HTTP→PG) đã được gỡ ngày 08/12/2026, cùng thư mục cấu hình ngoài repo. Lý do: nó khóa vào DB riêng đã bỏ, ghi hàng loạt vào dữ liệu nếu trỏ sang DB chung, và nhiều kỳ vọng đã lỗi thời (đăng nhập có `refresh_token`, token cần `sid`). Muốn có lại bộ kiểm HTTP→PG thì phải dựng DB riêng mới và viết lại theo hợp đồng hiện hành.
 
 ## Cách đọc kết quả và giới hạn
 
@@ -53,3 +49,21 @@ Các file credentials/manifest/actors nằm ngoài Git, lấy qua kênh riêng c
 - Suite mới kiểm admin/facility/catalog reads và denial; chưa nghiệm thu toàn bộ route quản trị ghi. Browser synthetic không thay API/PG acceptance; media provider giả không thay Cloudinary thật. Không coi test PASS là phê duyệt chuyên môn hoặc production-ready.
 - Ngoại lệ contract hiện hữu: patient-not-found trả HTTP 404 không có business code; record-not-found có `4001`. Test xác minh sự vắng mặt của code, không tự sửa backend hoặc bỏ kiểm tra để làm xanh.
 - Khi đổi code, chạy lại checks phù hợp và cập nhật kết quả thực tế; các số ở trên là bằng chứng của checkpoint đã chạy, không tự bảo đảm mọi commit tương lai.
+
+
+## Dọn DB riêng (08/12/2026)
+
+Đã gỡ `slide-live/`, các file `.env` phụ và thư mục cấu hình harness. DB riêng trong Postgres cục bộ chưa bị xóa.
+
+- Khi chạy backend trên DB riêng, đặt `CLOUDINARY_CLOUD_NAME= CLOUDINARY_API_KEY= CLOUDINARY_API_SECRET=` để không đẩy ảnh thử lên Cloudinary thật.
+- `frontend/env.example` trùng nội dung `frontend/.env.example`, có thể xóa.
+
+## Việc owner còn phải quyết định
+
+- Slide 10 (thông báo đẩy) và 11 (biểu mẫu động): cần nhóm thêm bảng vào DB chung, hoặc cho phép tạo bảng trên DB riêng.
+- Logout/thu hồi phiên: có chuyển sang `phiendangnhap`/`refreshtoken` hay không.
+- Đổi mật khẩu Postgres đã lộ; xử lý cảnh báo `npm audit` ở dev dependencies (không dùng `--force` khi chưa hỏi).
+
+- Số test sau khi chuyển sang phiên/refresh token (08/12): backend 270/270, frontend 67/67. Kết quả `test:api` 173/173 ở trên có trước thay đổi này (token không có `sid` và đăng nhập trả thêm `refresh_token`), nên chưa còn đúng; phải sửa lại bộ đó và chạy lại trước khi dùng làm bằng chứng. Luồng phiên đã được chạy thật trên DB chung bằng một tài khoản tổng hợp (login, refresh xoay vòng, dùng lại token cũ bị thu hồi phiên, logout).
+- Sau khi thêm job dọn và API thu hồi phiên: backend 274/274. Hai phần này mới có unit test với DB giả; chưa chạy thật trên DB chung vì không có tài khoản admin và job chưa được bật.
+- Sau khi chuyển sang bảng response gộp và gỡ `test:api` (08/12): backend 274/274, frontend 67/67, lint backend/frontend sạch, build web đạt. Test mức HTTP kiểm mã công khai qua `publicCode` (`tests/response-codes.test.js` kiểm bảng đổi và mã dự phòng theo status).

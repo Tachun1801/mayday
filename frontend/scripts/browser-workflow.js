@@ -106,7 +106,7 @@ const api = httpServer(async (req, res) => {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     const body = req.headers['content-type']?.startsWith('image/') ? Buffer.concat(chunks) : chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}
-    function respond(data, status = 200, code = status < 400 ? '1000' : '9901') {
+    function respond(data, status = 200, code = status < 400 ? '1000' : '9999') {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify({ code, message: status < 400 ? 'OK' : 'Synthetic controlled error', data }))
     }
@@ -148,7 +148,7 @@ const api = httpServer(async (req, res) => {
       return respond({ record_id: '301', status: 'draft' }, 201)
     }
     if (path === `/patient-consultations/${state.id}` && req.method === 'PATCH') {
-      if (state.hasVisit) return respond(null, 409, '4009')
+      if (state.hasVisit) return respond(null, 409, '1004')
       if (body.record) Object.assign(state.recordCommon, body.record)
       if (body.personal_history) {
         const current = state.personalHistory[0] || { ma_tien_su_ban_than: '901', ma_ho_so: state.id }
@@ -166,7 +166,7 @@ const api = httpServer(async (req, res) => {
       const acceptId = decodeURIComponent(path.split('/')[2])
       if (state.failNextAccept409) {
         state.failNextAccept409 = false
-        return respond(null, 409, '2003')
+        return respond(null, 409, '1004')
       }
       state.id = acceptId
       state.hasVisit = true
@@ -212,7 +212,7 @@ const api = httpServer(async (req, res) => {
         const utcEnd = new Date(Date.UTC(y, m - 1, d + 6))
         const end = `${String(utcEnd.getUTCFullYear()).padStart(4, '0')}-${String(utcEnd.getUTCMonth() + 1).padStart(2, '0')}-${String(utcEnd.getUTCDate()).padStart(2, '0')}`
         if (state.uasCycles.some((item) => item.ngay_bat_dau <= end && item.ngay_ket_thuc >= start)) {
-          return respond(null, 409, '2003')
+          return respond(null, 409, '1004')
         }
         const created = {
           cycle_id: '421',
@@ -240,7 +240,7 @@ const api = httpServer(async (req, res) => {
         }
         assert.deepEqual(Object.keys(body).sort(), allowedKeys.sort())
         assert.equal(body.ma_ho_so_man, state.id); assert.equal(body.diem_san_phu_hss, 0); assert.equal(body.diem_ngua_iss, 3)
-        if (state.daily.some((row) => row.ngay_cham_diem === body.ngay_cham_diem)) return respond(null, 409, '5002')
+        if (state.daily.some((row) => row.ngay_cham_diem === body.ngay_cham_diem)) return respond(null, 409, '1010')
         const row = {
           id: '91',
           ma_nhat_ky_uas: '91',
@@ -255,7 +255,7 @@ const api = httpServer(async (req, res) => {
       if (path === '/aas/daily' && req.method === 'POST') {
         state.aasAttempts++
         assert.deepEqual(Object.keys(body).sort(), ['anh_huong_ngoai_hinh', 'co_dot_sung_phu', 'do_nang_tong_the', 'han_che_hoat_dong', 'ma_ho_so_man', 'muc_kho_chiu', 'ngay_theo_doi', 'thoi_diem_xuat_hien'])
-        if (state.aasList.some((row) => row.ngay_theo_doi === body.ngay_theo_doi)) return respond(null, 409, '2003')
+        if (state.aasList.some((row) => row.ngay_theo_doi === body.ngay_theo_doi)) return respond(null, 409, '1004')
         const score = body.co_dot_sung_phu
           ? body.muc_kho_chiu + body.han_che_hoat_dong + body.anh_huong_ngoai_hinh + body.do_nang_tong_the
           : 0
@@ -317,7 +317,7 @@ const api = httpServer(async (req, res) => {
     if (req.method === 'POST' && path === '/patients/first-contact/lookup') {
       state.firstLookups++
       assert.deepEqual(Object.keys(body).sort(), ['phone', 'username'])
-      if (body.username === 'synthetic-denied') return respond(null, 403, '3101')
+      if (body.username === 'synthetic-denied') return respond(null, 403, '1009')
       if (body.username !== 'synthetic-first-contact' || body.phone !== '0000000000' || state.firstIntakes) return respond(null, 404)
       await delay(80)
       return respond({ patient_id: '11', full_name: person.ho_ten, birth_date: null, gender: null })
@@ -326,7 +326,7 @@ const api = httpServer(async (req, res) => {
       assert.deepEqual(Object.keys(body).sort(), ['phone', 'record', 'username', 'visit'])
       assert.equal(body.username, 'synthetic-first-contact'); assert.equal(body.phone, '0000000000')
       assert.equal(body.record.loai_benh_an, caseType)
-      if (state.firstIntakes) return respond(null, 409, '2003')
+      if (state.firstIntakes) return respond(null, 409, '1004')
       state.firstIntakes++; state.id = '20'; state.visitId = '54'; state.status = 'draft'
       await delay(80)
       if (state.failNextPost500) { state.failNextPost500 = false; return respond(null, 500) }
@@ -474,7 +474,7 @@ const api = httpServer(async (req, res) => {
       if (state.failNextPatch409) {
         state.failNextPatch409 = false
         drug.ten_thuoc = 'Server updated drug 21'
-        return respond(null, 409, '2003')
+        return respond(null, 409, '1004')
       }
       Object.assign(drug, body)
       return respond({ id: code })
@@ -487,7 +487,7 @@ const api = httpServer(async (req, res) => {
       if (state.failNextStatus409) {
         state.failNextStatus409 = false
         state.status = 'in_progress'
-        return respond(null, 409, '2003')
+        return respond(null, 409, '1004')
       }
       assert.equal(body.status, state.status === 'draft' ? 'in_progress' : 'completed')
       state.status = body.status
@@ -497,11 +497,11 @@ const api = httpServer(async (req, res) => {
       return respond({ id: state.id, status: state.status })
     }
     if (req.method === 'PATCH' && path.endsWith(`/visits/${state.visitId}`)) {
-      if (body.visit?.dan_do === 'Synthetic invalid 400') return respond(null, 400, '2003')
+      if (body.visit?.dan_do === 'Synthetic invalid 400') return respond(null, 400, '1004')
       if (state.failNextPatch409) {
         state.failNextPatch409 = false
         state.advice = 'Server concurrent advice'
-        return respond(null, 409, '2003')
+        return respond(null, 409, '1004')
       }
       state.updates++
       state.advice = body.visit.dan_do
@@ -520,7 +520,7 @@ const api = httpServer(async (req, res) => {
     if (req.method === 'PATCH' && path.endsWith('/prescriptions/77/cancel')) {
       assert.deepEqual(Object.keys(body), [])
       const rx = state.prescriptions.find((item) => item.ma_don_thuoc === '77')
-      if (!rx || rx.trang_thai_don !== 'DANG_DIEU_TRI') return respond(null, 409, '4009')
+      if (!rx || rx.trang_thai_don !== 'DANG_DIEU_TRI') return respond(null, 409, '1004')
       rx.trang_thai_don = 'HUY'
       return respond({ prescription_id: '77', record_id: state.id, visit_id: state.visitId, status: 'HUY' })
     }
@@ -558,7 +558,7 @@ const api = httpServer(async (req, res) => {
     respond(null, 404)
   } catch {
     // Never print request bodies. These fixtures contain no real records.
-    res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ code: '9901', data: null }))
+    res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ code: '9999', data: null }))
   }
 })
 

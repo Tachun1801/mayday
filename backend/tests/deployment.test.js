@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { createApp } = require('../src/app/app');
 const { readConfig } = require('../src/config/env');
+const { withSessions } = require('./session-fake');
+const { publicCode: pc } = require('../src/shared/response-codes');
 
 const absentEnv = '/tmp/mayday-deployment-missing-env-file';
 const origin = 'https://frontend.example';
@@ -39,7 +41,7 @@ test('CORS configuration only accepts exact origins and HTTPS in production', ()
 
 test('CORS permits JSON, Bearer and media preflight without bypassing authentication', async (t) => {
   const pool = { query() { throw new Error('No database query expected'); } };
-  const base = await serve(t, createApp({ pool, authConfig: { jwtSecret: 'synthetic-deployment-secret-32-bytes' }, corsOrigins: [origin] }));
+  const base = await serve(t, createApp({ pool: withSessions(pool), databaseWriteEnabled: true, authConfig: { jwtSecret: 'synthetic-deployment-secret-32-bytes' }, corsOrigins: [origin] }));
   for (const [path, method, headers] of [
     ['/api/v1/auth/login', 'POST', 'content-type'],
     ['/api/v1/medical-records/1/status', 'PATCH', 'Authorization, Content-Type'],
@@ -57,7 +59,7 @@ test('CORS permits JSON, Bearer and media preflight without bypassing authentica
   const denied = await fetch(`${base}/api/v1/auth/me`, { headers: { Origin: origin } });
   assert.equal(denied.status, 401);
   assert.equal(denied.headers.get('access-control-allow-origin'), origin);
-  assert.equal((await denied.json()).code, '3003');
+  assert.equal((await denied.json()).code, pc('3003'));
   const malformed = await fetch(`${base}/api/v1/auth/login`, {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{',
   });
@@ -86,7 +88,7 @@ test('unknown origins/headers/methods are not granted browser access; local prox
 test('proxy trust is opt-in and selects the nearest untrusted address rather than client spoofed prefix', async (t) => {
   for (const [hops, spoofPrefix, expected] of [[0, false, 429], [1, false, 400], [1, true, 429]]) {
     const base = await serve(t, createApp({
-      trustProxyHops: hops, pool: { query() { throw new Error('No database query expected'); } },
+      trustProxyHops: hops, databaseWriteEnabled: true, pool: { query() { throw new Error('No database query expected'); } },
       authConfig: { jwtSecret: 'synthetic-deployment-secret-32-bytes' },
     }));
     let response;

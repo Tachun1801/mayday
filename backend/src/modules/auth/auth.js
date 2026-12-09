@@ -1,8 +1,10 @@
 const { Router } = require('express');
 const { isActionAllowed } = require('../../config/auth');
+const { publicCode } = require('../../shared/response-codes');
 const { createAuthRepository } = require('./auth.repository');
 const { createAuthService, authError } = require('./auth.service');
 const { createSignupService } = require('./signup.service');
+const { createProfileService } = require('./profile.service');
 
 function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 10, windowMs = 60000, message = 'Too many login attempts' } = {}) {
   const attempts = new Map();
@@ -19,7 +21,7 @@ function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 1
     }
     if (!entry || entry.count >= maxAttempts) {
       res.set('Retry-After', String(Math.max(1, Math.ceil(((entry?.expiresAt || timestamp + windowMs) - timestamp) / 1000))));
-      return res.status(429).json({ message, data: null });
+      return res.status(429).json({ code: publicCode('3101'), message, data: null });
     }
     entry.count += 1;
     return next();
@@ -44,7 +46,9 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
       if (!authorization) throw authError(401, '3003', 'User not authenticated');
       const match = /^Bearer ([^\s]+)$/i.exec(authorization);
       if (!match) throw authError(401, '3001', 'Token is invalid');
-      req.auth = await service.authenticateToken(match[1]);
+      const result = await service.authenticate(match[1]);
+      req.auth = result.principal;
+      req.sessionId = result.sessionId;
       next();
     } catch (error) {
       next(error);
@@ -64,8 +68,24 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
 
   router.post('/login', createLoginLimiter(), async (req, res, next) => {
     try {
-      const data = await service.login(req.body);
+      const data = await service.login(req.body, { ip: req.ip });
       res.json({ code: '1000', message: 'OK', data });
+    } catch (error) {
+      next(error);
+    }
+  });
+  // Sheet `POST /api/auth/refresh-token`: no Authorization header; rotates the refresh token.
+  router.post('/refresh-token', createLoginLimiter({ message: 'Too many refresh attempts' }), async (req, res, next) => {
+    try {
+      res.json({ code: '1000', message: 'OK', data: await service.refreshToken(req.body, { ip: req.ip }) });
+    } catch (error) {
+      next(error);
+    }
+  });
+  // Sheet `1.3 logout`: revokes the session of the presented token.
+  router.post('/logout', authenticate, async (req, res, next) => {
+    try {
+      res.json({ code: '1000', message: 'Đăng xuất thành công', data: await service.logout(req.auth, req.sessionId) });
     } catch (error) {
       next(error);
     }
@@ -90,7 +110,17 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
     }
   });
 
-  return { router, authenticate, authorize, loadPrincipal: service.loadPrincipal, service };
+  // Sheet `GET/PUT /api/profile`: mounted separately at /api/v1/profile (see app.js).
+  const profile = createProfileService(pool);
+  const profileRouter = Router();
+  profileRouter.get('/', authenticate, async (req, res, next) => {
+    try { res.json({ code: '1000', message: 'OK', data: await profile.read(req.auth) }); } catch (error) { next(error); }
+  });
+  profileRouter.put('/', authenticate, async (req, res, next) => {
+    try { res.json({ code: '1000', message: 'OK', data: await profile.update(req.auth, req.body) }); } catch (error) { next(error); }
+  });
+
+  return { router, profileRouter, authenticate, authorize, loadPrincipal: service.loadPrincipal, service };
 }
 
 module.exports = { createAuthModule, createLoginLimiter };

@@ -32,7 +32,8 @@ At the beginning of a task:
 2. Read [`doc/context/README.md`](doc/context/README.md), then [`doc/context/00_PROJECT_OVERVIEW.md`](doc/context/00_PROJECT_OVERVIEW.md) and [`doc/context/11_DECISIONS_AND_GAPS.md`](doc/context/11_DECISIONS_AND_GAPS.md).
 3. Read only the context documents pertinent to the requested task (see routing table below). For difficult cross-cutting changes, also read [`doc/context/12_CODEX_PLAYBOOK.md`](doc/context/12_CODEX_PLAYBOOK.md).
 4. Inspect the **current checked-out code**, relevant directory READMEs, `package.json` files, tests, configuration and SQL schema before changing files.
-5. Identify the actual API contract and DB tables involved. Do not equate an example in a slide with a final implemented contract.
+5. For Sheet/slide-driven API work also read [`doc/slide-gaps.md`](doc/slide-gaps.md) (what was not built and why, and the deviations from the Sheet) and [`doc/current-api.md`](doc/current-api.md) (what exists now), so no endpoint is written twice.
+6. Identify the actual API contract and DB tables involved. Do not equate an example in a slide with a final implemented contract.
 
 | Task area | Context to read (all paths relative to `doc/context/`) |
 |---|---|
@@ -73,17 +74,19 @@ Keep unresolved material discrepancies in `doc/context/11_DECISIONS_AND_GAPS.md`
 
 ### 3.1. Database-first baseline — owner decision, 2026-11-06
 
-**Latest owner correction, 2026-11-30 (confirmed after the READ ONLY correction):** The private PostgreSQL copy may be used as a normal development/test database, including INSERT/UPDATE/DELETE and business write tests. Its schema must remain unchanged: no DDL, migrations, schema/grant changes or replacement storage. The shared PostgreSQL database remains strictly READ ONLY: no data writes or schema changes. Keep development pointed at the verified private copy; never fall back to the shared database. This supersedes the earlier prohibition on writes to the private copy, not the shared-database prohibition.
+**Latest owner correction, 2026-11-30 (confirmed after the READ ONLY correction):** The private PostgreSQL copy may be used as a normal development/test database, including INSERT/UPDATE/DELETE and business write tests. Its schema must remain unchanged: no DDL, migrations, schema/grant changes or replacement storage. The shared PostgreSQL database remains strictly READ ONLY: no data writes or schema changes. Keep development pointed at the verified private copy; never fall back to the shared database. This supersedes the earlier prohibition on writes to the private copy, not the shared-database prohibition. **Superseded by owner decision 2026-12-08:** the private database was removed from the project and the backend points at the shared database. Data may now be written to the shared database (INSERT/UPDATE/DELETE of rows, e.g. tests that create accounts and sessions); its structure must still never change (no DDL, no new tables/columns/grants). The code-level lock that allowed writes only on the private copy was removed from `src/config/env.js`; writes still need `DATABASE_WRITE_ENABLED=true` explicitly.
+
+**Owner clarification, 2026-12-08 (historical: the private copy and its tooling have since been removed):** the private copy is a local, temporary database on the owner's machine. When the work session ends the owner repoints the backend to the shared database and removes all code/config that refers to the private copy. Keep private-copy-only tooling (live acceptance scripts that write data, read-only shared checks, restart overrides) isolated from production code, and never run a data-writing script against the shared database. While the private copy holds cloned `tepdinhkem` rows that point at the shared environment's storage, start the backend with the `CLOUDINARY_*` variables overridden to empty so no real asset can be deleted.
 
 **Current full-project implementation constraint (owner reaffirmed): do not modify, add or delete database tables or otherwise change the schema. Build against the existing database. Unsupported persistence requirements remain explicit gaps; do not create replacement storage or migrations.**
 
-**Owner override, 2026-11-28 (supersedes 2026-11-07 INSERT authorization): NEVER modify the shared PostgreSQL database in any way.** Do not execute `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `MERGE`, or any DDL (`CREATE`/`ALTER`/`DROP`), migrations, seeds, or live-DB write tests against the shared database. All agent checks against the shared database must be strictly `READ ONLY`; all automated tests must use mocks or synthetic local fixtures. See also `.agents/rules/no-db-modifications.md`.
+**[Superseded by the 2026-12-08 decision above: data writes to the shared database are allowed, schema changes never are; the schema-change, migration and seed prohibitions below still apply.]** **Owner override, 2026-11-28 (supersedes 2026-11-07 INSERT authorization): NEVER modify the shared PostgreSQL database in any way.** Do not execute `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `MERGE`, or any DDL (`CREATE`/`ALTER`/`DROP`), migrations, seeds, or live-DB write tests against the shared database. All agent checks against the shared database must be strictly `READ ONLY`; automated unit tests must use mocks or synthetic local fixtures, and any live write test may run only against the private copy described above. See also `.agents/rules/no-db-modifications.md`.
 
 - Read **`doc/mayday.sql`** for the local schema baseline. If authorized read-only metadata later shows drift, report the difference and establish the current schema before dependent work; do not assume the dump and remote DB are identical.
-- The inspected dump contains **44 tables**, primarily with Vietnamese names, and the view `v_chukytheodoiuas7`. Recheck the actual DDL when it changes; older context files were written without access to this dump.
+- The inspected dump contains **46 tables** (updated 2026-12-08 from read-only metadata: the original 44 plus `phiendangnhap` and `refreshtoken`, and two interval columns on `vaitro`), primarily with Vietnamese names, and the views `v_chukytheodoiuas7` and `v_phiendangnhap_hieu_luc`. Recheck the actual DDL when it changes; older context files were written without access to this dump.
 - Identity is modeled by `nguoi`, `taikhoan`, `benhnhan` and `nhanvien`; authorization by `vaitro`, `quyenhan` and `vaitroquyenhan`. Do not write queries against illustrative English tables such as `users` or assume endpoint-permission/session tables exist.
 - Clinical persistence centers on `hosobenhan` with acute/chronic subtypes (`benhanmaydaycap`, `benhanmaydayman`) and `phienkham` with its own subtypes. Preserve this distinction. Doctor linkage exists on `phienkham.ma_bac_si`; do not invent a record-level assignment column or infer the acceptance workflow from it.
-- The dump has no Template → Section → Question → Option / answers persistence, token blacklist, notification/FCM persistence or lab-request header/items model described in older context. Treat these as unresolved capability gaps, not implemented features or permission to create replacement tables. Existing specialized clinical tables do not by themselves replace the dynamic-form requirement.
+- The dump has no Template → Section → Question → Option / answers persistence, token blacklist (sessions and refresh tokens exist since 2026-12-08 as `phiendangnhap`/`refreshtoken`, and the backend uses them), notification/FCM persistence or lab-request header/items model described in older context. Treat these as unresolved capability gaps, not implemented features or permission to create replacement tables. Existing specialized clinical tables do not by themselves replace the dynamic-form requirement.
 - Plan the first implementation slices around capabilities supported by the existing schema and confirmed business rules. Features needing additional persistence remain explicitly blocked or deferred until the owner approves a solution. Do not silently drop requirements or fabricate storage, routes, permissions or clinical behavior.
 - Keep verified API contracts stable through explicit mappers where possible. If a contract cannot be fulfilled with the existing schema, explain the mismatch and resolve the consequential contract decision before implementing it; database priority does not authorize silently changing an approved API.
 - Respect generated columns, deferred parent/subtype foreign keys, actual delete policies and uniqueness constraints. Use transactions for related parent/subtype writes. The daily UAS schema names HSS as `diem_san_phu_hss` and ISS as `diem_ngua_iss`; preserve their meanings when mapping fields.
@@ -96,13 +99,13 @@ DrMayDay manages healthcare operations and chronic urticaria tracking with exten
 
 1. **Authentication and accounts:** patient signup/login/logout, password management, patient/staff profiles, authorized staff creation.
 2. **Organization and access control:** branches → departments → rooms; users, roles, permissions, role-permission and endpoint-permission relationships.
-3. **Dynamic examination forms:** templates → sections → questions → options, including conditional display logic.
+3. **Dynamic examination forms:** templates → sections → questions → options, including conditional display logic. *Blocked: the existing schema has no storage for this (§3.1); slide 11 APIs are recorded in `doc/slide-gaps.md`, not built.*
 4. **Patients and medical records:** patient search, classification, record creation, answers, acceptance by doctors, clinical review and closure.
 5. **Lesion tracking:** episodes → affected body locations → progression photos at `start`, `peak`, `normal` milestones.
 6. **UAS7:** daily component scores, duplicate prevention, clinical history/aggregation where specified.
-7. **Labs and prescriptions:** request headers, line items, results and medication instructions.
-8. **Media:** secure upload, shared attachment metadata, answer-image mapping and lesion-photo references.
-9. **Notifications:** FCM token registration, notification history, read/delete operations and user settings.
+7. **Labs and prescriptions:** request headers, line items, results and medication instructions. *Prescriptions are supported; lab-request header/items have no storage (§3.1) and are not built.*
+8. **Media:** secure upload, shared attachment metadata, answer-image mapping and lesion-photo references. *Answer-image mapping is blocked (no answer storage).*
+9. **Notifications:** FCM token registration, notification history, read/delete operations and user settings. *Blocked: no notification/FCM storage (§3.1); slide 10 APIs are recorded in `doc/slide-gaps.md`, not built.*
 10. **Optional AI integration:** call an external inference API for image analysis when its contract is supplied.
 
 **Web audience:** doctors, authorized healthcare staff and administrators. A patient-facing mobile client belongs to a separate workstream; **do not build an unrelated patient web app or the mobile app unless requested**. Backend endpoints may still serve patient workflows.
@@ -172,7 +175,7 @@ The names/extensions above are **illustrative**; use existing JS or TS conventio
 
 Illustrative module groupings: `auth`, `users`/`accounts`, `access-control`, `staff`, `patients`, `facilities`, `dynamic-forms`, `medical-records`, `lesion-tracking`, `uas7`, `laboratory`, `prescriptions`, `media`, `notifications`, `integrations`. Align actual modules with the checked-out schema and repository. `visits`, `red-flag-screening` and AI implementation are **not automatically required** merely because they appeared in earlier planning proposals.
 
-Feature-to-feature calls should go through explicit service interfaces or well-defined shared contracts, not by importing another feature's private repository or duplicating its SQL.
+Feature-to-feature calls should go through explicit service interfaces or well-defined shared contracts, not by importing another feature's private repository or duplicating its SQL. Documented exceptions: the Sheet adapters (`sheet-*.js`) reuse a few existing repository helpers (for example the unlocked record-owner lookup of `sheet-uas.repository`, lesion/attachment lookups, `insertDailyScore`, `insertPrescription`) and `sheet-records.service` imports the auth repositories for patient creation; each exception is listed in the owning module's README. Backend tests live in `backend/tests/`, not in per-module `__tests__/` folders.
 
 ### Frontend: feature-first React
 
@@ -198,7 +201,7 @@ frontend/src/features/medical-records/
 ## 6. Database access: existing PostgreSQL only
 
 - The real schema in `mayday.sql`, or confirmed read-only PostgreSQL metadata when authorized, is the authority for table/column names, types, constraints and relationships.
-- There is **no mandate to create database infrastructure**. Never start a local replacement PostgreSQL, invent migrations or seed scripts, overwrite the remote DB, or issue schema-changing SQL without explicit authorization.
+- There is **no mandate to create database infrastructure**. Never start a local replacement PostgreSQL (the owner-provided private copy described in §3.1 is the only exception), invent migrations or seed scripts, overwrite the remote DB, or issue schema-changing SQL without explicit authorization.
 - A public database address is **not permission to expose PostgreSQL to browsers** or copy host/credentials into source control.
 - Use one configured backend connection pool (normally `pg.Pool`); avoid a new pool in each module/request.
 - Use **parameterized queries** (e.g. `$1`, `$2`) and controlled SQL identifiers; never interpolate untrusted input into SQL strings.
@@ -223,6 +226,7 @@ For the currently configured PostgreSQL endpoint only, the owner authorized usin
 - Use appropriate HTTP statuses and explicit authorization failures; never return success on a failed write or hide an internal error as an empty successful result.
 - Validate query/path params, pagination limits, filter operators, enum values, dates and upload types/sizes. Avoid unbounded list endpoints by default.
 - For changes to request fields, response bodies, permissions or routes, update frontend callers, tests and contract documentation together, or document the compatibility plan.
+- **Sheet/slide adapters (owner decisions):** Sheet-shaped routes (for example `/api/v1/uas7-scores`, `/prescriptions`, `/image-attachments`, `/lesion-*`) are thin adapters (routes → controller → service → repository, plus validation and mapper) over existing services; the legacy web routes keep working and are not rewritten. Use the detailed response-code table of the Sheet as INTERNAL codes only; since 2026-12-08 the HTTP boundary returns the merged table (see 'Response codes' at the end of this file) (`1000` even for HTTP 201, `3007`/`3008` login split, `3103`–`3106`, `4xxx`, `5xxx`, `6xxx`, `7xxx`, `8xxx`). Refuse (`2003`) rather than silently drop Sheet fields that have no column or conflict with a policy. When a Sheet/slide requirement conflicts with the shared schema or has no storage, do **not** build it and do **not** invent replacement fields or value translations: record it in `doc/slide-gaps.md`. APIs that only write data are built and tested on the private copy (§3.1).
 - Do not implement an endpoint simply because its worksheet tab exists; scope work according to the request and verified product priorities.
 
 ## 8. Authentication, RBAC and medical privacy
@@ -376,3 +380,7 @@ A requested change is complete only when, to the extent supported by the actual 
 - Agent operational playbook: [`doc/context/12_CODEX_PLAYBOOK.md`](doc/context/12_CODEX_PLAYBOOK.md).
 
 **Critical reminder:** The `doc/context/` files describe documented requirements and a proposed implementation model, **not a guarantee that every feature, folder or field exists**. Inspect the actual repository and `mayday.sql` before coding; use the owner's confirmed decisions to guide changes, and never resolve contract ambiguities by quietly inventing behavior.
+
+## Response codes (owner/teacher decision, 2026-12-08)
+
+The API returns the **merged** response-code table of the Sheet tab `3. response code` (columns G-L: `1000`, `99xx`, `10xx`), not the detailed 2001/3106/4001 table. Services keep throwing the detailed codes as internal codes; `backend/src/shared/response-codes.js` translates them once at the HTTP boundary (error handler, 404, 413, rate limiter, CORS). New code must throw an internal code from the detailed table and let the boundary translate it; never put a merged code inside a service. Unknown codes fall back to `1005`. The frontend must key off the merged codes (for example `1010`, `9995`) and the request path.

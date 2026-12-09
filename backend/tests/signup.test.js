@@ -6,7 +6,7 @@ const { createSignupService } = require('../src/modules/auth/signup.service');
 const { validateSignup } = require('../src/modules/auth/signup.validation');
 const { createAuthModule } = require('../src/modules/auth/auth');
 const { errorHandler } = require('../src/shared/http');
-const valid = { username: 'synthetic-patient', password: 'synthetic-password', full_name: 'Synthetic Patient', phone: '0000000000', gender: 'Nu' };
+const valid = { username: 'synthetic-patient', password: 'synthetic-password', full_name: 'Synthetic Patient', phone: '0912345678', gender: 'Nu' };
 function fixture({ fail = '', role = true } = {}) {
   const calls = [], client = {
     async query(sql, values) {
@@ -14,7 +14,7 @@ function fixture({ fail = '', role = true } = {}) {
       if (fail && sql.includes(fail)) throw Object.assign(new Error('synthetic private SQL'), { code: fail === 'COMMIT' ? '23503' : '23505' });
       if (sql.startsWith('SELECT ma_vai_tro')) { assert.deepEqual(values, ['4']); return { rows: role ? [{ id: '4' }] : [] }; }
       if (sql.startsWith('INSERT INTO public.nguoi')) return { rows: [{ id: '9007199254740993' }] };
-      if (sql.startsWith('INSERT INTO public.taikhoan')) return { rows: [{ id: '9007199254740994' }] };
+      if (sql.startsWith('INSERT INTO public.taikhoan')) return { rows: [{ id: '9007199254740994', created_at: null }] };
       return { rows: [] };
     }, release() { calls.push({ sql: 'release' }); },
   };
@@ -26,15 +26,23 @@ test('patient signup rejects role/identity injection, malformed dates and bcrypt
     { ...valid, role_id: '1' }, { ...valid, patient_id: '11' }, { ...valid, is_active: true },
     { ...valid, password: 'short' }, { ...valid, password: '            ' }, { ...valid, password: '\t\n\r \u00a0\u2003\t\n\r \u00a0\u2003' },
     { ...valid, password: 'valid-12-byte\0null' }, { ...valid, password: 'é'.repeat(37) },
-    { ...valid, phone: '000' }, { ...valid, birth_date: '2026-02-30' }, { ...valid, gender: 'other' },
+    { ...valid, phone: '000' }, { ...valid, phone: '0000000000' }, { ...valid, birth_date: '2026-02-30' }, { ...valid, gender: 'unknown' },
+    { ...valid, username: '0987654321' }, { ...valid, confirm_password: 'different-password' }, { full_name: 'x' },
   ]) assert.throws(() => validateSignup(body));
-  assert.equal(validateSignup(valid).phone, '0000000000');
+  assert.equal(validateSignup(valid).phone, '0912345678');
+  const phoneOnly = validateSignup({ full_name: 'A B', phone: '0912345678', password: 'synthetic-password', gender: 'female', confirm_password: 'synthetic-password' });
+  assert.equal(phoneOnly.username, '0912345678'); assert.equal(phoneOnly.gender, 'Nu'); assert.equal(phoneOnly.gender_label, 'female');
+  assert.equal(validateSignup({ ...valid, gender: 'other' }).gender, null);
+  for (const [body, code] of [[{ ...valid, phone: '000' }, '2004'], [{ full_name: 'x', phone: '0912345678' }, '2001'], [{ ...valid, phone: 912345678 }, '2002'], [{ ...valid, birth_date: '2026-02-30' }, '2006']]) {
+    assert.throws(() => validateSignup(body), { code });
+  }
   assert.equal(validateSignup({ ...valid, password: '  kept-spaces  ' }).password, '  kept-spaces  ');
 });
 test('signup creates fresh person/patient/account atomically and never links by shared phone', async () => {
   const db = fixture(); const result = await db.signup(valid);
-  assert.deepEqual(result, { account_id: '9007199254740994', patient_id: '9007199254740993' });
-  assert.doesNotMatch(JSON.stringify(result), /password|hash|phone|token|verified/);
+  assert.deepEqual(result, { account_id: '9007199254740994', patient_id: '9007199254740993', user_id: '9007199254740994', full_name: 'Synthetic Patient',
+    phone: '0912345678', gender: 'female', role_id: '4', is_active: true, created_at: null });
+  assert.doesNotMatch(JSON.stringify(result), /password|hash|token|verified/);
   const insert = db.calls.find(({ sql }) => sql.startsWith('INSERT INTO public.taikhoan')); assert.equal(insert.values[1], '4'); assert.match(insert.values[3], /^\$2b\$12\$/);
   assert.ok(!db.calls.some(({ sql }) => sql.includes('WHERE so_dien_thoai'))); assert.equal(db.calls[0].sql, 'BEGIN'); assert.equal(db.calls.at(-2).sql, 'COMMIT');
 });

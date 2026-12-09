@@ -1,5 +1,7 @@
 # API hiện hành — 30/11/2026
 
+> **Bảng mã response (đổi ngày 08/12/2026, theo thầy):** API trả ra ngoài dùng **bảng gộp** của tab `3. response code` (cột G–L). Các mã 4 chữ số chi tiết còn xuất hiện trong tài liệu này (`3106`, `4001`, `2001`...) là **mã nội bộ** (service, log, unit test); khi trả HTTP chúng được đổi một lần ở `backend/src/shared/response-codes.js`. Bảng đổi: `9992` (không tồn tại) ← 3007, 4001, 4008, 4101, 4103, 4104, 6005, 7001–7003, 8103, 9102 · `9993` ← 3004, 3005 · `9994` (không có dữ liệu) ← 4002, 5001 · `9995` (chưa xác thực người dùng) ← 3008, 3009 · `9996` (đã tồn tại) ← 3006, 4102 · `9998` (token sai) ← 3001, 3002, 3003 · `9999` (exception) ← 9001, 9002, 9901, 9903 · `1001` (lỗi DB) ← 9902 · `1002` (thiếu tham số) ← 2001, 4006, 4007, 5005, 6001, 7004, 7005, 8001, 8002, 8101, 8102, 9101 · `1003` (sai kiểu) ← 2002, 2007, 6002 · `1004` (sai giá trị) ← 2003–2006, 4004, 4009, 5003, 5004, 7006, 7007, 9003 · `1006` ← 6003 · `1007` ← 6007 · `1008` ← 6004 · `1009` (không có quyền truy cập) ← 3101–3106 · `1010` (đã thực hiện trước đó) ← 4003, 4005, 4105, 5002, 6006, 8003. Route lạ có token hợp lệ trả `9992` (chưa có token thì `9998` vì xác thực chạy trước), thân quá lớn `1004`, quá giới hạn tốc độ và CORS `1009`; lỗi 4xx/5xx không có mã nghiệp vụ lấy mã theo HTTP status (415→`1003`, 409→`1010`, 5xx→`9999`). Mất độ chi tiết ở phía client: `3105`/`3106` đều thành `1009`, `3007`/`3008` thành `9992`/`9995`; thông điệp (`message`) vẫn giữ nội dung chi tiết.
+
 Contract dưới đây lấy theo routes/service/DDL hiện tại. Test riêng của dự án bám contract này, không sửa endpoint/policy để khớp workbook hoặc repo test khác. [Trạng thái](project-report.md), [quy tắc](clinical-policy.md), [kiểm thử](testing.md).
 
 ## Quy ước chung
@@ -20,7 +22,7 @@ Prescription items thêm field **ten_thuoc** từ COALESCE(current thuoc.ten_thu
 
 Signup giữ contract bên dưới, có client confirmation không gửi server; successful IDs cần positive bigint strings, không auto-login/OTP claim. Network/5xx/malformed success có thể sau COMMIT nên khóa form và hướng dẫn thử login/liên hệ trước đăng ký lại. UAS UI chỉ today Asia/Ho_Chi_Minh,0..3; tổng hiển thị từ server. Patient lesion photo UI chọn attachments cùng record/locations cùng episode qua phân trang, không nhập raw IDs/URLs. Completed chỉ đọc. Trạng thái/kiểm chứng: [báo cáo](project-report.md).
 
-Lỗi validation/constraint: HTTP400/code2003; capability: 403/3101; resource ngoài scope cùng response với không tồn tại (404, code4001 cho clinical record/visit); completed: 409/4003, legacy trạng thái không writable: 409/4009. UNIQUE/new write conflict thông thường: 409/2003, duplicate UAS: 409/5002. Lỗi SQL/stack/private paths không ra client. Ràng buộc cặp flag/detail, quan hệ ngày và CHECK còn lại do PostgreSQL xác minh và dịch lỗi có kiểm soát; UI phải nhập/xóa chi tiết phù hợp khi đổi cờ.
+Lỗi validation/constraint: HTTP400/code2003; capability: 403/3101; resource ngoài scope cùng response với không tồn tại (404, code4001 cho clinical record/visit và patient; 3007 cho tài khoản nhân viên không tìm thấy khi quản trị; còn lại role, danh mục và first-contact lookup chưa có mã chuẩn nên không kèm `code`); completed: 409/4003, legacy trạng thái không writable: 409/4009. UNIQUE/new write conflict thông thường: 409/2003, duplicate UAS: 409/5002. Lỗi SQL/stack/private paths không ra client. Ràng buộc cặp flag/detail, quan hệ ngày và CHECK còn lại do PostgreSQL xác minh và dịch lỗi có kiểm soát; UI phải nhập/xóa chi tiết phù hợp khi đổi cờ.
 
 ## Đọc bổ sung
 
@@ -51,7 +53,7 @@ Bổ sung đọc-chỉ (`T09-1`, action `uas.read`, chưa tính tổng tuần ho
 
 Hai luồng chỉ bật khi backend cấu hình `PATIENT_SIGNUP_ROLE_ID` là existing patient role đã được owner duyệt. Không role ID từ client, không tạo role/grants/schema tự động.
 
-- POST `/auth/signup` public, body `{username,password,full_name,phone,birth_date?,gender?}`. Username trim≤100, full_name trim≤150, phone đúng10 chữ số, password12..72 UTF-8 bytes không NUL và có ít nhất 1 ký tự không phải khoảng trắng (không trim password trước bcrypt); ngày sinh hợp lệ không sau hôm nay UTC; gender Nam/Nu/null. Strict allowlist. Transaction tạo mới nguoi→benhnhan→taikhoan, bcrypt12, role từ config. HTTP201/code1000/data`{account_id,patient_id}` string. Không token tự động, OTP/phone verification hoặc link existing patient theo số điện thoại dùng chung. Conflict409/2003; limiter5 attempts/IP/minute, tối đa1000 nguồn/process.
+- POST `/auth/signup` public, body `{username,password,full_name,phone,birth_date?,gender?}`. Username trim≤100, full_name trim≤150, phone đúng10 chữ số, password 6..72 UTF-8 bytes không NUL và có ít nhất 1 ký tự không phải khoảng trắng (không trim password trước bcrypt); ngày sinh hợp lệ không sau hôm nay UTC; gender Nam/Nu/null. Strict allowlist. Transaction tạo mới nguoi→benhnhan→taikhoan, bcrypt12, role từ config. HTTP201/code1000/data`{account_id,patient_id}` string. Không token tự động, OTP/phone verification hoặc link existing patient theo số điện thoại dùng chung. Conflict409/2003; limiter5 attempts/IP/minute, tối đa1000 nguồn/process.
 - POST `/patients/first-contact/lookup` cần staff + patients.write + records.write, body đúng `{username,phone}`. Username khớp không phân biệt hoa thường, phone khớp nguyên10 chữ số; chỉ active account có configured patient role và chưa có bất kỳ hồ sơ. HTTP200/data`{patient_id,full_name,birth_date,gender}`; không khớp/đã tiếp nhận dùng cùng404, không directory, không clinical data.
 - POST `/patients/:id/first-contact`, cùng hai capabilities và staff guard; body `{username,phone,record:{loai_benh_an:"CAP|MAN"},visit:{ngay_kham,ma_phong_kham?}}`. READ COMMITTED transaction khóa patient/account/person rồi SELECT occupancy mới; tạo đúng một record/subtype/visit/subtype, doctor từ caller, room cùng branch. HTTP201/data`{patient_id,record_id,visit_id,status:"draft"}`. Không tạo lại identity/account; concurrent winner nhận201, request sau409. Identity/role/active phải còn khớp lúc khóa.
 
@@ -133,7 +135,7 @@ Mọi admin route yêu cầu staff subtype. GET `/admin/accounts` chỉ liệt k
 
 | Method/path | Action | Body → data |
 |---|---|---|
-| POST /admin/staff | accounts.write | `{username,password,full_name,phone,role_id}` → `{account_id,person_id}`; branch từ actor, bcrypt12, 12..72 bytes |
+| POST /admin/staff | accounts.write | `{username,password,full_name,phone,role_id}` → `{account_id,person_id}`; branch từ actor, bcrypt12, 6..72 bytes |
 | PATCH /admin/accounts/:id | accounts.write | `{full_name?,gender?,role_id?,is_active?}` → `{account_id}`; bool is_active; không nhận patient-only target |
 | POST /admin/roles | permissions.write | `{ten_vai_tro,ten_hien_thi,mo_ta_vai_tro?}` → `{role_id}`; ban đầu không có quyền |
 | PUT /admin/roles/:id/permissions | permissions.write | `{permission_ids:["..."]}` → `{role_id}`; replace tập quyền atomic, tối đa1000, không trùng |
@@ -165,3 +167,102 @@ Action lesions.write: POST `/medical-records/:id/lesions` tạo đợt; POST `/:
 Form động/answers, OTP/FCM/history, per-token session revoke, phiếu chỉ định riêng và durable audit/idempotency chưa có persistence/provider đầy đủ. U05 thiếu provenance cycle; không backfill/edit/delete ngày, đóng/hủy cycle hoặc mở AI tự ý. Field tự khai hiện có đã làm, phần nháp/snapshot và triệu chứng/thuốc đầy đủ xem [field map](self-report-field-map.md).
 
 API/N03/K02 đã chạy qua PG riêng thật trong bộ 173 case; fingerprint schema trước/sau không đổi. Provider ảnh của suite là giả, không phải provider/live acceptance. DB chung tuyệt đối cấm ghi/DDL. Group isolation chưa chứng minh; [ranh giới DB](database-boundaries.md) và [quy tắc nghiệp vụ](clinical-policy.md) giữ các gate còn mở.
+
+## Cập nhật theo slide 2 (auth) — 2026-12-06
+Thực hiện theo quyết định của owner: lớp adapter trên service hiện có, bảng mã chi tiết của Sheet (nội bộ; từ 08/12 trả ra ngoài bằng bảng gộp, xem ghi chú đầu file), tách 3007/3008 (nội bộ), SĐT làm tên đăng nhập. Các phần dưới **thay thế** mô tả cũ tương ứng ở trên khi mâu thuẫn.
+- **`POST /auth/signup`:** nhận `{full_name, phone, password, gender?, birth_date?, username?, confirm_password?}`. `phone` bắt buộc, đúng số di động VN (`03/05/07/08/09` + 8 số, mã `2004`); thiếu field `2001`, sai kiểu `2002`, ngày sai `2006`. `username` không bắt buộc: bỏ trống thì `ten_dang_nhap = phone` (cột đã UNIQUE). Username dạng 10 chữ số phải bằng chính `phone` (chặn chiếm số của người khác). `gender` nhận `male|female|other` hoặc `Nam|Nu`; `other` lưu NULL vì CHECK `ck_nguoi_gioi_tinh` chỉ cho `Nam/Nu`. Trùng tên đăng nhập: 409/`3006`. Trả `201` + `1000` với `{account_id, patient_id, user_id, full_name, phone, gender, role_id, is_active, created_at}`. Mật khẩu 6..72 byte theo Sheet (đã hạ từ 12 theo yêu cầu owner; áp dụng chung cho signup, change-password và admin/staff).
+- **`POST /auth/login`:** nhận `{phone, password}` hoặc `{username, password}`. Tìm theo `ten_dang_nhap` rồi theo `nguoi.so_dien_thoai` của tài khoản đang hoạt động; nếu nhiều tài khoản cùng khớp mà không có đúng một tài khoản có cả username lẫn phone bằng số đó thì 400/`2003` (đăng nhập bằng username). Lỗi: thiếu field `2001`, sai kiểu `2002`, phone sai `2004`, tài khoản không tồn tại hoặc bị khóa 401/`3007`, sai mật khẩu 401/`3008` (**không còn gộp chung**, đổi theo yêu cầu slide; hệ quả là có thể dò tài khoản tồn tại). `user_info` thêm `user_id` và `display_name` ("Nguyễn Văn A" → "Nguyễn A") bên cạnh các field cũ.
+- **`POST /auth/change-password`:** nhận thêm `confirm_password` (tùy chọn; nếu có phải bằng `new_password`, sai thì `2003`).
+- **`POST /admin/staff`:** `username` không bắt buộc (mặc định `phone`), nhận thêm `gender`, `branch_id` (chỉ chấp nhận bằng chi nhánh của người gọi, khác thì 403/`3101`). `department_id`/`room_id` bị từ chối 400/`2003` vì `nhanvien` không có cột khoa/phòng. Trùng tên đăng nhập: 409/`3006`.
+- **Chưa làm (bị chặn schema):** `forgot_password`/`reset_password` (OTP). `logout` và `refresh-token` đã làm 08/12 (xem mục dưới).
+- **`GET /profile` và `PUT /profile`** (Sheet `GET/PUT /api/profile`; cần đăng nhập): trả `{user_id, full_name, phone, role_id, gender(male|female|null), year_of_birth, hamlet_address, commune_address, city_address}` và, với bệnh nhân, thêm `career, ethnic, health_insurance_number, health_insurance_validate, next_of_kin_name, next_of_kin_phone, first_visit`. Map cột: `dia_chi_so_nha_thon_pho`, `dia_chi_xa_phuong`, `dia_chi_tinh_tp`, `nghe_nghiep`, `dan_toc`, `bhyt_so_the`, `bhyt_gia_tri_den`, `nguoi_nha_ho_ten_dia_chi`, `nguoi_nha_so_dien_thoai`; `first_visit` là `min(hosobenhan.thoi_diem_kham_lan_dau)`. PUT nhận ít nhất một field trong `full_name, gender, career, ethnic, hamlet_address, commune_address, city_address, health_insurance_number, health_insurance_validate, next_of_kin_name, next_of_kin_phone` (null để xóa, trừ `full_name`), ghi `nguoi` và `benhnhan` trong một transaction. Mã lỗi: `2001` rỗng, `2002` sai kiểu, `2004` SĐT người nhà, `2006` ngày, `2003` giá trị/field lạ, `3104` (403) nhân viên gửi field của bệnh nhân. `work_place` và `year_of_birth` không có cột: bị 400/`2003`. Danh sách phần bỏ lại: [slide-gaps.md](slide-gaps.md).
+
+## Cập nhật theo slide 3 (admin: users, roles, permissions, role_permissions) — 2026-12-06
+Thêm các route đúng đường dẫn và field của Sheet, đặt trước router `/admin` cũ (các route cũ `/admin/accounts`, `/admin/staff`, `/admin/roles`, `/admin/permissions`, `PUT /admin/roles/:id/permissions` giữ nguyên cho frontend). Tất cả cần đăng nhập bằng tài khoản **nhân viên** và đúng capability; bệnh nhân bị 403/`3101`. Mã thành công `1000` (tạo: HTTP 201).
+- **Users** (`accounts.read|write`, nhân viên cùng chi nhánh **và mọi tài khoản bệnh nhân**, vì bệnh nhân không có chi nhánh; nhân viên chi nhánh khác không thấy được): `GET /admin/users?page&limit&role_id` → `data:[{user_id,full_name,phone,role_id,is_active(1|0),user_type(staff|patient)}]` kèm `total` ngoài `data`; `GET /admin/users/:id` → nhân viên: thêm `username, gender(male|female|null), year_of_birth, branch_id`; bệnh nhân: đầy đủ hồ sơ như `GET /profile` (`career, ethnic, địa chỉ, BHYT, người nhà, first_visit`) kèm `username, is_active`; không có → 404/`3007`; `POST /admin/users` nhận `full_name, phone, password, gender?, role_id, is_active?`: nếu `role_id` bằng `PATIENT_SIGNUP_ROLE_ID` thì tạo `nguoi`+`benhnhan`+`taikhoan` (như đăng ký công khai), ngược lại tạo nhân viên ở chi nhánh người gọi; trả chi tiết user; `PUT /admin/users/:id` nhận `full_name, gender, role_id, is_active(0|1|boolean)`, trả chi tiết sau cập nhật (bệnh nhân không đổi được `role_id`: 400/`2003`); `DELETE /admin/users/:id` xóa thật `taikhoan` → `nhanvien` (hoặc `benhnhan`) → `nguoi` trong một transaction, trả `{}`. Cấm tự xóa; tài khoản còn bị tham chiếu (hồ sơ bệnh án, phiên khám, người gán quyền…) bị 409/`2003` vì các FK là RESTRICT, nên quy tắc "xóa bác sĩ vẫn giữ bệnh án với created_by = NULL" của slide không thực hiện được.
+- **Roles** (`permissions.read|write`): `GET /roles` → mảng `{id,name,description,display_name}`; `POST /roles` `{name, description?}` → `{id,name,description}`; `name` ghi cả vào `ten_vai_tro` và `ten_hien_thi`; `parent_role_id` bị 400/`2003` (không có cột). Trùng tên: 409/`2003`.
+- **Permissions** (`permissions.read|write`): `GET /permissions` → `{id,name,description,created_at,updated_at}`; `POST /permissions` `{name, description?}`; `PUT /permissions/:id`; `DELETE /permissions/:id` (FK `ON DELETE CASCADE` gỡ quyền khỏi mọi vai trò ở **mọi chi nhánh**). **Khóa an toàn:** không đổi tên, đổi thành tên, hay xóa các quyền mà RBAC dùng để quyết định action (giá trị của `RBAC_ACTION_PERMISSIONS`/mặc định: `manage_users_v2`, `manage_clinical`, `manage_medical_records`); người gọi phải đang giữ quyền đó. Vi phạm 403/`3101`; không tồn tại 404/`2003`.
+- **Role permissions** (`permissions.read|write`): `POST /role_permissions` `{role_id, permissions:[id]}` thêm dần, bỏ qua quyền đã có (`ON CONFLICT DO NOTHING`); `GET /role_permissions/role/:role_id` → `{permission_id,name,description,assigned_at}` (không có `role_permission_id` vì `vaitroquyenhan` dùng khóa ghép); `DELETE /role_permissions/:role_id/:permission_id`. Cùng bộ guard với `PUT /admin/roles/:id/permissions`: không đổi vai trò của chính mình, vai trò không có nhân viên ngoài chi nhánh, chỉ gán/thu hồi quyền mà mình đang giữ. Không có liên kết để thu hồi: 404/`2003`.
+- Id nhận số nguyên hoặc chuỗi (số lớn hơn 2^53 phải gửi dạng chuỗi); id trong phản hồi luôn là chuỗi. `404 Role not found` của `PUT /admin/roles/:id/permissions` nay có mã `2003`.
+
+## Cập nhật theo slide 4 (chi nhánh, khoa, phòng) — 2026-12-06
+Route mới `/api/v1/branches`, `/departments`, `/rooms` đúng field của Sheet, chỉ cho tài khoản nhân viên có capability admin (`accounts.read` cho GET, `accounts.write` cho ghi) và **không giới hạn theo chi nhánh của người gọi**. Route cũ `/facilities/*` (phạm vi chi nhánh của nhân viên lâm sàng, PATCH, không DELETE) giữ nguyên. Thành công `1000` (tạo: HTTP 201). Không có `created_at`/`updated_at` vì bảng không có cột này. Không tìm thấy: 404/`2003`; thiếu field: 400/`2001`; field lạ: 400/`2003`; trùng tên: 409/`2003`; FK RESTRICT khi xóa: 409/`2003`.
+- **Branches:** `GET /branches` → `[{id,name,address,phone,is_active}]` (tối đa 1000); `GET /branches/:id`; `POST` `{name,address,phone}` (cả ba bắt buộc; trùng tên không phân biệt hoa thường bị chặn bằng truy vấn trong transaction vì DB **không có** UNIQUE tên chi nhánh); `PUT /branches/:id` một phần `{name,address,phone,is_active?}`; `DELETE` xóa thật, bị chặn `409` nếu còn khoa, phòng hoặc nhân viên (`fk_khoa_phong_chi_nhanh`, `fk_nhan_vien_chi_nhanh`, `fk_phongkham_chi_nhanh` đều RESTRICT).
+- **Departments:** `GET /departments?branch_id=` → `[{id,name,branch_id,description,department_type}]`; `POST` `{name,branch_id,description?,department_type?}` (`loai_khoa` NOT NULL nên mặc định `Chuyen khoa` khi không gửi; DB hiện chưa có khoa nào để tham chiếu); `PUT` đổi được `branch_id`; `DELETE` xóa thật (không bảng nào tham chiếu `khoaphong`). `branch_id` không tồn tại: 400/`2003`; trùng tên trong cùng chi nhánh: 409/`2003`.
+- **Rooms:** `GET /rooms?branch_id=` → `[{id,name,branch_id}]`; `POST` `{name,branch_id}`; `PUT` chỉ đổi `name`; `DELETE` xóa thật, bị `409` nếu phòng đã dùng trong phiên khám (`fk_phienkham_phong` RESTRICT). `department_id` và `description` bị từ chối `400` vì `phongkham` không có cột; `branch_id` thay cho `department_id` khi tạo và không đổi được sau đó.
+
+### Điều chỉnh sau khi chạy thử trên DB riêng — 2026-12-06
+- Theo Sheet, admin tạo, sửa, xóa, cấp và thu hồi quyền **không cần đang giữ quyền đó**. Đã bỏ ràng buộc này ở `PUT/DELETE /permissions/:id` và `POST/DELETE /role_permissions`. Vẫn giữ: tên quyền được bảo vệ (các quyền trong `DEFAULT_ACTION_PERMISSIONS`) không đổi tên hoặc xóa được (403/`3101`), không đổi quyền của chính vai trò mình, không đụng vai trò thuộc chi nhánh khác.
+- `DELETE /permissions/:id` cho quyền đang được cấp sẽ xóa luôn liên kết (`fk_vtqh_quyen_han` ON DELETE CASCADE).
+- Xóa bản ghi bị ràng buộc RESTRICT (PostgreSQL mã `23001`) trả 409/`2003`; trước đó trả 500 vì chỉ xử lý mã `23503`.
+
+## Cập nhật theo slide 5 (bệnh nhân và hồ sơ bệnh án) — 2026-12-06
+Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tại `/api/v1/doctor/patients` và `/api/v1/medical_records` (đường `/medical-records` kiểu gạch ngang của web cũ giữ nguyên). Thành công `1000` (tạo: HTTP 201). Bác sĩ/lễ tân (nhân viên) dùng được mọi route trừ `DELETE` (admin, `accounts.write`); bệnh nhân chỉ đọc hồ sơ của mình, tạo và hủy hồ sơ của mình. Bệnh nhân xem dữ liệu người khác: 403/`3106`.
+
+**Ánh xạ cột (DB không có cột riêng):**
+| Field Sheet | Lấy từ |
+|---|---|
+| `assigned_doctor_id` | `phienkham.ma_bac_si` của phiên khám đầu tiên (cùng định nghĩa "được phân công" với `record-workflow`: bác sĩ có phiên khám của hồ sơ) |
+| `instructions` | `phienkham.dan_do` mới nhất của hồ sơ; `PUT` ghi vào phiên mới nhất của bác sĩ phụ trách |
+| `created_at` | `hosobenhan.thoi_diem_kham_lan_dau`, nếu rỗng thì ngày khám sớm nhất; hồ sơ mới tạo chưa có phiên khám trả `null` |
+| `created_by`, `template_id`, `completed_at`, `updated_at` | không có cột: **không trả** trong kết quả (quy tắc: Sheet mô tả thứ DB không có chỗ lưu thì không làm, chỉ ghi chú) |
+| `status` | DB `draft` chưa có phiên khám = `pending`; `draft` đã có phiên khám = `in_progress`; `in_progress`, `completed`, `cancelled` giữ nguyên |
+| `record_type` (thêm) | `hosobenhan.loai_benh_an` (`CAP` hoặc `MAN`), dữ liệu có thật trong DB |
+
+**Route:**
+- `GET /doctor/patients/search?keyword&gender&min_year&max_year&page&limit` → mảng `{user_id, full_name, phone, gender, year_of_birth, total_records}` (`total_records` là chuỗi, lặp ở mỗi dòng như Sheet). `min_year` hoặc `max_year` đơn lẻ, bằng nhau, hoặc `0`/rỗng = đúng năm đó. Tìm trên toàn bộ bệnh nhân (không giới hạn theo bác sĩ) vì bác sĩ cần tìm bệnh nhân chưa có hồ sơ.
+- `POST /doctor/patients` (và `/doctor/patients/create`) tạo bệnh nhân + tài khoản (SĐT là tên đăng nhập, role bệnh nhân). Trùng SĐT 409/`3006`; thiếu field 400/`2001`; `work_place`, `year_of_birth` bị 400/`2003`. Trả dữ liệu dạng profile + `user_id`, `patient_id`, `role_id`.
+- `GET /medical_records/all?status&patient_id&page&limit` (nhân viên); `GET /:id`; `GET /:id/summary` (`medical_record_id, status, patient_name, created_at`); `GET /patients/:id/history` (mới nhất trước, tối đa 1000).
+- `POST /medical_records` **không làm** (cần `template_id` và `answers`, DB không có chỗ lưu). Hồ sơ vẫn tạo được qua route cũ `POST /patient-consultations` và hiện ra ở `/medical_records/all` với trạng thái `pending`.
+- `POST /:id/accept` (một transaction, khóa dòng): tạo phiên khám đầu của bác sĩ gọi (ngày hôm nay giờ Việt Nam, chưa gán phòng) rồi `trang_thai='in_progress'`. Hai bác sĩ nhận cùng lúc: một thắng, người kia 409/`4005`. Hồ sơ `completed`/`cancelled`: 409/`4004`.
+- `PUT /:id` `{status: completed|cancelled, instructions?}`: chỉ bác sĩ phụ trách (người khác 403/`3105`); đã hoàn thành 409/`4003`, đã hủy 409/`4009`.
+- `PATCH /:id/status` `{status:'cancelled'}`: bác sĩ phụ trách, hoặc bệnh nhân chủ hồ sơ khi hồ sơ còn `pending`.
+- `DELETE /:id` (admin): xóa dòng bảng con CAP/MAN rồi `hosobenhan`; còn phiên khám, đơn thuốc, tệp đính kèm... thì 409/`2003` (FK RESTRICT/NO ACTION), không xóa dây chuyền.
+- Mã lỗi nội bộ → mã trả ra (bảng gộp): `4005`→`1010`, `4004` (nhận ca)→`1004`, `4001`→`9992`, `3006`→`9996`, `3105`/`3106`→`1009`, `2001`→`1002`.
+
+## Cập nhật theo slide 6 (UAS7) — 2026-12-07
+
+- `GET /api/v1/uas7-scores/eligibility` (bệnh nhân; 3104 nếu không phải bệnh nhân): `{eligible:"true", medical_record_id}` hoặc `{eligible:"false"}`.
+- `POST /api/v1/uas7-scores` (bệnh nhân): body `medical_record_id`, `score_date` (hôm nay), `iss7`, `hss7` (chuỗi "0"–"3"). Trả 201, code `1000`, `data` là mảng một bản ghi `{patient_id, medical_record_id, score_date, iss7, hss7, daily_score, updated_at}` (toàn chuỗi). Lỗi: 5001–5005, 4001, 2001, 2003.
+- `GET /api/v1/uas7-scores/patient/:patient_id` (nhân viên hoặc chính bệnh nhân; 3106 nếu xem người khác): mảng mới nhất trước, rỗng nếu chưa có.
+- `iss7` lưu ở `diem_ngua_iss`, `hss7` ở `diem_san_phu_hss`. Không có `note`, `created_at` (xem `slide-gaps.md`).
+- Code: `backend/src/modules/clinical/sheet-uas.{routes,controller,service,repository,validation,mapper}.js`; ghi dữ liệu dùng lại `insertDailyScore` của route cũ.
+
+## Cập nhật theo slide 7 (đơn thuốc, xét nghiệm) — 2026-12-07
+
+- `POST /api/v1/prescriptions` (nhân viên/bác sĩ): body `medical_record_id`, `note`, `items[]` (`medicine_name`, `dosage`, `duration`, cả ba bắt buộc; `items` rỗng/thiếu `8001`, thiếu `medicine_name` `8002`, thiếu `dosage`/`duration` `2001`). Trả 201, code `1000`, `data` = `{prescription_id, medical_record_id, created_by, note, items[{prescription_item_id, medicine_name, dosage, duration}], created_at}`. Gắn vào phiên khám mới nhất của bác sĩ trên hồ sơ.
+- Chưa có `lab01` `POST /lab-requests` và `lab02` `GET /lab-results/:record_id` (DB không có bảng phiếu/mục/kết quả xét nghiệm); xem `slide-gaps.md`.
+- Code: `backend/src/modules/clinical/sheet-prescriptions.{routes,controller,service,repository,validation,mapper}.js`.
+
+## Cập nhật theo slide 8 (ảnh, tệp đính kèm) — 2026-12-08
+
+- `GET /api/v1/image-attachments/user/:user_id` (`user_id` = mã tài khoản): mảng `{id, medical_record_id, file_url, file_type, created_at}`, mới nhất trước, tối đa 1000. Bệnh nhân chỉ xem của mình (`3106`); tài khoản không tồn tại `404/3007`; nhân viên chỉ thấy ảnh của hồ sơ họ được phép xem. `file_url` là đường dẫn nội dung có kiểm quyền của route cũ.
+- `DELETE /api/v1/image-attachments/:id`: chỉ người tải lên (`3106`), hồ sơ phải còn ghi được (`4003`/`4009`), `404/6005` nếu không có, `409/2003` nếu ảnh còn được tham chiếu, `503/9903` nếu kho ảnh không dùng được hoặc hủy tệp lỗi sau khi xóa dòng. Trả `{}` khi thành công.
+- Chưa có `ansimg01/03/04` (xem `slide-gaps.md`). `img01` upload multipart đã có ở mục cuối tài liệu này.
+- Code: `backend/src/modules/media/sheet-media.{routes,controller,service,repository,validation,mapper}.js`; `cloudinary.client.js` có thêm `owns` và `destroyLocator`.
+
+## Cập nhật theo slide 9 (theo dõi tổn thương da) — 2026-12-08
+
+- `POST/GET/PATCH/DELETE /api/v1/lesion-episodes[/my|/:id]`, `/api/v1/lesion-locations[/episode/:episode_id|/:id]`, `/api/v1/lesion-photos[/location/:location_id|/:id/milestone|/:id]`. Mọi giá trị trả về là chuỗi; POST trả 201 với code `1000`. DELETE trả `data: {}`.
+- Quyền: đọc `records.read`, ghi `lesions.write`. Bệnh nhân chỉ thao tác dữ liệu của mình (`3106`); bác sĩ cần có phiên khám trên hồ sơ (`3105`).
+- Không nhận `context_tags`, `context_other`, `local_auas`, `annotated_url`; `taken_at` bắt buộc và phải có múi giờ. Chi tiết trong `doc/slide-gaps.md`.
+- Mã chi tiết: `7001/7002/7003` không thấy, `7004` tên rỗng, `7005` body_part rỗng, `7006` milestone, `7007` điểm, `6005` ảnh đính kèm không thấy, `409/2003` bị chặn bởi khóa ngoại.
+- Mã `1002`/`8001`/`8002` ở slide 7 và `6005` ở img05 dùng mã nội bộ của bảng chi tiết và trả ra bằng bảng gộp.
+
+## Cập nhật theo slide 8, img01 (upload multipart) — 2026-12-08
+
+- `POST /api/v1/image-attachments/upload` (`media.write`, form-data): `file` (một ảnh JPEG/PNG/WebP, tối đa 5 MiB), `medical_record_id` (bắt buộc), `media_type` (tùy chọn, chỉ `image`). Trả 201, code `1000`, `data` = `{id, user_id, medical_record_id, file_url, file_name, file_type, media_type, created_at}`.
+- Không nhận `question_id`, `category`, `description` (`2003`). Mã lỗi: `6001` thiếu tệp, `6002` sai loại, `6003` quá lớn, `2001` thiếu `medical_record_id`, `4001` không có hồ sơ, `3106` hồ sơ của người khác, `3105` bác sĩ không có phiên khám, `4003`/`4009` theo trạng thái hồ sơ, `429` khi đang có tải lên khác của cùng tài khoản.
+- Thư viện mới: `multer@2.5.0`. Bộ giới hạn đồng thời nằm ở `backend/src/modules/media/capacity.js`, dùng chung với `POST /medical-records/:id/attachments`.
+
+
+
+## Phiên đăng nhập (08/12/2026)
+
+- `POST /api/v1/auth/login`: thêm `refresh_token`, `expired` (chuỗi giây) và giữ `expires_in`; nhận thêm tùy chọn `platform` (`ANDROID`/`IOS`/`WEB`, mặc định `WEB`) và `device_name`. JWT có claim `sid`.
+- `POST /api/v1/auth/refresh-token` `{refresh_token}`: không cần Authorization; xoay vòng, trả `token`, `expired`, `expires_in`, `refresh_token` mới. Lỗi: `2001/2002/2003` đầu vào, `3001` sai/đã thu hồi/dùng lại (dùng lại token cũ sau 30 giây ân hạn thu hồi cả phiên), `3002` hết hạn.
+- `POST /api/v1/auth/logout`: cần Bearer; thu hồi phiên của token đang dùng, trả `{code:"1000", message:"Đăng xuất thành công", data:{}}`.
+- Mọi request có Bearer kiểm phiên còn hiệu lực; đổi mật khẩu hoặc khóa tài khoản thu hồi mọi phiên (trigger DB).
+- Ba route nằm trong ngoại lệ của chế độ chỉ đọc (chỉ ghi bảng phiên); các API ghi nghiệp vụ vẫn bị chặn `403/3101` khi `DATABASE_WRITE_ENABLED=false`.
+- Admin (ngoài Sheet): `GET|DELETE /api/v1/admin/users/:id/sessions`, `DELETE /api/v1/admin/users/:id/sessions/:session_id`, action `sessions.revoke`. Trả `{revoked: n}`; chi tiết lỗi ở `doc/slide-gaps.md`.
+- Job dọn refresh token chết: `SESSION_CLEANUP_INTERVAL_MINUTES`/`SESSION_CLEANUP_RETAIN_DAYS`, mặc định tắt.

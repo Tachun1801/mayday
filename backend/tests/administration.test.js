@@ -4,6 +4,7 @@ const { createAdministrationRepository } = require('../src/modules/administratio
 const { createApp } = require('../src/app/app');
 const { DEFAULT_ACTION_PERMISSIONS } = require('../src/config/auth');
 const { once } = require('node:events');
+const { withSessions } = require('./session-fake');
 
 test('administration SQL is fixed, paginated and excludes credential fields', async () => {
   const calls = [];
@@ -39,7 +40,7 @@ test('administration HTTP reloads capability, denies patient-only users and scop
     assert.equal(values[0], '7');
     return sql.startsWith('SELECT count') ? { rows: [{ total: '1' }] } : { rows: [{ account_id: '9', person_id: '8', username: 'synthetic-staff', full_name: 'Synthetic Staff', role_id: '2', is_active: true, branch_id: '9' }] };
   } };
-  const server = createApp({ pool, databaseWriteEnabled: true, authConfig: { jwtSecret: 'synthetic-admin-http-signing-secret', passwordVerifier: async () => true, actionPermissions: DEFAULT_ACTION_PERMISSIONS } }).listen(0, '127.0.0.1');
+  const server = createApp({ pool: withSessions(pool), databaseWriteEnabled: true, authConfig: { jwtSecret: 'synthetic-admin-http-signing-secret', passwordVerifier: async () => true, actionPermissions: DEFAULT_ACTION_PERMISSIONS } }).listen(0, '127.0.0.1');
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}/api/v1`;

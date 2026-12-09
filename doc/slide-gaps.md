@@ -1,0 +1,249 @@
+# Phần slide/Sheet không làm được vì DB chung không có chỗ lưu
+
+> **Bảng mã response (đổi ngày 08/12/2026, theo thầy):** API trả ra ngoài dùng **bảng gộp** của tab `3. response code` (cột G–L). Các mã 4 chữ số chi tiết còn xuất hiện trong tài liệu này (`3106`, `4001`, `2001`...) là **mã nội bộ** (service, log, unit test); khi trả HTTP chúng được đổi một lần ở `backend/src/shared/response-codes.js`. Bảng đổi: `9992` (không tồn tại) ← 3007, 4001, 4008, 4101, 4103, 4104, 6005, 7001–7003, 8103, 9102 · `9993` ← 3004, 3005 · `9994` (không có dữ liệu) ← 4002, 5001 · `9995` (chưa xác thực người dùng) ← 3008, 3009 · `9996` (đã tồn tại) ← 3006, 4102 · `9998` (token sai) ← 3001, 3002, 3003 · `9999` (exception) ← 9001, 9002, 9901, 9903 · `1001` (lỗi DB) ← 9902 · `1002` (thiếu tham số) ← 2001, 4006, 4007, 5005, 6001, 7004, 7005, 8001, 8002, 8101, 8102, 9101 · `1003` (sai kiểu) ← 2002, 2007, 6002 · `1004` (sai giá trị) ← 2003–2006, 4004, 4009, 5003, 5004, 7006, 7007, 9003 · `1006` ← 6003 · `1007` ← 6007 · `1008` ← 6004 · `1009` (không có quyền truy cập) ← 3101–3106 · `1010` (đã thực hiện trước đó) ← 4003, 4005, 4105, 5002, 6006, 8003. Route lạ có token hợp lệ trả `9992` (chưa có token thì `9998` vì xác thực chạy trước), thân quá lớn `1004`, quá giới hạn tốc độ và CORS `1009`; lỗi 4xx/5xx không có mã nghiệp vụ lấy mã theo HTTP status (415→`1003`, 409→`1010`, 5xx→`9999`). Mất độ chi tiết ở phía client: `3105`/`3106` đều thành `1009`, `3007`/`3008` thành `9992`/`9995`; thông điệp (`message`) vẫn giữ nội dung chi tiết.
+
+Cập nhật 2026-12-06. Quy tắc của owner: **slide hoặc Sheet mô tả thứ mà DB chung không có chỗ lưu thì không làm và ghi chú ở đây**. Không tạo bảng hay cột, không đổi cấu trúc DB chung, không đổi cấu trúc DB riêng. Phần chỉ thêm, sửa, xóa dữ liệu trong bảng có sẵn thì vẫn làm và test trên DB riêng.
+
+**Quy tắc chung (owner, 2026-12-06):** phần nào slide hoặc Sheet **xung đột** với DB chung (khác kiểu, khác giá trị cho phép, khác quan hệ, khác trạng thái) cũng **không làm**, chỉ ghi ở file này. Không tự đặt field thay thế và không dịch giá trị cho khớp.
+
+Chi tiết đối chiếu toàn bộ nằm ở [requirements-review.md](requirements-review.md). Hợp đồng API đang chạy nằm ở [current-api.md](current-api.md).
+
+## Mục lục
+
+| Nhóm | Không làm | Mục |
+|---|---|---|
+| Xác thực (slide 2) | `forgot_password`, `reset_password` (logout và refresh-token đã làm 08/12) | [Slide 2](#slide-2-xác-thực-và-profile) |
+| Profile (slide 2) | `work_place`, sửa riêng `year_of_birth`, `department_id`/`room_id` của nhân viên | [Slide 2](#slide-2-xác-thực-và-profile) |
+| Admin (slide 3) | `assign_user`, `parent_role_id`, `role_permission_id`, `DELETE /roles` | [Slide 3](#slide-3-quản-trị-người-dùng-vai-trò-quyền) |
+| Topology (slide 4) | `created_at`/`updated_at`, `department_id` và `description` của phòng, quy tắc SET NULL và chặn xóa theo nhân viên | [Slide 4](#slide-4-chi-nhánh-khoa-phòng) |
+| Biểu mẫu động (template), xuất hiện ở slide 4, 5 | 11 API template, section, question | [Biểu mẫu động](#biểu-mẫu-động-template-section-question) |
+| Bệnh án (slide 5) | `medrec01`, `02`, `03`, `08`, `10`, các field không có cột | [Slide 5](#slide-5-bệnh-nhân-và-hồ-sơ-bệnh-án) |
+| UAS7 (slide 6) | `note`, `created_at`; ngày chấm khác hôm nay | [Slide 6](#slide-6-điểm-uas7) |
+| Đơn thuốc, xét nghiệm (slide 7) | `lab01`, `lab02`; `frequency`/`instruction` của đơn thuốc; `dosage`/`duration` bắt buộc | [Slide 7](#slide-7-đơn-thuốc-và-cận-lâm-sàng) |
+| Ảnh, tệp đính kèm (slide 8) | `ansimg01`, `ansimg03`, `ansimg04`; `question_id`, `file_path`, ảnh đã gắn vào hồ sơ đã đóng | [Slide 8](#slide-8-ảnh-và-tệp-đính-kèm) |
+| Theo dõi tổn thương (slide 9) | `context_tags`, `context_other`, `local_auas`, `annotated_url`; `taken_at` bắt buộc; đợt không gắn hồ sơ chỉ đọc | [Slide 9](#slide-9-theo-dõi-tổn-thương-da) |
+| Thông báo đẩy (slide 10) | 4 API token/thông báo | [Slide 10](#slide-10-thông-báo-đẩy) |
+| Biểu mẫu động (slide 11) | 11 API template, section, question | [Slide 11](#slide-11-bộ-tạo-mẫu-phiếu-khám-động) |
+| Giới hạn chung | Không có mã lỗi riêng cho vài tình huống; DB không UNIQUE tên chi nhánh | [Giới hạn chung](#giới-hạn-chung) |
+
+Đã xét đủ slide 1–11. Slide 9, 10, 11 xem phần cuối.
+
+## Slide 2: xác thực và profile
+
+| Mục trong Sheet | Thiếu gì | API hiện tại |
+|---|---|---|
+| ~~`logout`~~ | **Đã làm 08/12:** dùng `phiendangnhap`/`refreshtoken` có sẵn, không đổi cấu trúc DB | `POST /api/v1/auth/logout` (thu hồi phiên của token đang dùng), `POST /api/v1/auth/refresh-token` (xoay vòng) |
+| `forgot_password`, `reset_password` (OTP) | Không có bảng OTP, không có cột email, chưa có nhà cung cấp SMS | Không có route |
+| `create_staff`: `department_id`, `room_id` | `nhanvien` chỉ có `ma_chi_nhanh` | Gửi vào bị 400/`2003` |
+| `GET/PUT /profile`: `work_place` | Không có cột nơi làm việc | GET không trả; PUT gửi vào bị 400/`2003` |
+| `PUT /profile`: `year_of_birth` | `nguoi.ngay_sinh` là ngày đầy đủ; sửa riêng năm phải bịa ngày và tháng | GET trả năm lấy từ `ngay_sinh`; PUT bị 400/`2003`. Sửa ngày sinh dùng `PUT /auth/me` với `birth_date` |
+| `next_of_kin_name` | Cột `nguoi_nha_ho_ten_dia_chi` gộp tên và địa chỉ | Dùng cột đó như một chuỗi, không tách địa chỉ |
+| `career` | Cột chỉ nhận 5 giá trị: `Cong nhan`, `Nong dan`, `Hoc sinh - Sinh vien`, `Can bo cong chuc`, `Khac` | Giá trị khác bị 400/`2003` |
+| `gender = other` | CHECK chỉ cho `Nam`/`Nu` | Nhận `other`, lưu NULL, GET trả `null` |
+| Đăng nhập bằng SĐT | `nguoi.so_dien_thoai` không UNIQUE | Tên đăng nhập = SĐT khi đăng ký; SĐT dùng chung nhiều tài khoản thì phải đăng nhập bằng username |
+
+## Slide 3: quản trị người dùng, vai trò, quyền
+
+| Mục trong slide/Sheet | Thiếu gì hoặc xung đột | API hiện tại |
+|---|---|---|
+| `assign_user` (`PUT /admin/users/:id/assign`: branch, department, room) | `nhanvien` không có khoa/phòng; `department_id` lại bắt buộc. Chuyển chi nhánh chưa được owner cho phép | Không có route |
+| `POST /roles` `parent_role_id` (cây vai trò) | `vaitro` không có cột cha | Gửi vào bị 400/`2003` |
+| `DELETE /roles/:id` | Sheet không có tab này | Không có route. Vai trò test tạo qua API phải xóa trực tiếp trong DB riêng |
+| `DELETE /admin/users/:id`: "xóa bác sĩ có lịch sử vẫn giữ bệnh án, `created_by = NULL`" | Các FK tới `nguoi`/`nhanvien` là RESTRICT (`phienkham`, `vaitroquyenhan.ma_nguoi_gan`...), không có cột `created_by` SET NULL | Xóa được tài khoản chưa có dữ liệu liên quan; còn lại 409/`2003` |
+| `role_permission_id` trong `GET /role_permissions/role/:role_id` | `vaitroquyenhan` dùng khóa ghép, không có id đại diện | Không trả field này |
+| Chỉ dành cho Admin (`3102`) | RBAC của repo theo capability, không theo tên vai trò | Dùng `3101` |
+| Xóa/đổi tên quyền | Quyền là khóa RBAC theo tên | Chặn đổi tên và xóa các quyền đang ánh xạ tới action (403/`3101`) |
+
+Ghi chú (không phải phần thiếu): admin thấy, sửa, xóa cả tài khoản bệnh nhân theo yêu cầu owner, trái với `AGENTS.md` §3. Xóa bị chặn nếu bệnh nhân đã có hồ sơ. Admin tạo, sửa, xóa, cấp và thu hồi quyền không cần đang giữ quyền đó (theo Sheet).
+
+## Slide 4: chi nhánh, khoa, phòng
+
+| Mục trong slide/Sheet | Thiếu gì hoặc xung đột | API hiện tại |
+|---|---|---|
+| `created_at`, `updated_at` của chi nhánh, khoa, phòng | `chinhanh`, `khoaphong`, `phongkham` không có cột thời gian | Không trả hai field này |
+| Phòng thuộc khoa: `department_id` (bắt buộc ở `POST /rooms`), lọc `GET /rooms?department_id`, đổi khoa ở `PUT` | `phongkham` chỉ có `ma_chi_nhanh`, không có cột khoa | Gửi `department_id` bị 400/`2003`; phòng dùng `branch_id` (không đổi được sau khi tạo). Client làm đúng Sheet sẽ thất bại ở `POST /rooms` |
+| `description` của phòng | `phongkham` không có cột mô tả | Gửi vào bị 400/`2003` |
+| Xóa khoa thì phòng trực thuộc `SET NULL` | Không có quan hệ khoa-phòng | `DELETE /departments/:id` chỉ xóa khoa |
+| Xóa phòng bị chặn khi còn nhân viên (`users.room_id`) | `nhanvien` không có cột phòng | Chỉ bị chặn khi phòng đã dùng trong phiên khám (FK RESTRICT) |
+| Chi nhánh trùng tên → lỗi | DB không có UNIQUE tên chi nhánh | Kiểm tra trong transaction; hai yêu cầu đồng thời có thể cùng thành công |
+| `loai_khoa` (NOT NULL) không có trong Sheet | Cột bắt buộc ở DB | Nhận `department_type` tùy chọn, mặc định `Chuyen khoa` |
+| Chỉ dành cho Admin, quản lý nhiều chi nhánh | RBAC theo capability, không có khái niệm admin toàn hệ thống | Cần `accounts.read/write`, mọi chi nhánh. Trái với phạm vi chi nhánh ở `/facilities/*` |
+
+## Biểu mẫu động (template, section, question)
+
+DDL (`doc/mayday.sql`, 44 bảng) **không có** bảng nào lưu biểu mẫu, mục, câu hỏi, lựa chọn hay câu trả lời động. Các bảng lâm sàng hiện có (`benhanmaydaycap`, `benhanmaydayman`, `phienkham*`, `tiensubanthan`, `dacdiemsanphu`...) là cột cố định cho từng nội dung, không thay thế được. Các API sau **không xây, không có route**:
+
+| API (Sheet) | Lý do |
+|---|---|
+| `POST/GET/GET :id/PUT/DELETE /templates`, `GET /templates/all` (bảng tuần của Sheet xếp ở tuần 4) | Thiếu bảng `template` |
+| `POST /templates/:template_id/sections`, `PUT/DELETE /templates/sections/:id` (tuần 5) | Thiếu bảng `section` |
+| `POST /templates/sections/:section_id/questions`, `PUT/DELETE /templates/questions/:id` (tuần 5) | Thiếu bảng `question`, `option` |
+
+Cần owner quyết định: cấp bảng cho biểu mẫu động vào DB chung, hoặc bỏ nhóm API này khỏi phạm vi.
+
+## Slide 5: bệnh nhân và hồ sơ bệnh án
+
+Slide 5 là "Phần 4: Quản lý Bệnh nhân và Hồ sơ Bệnh án" (`docpat01-02`, `medrec01-14`). Đã làm 9 API (tìm và tạo bệnh nhân, `all`, chi tiết, tóm tắt, lịch sử, nhận ca, chốt hồ sơ, hủy, xóa). **Không làm:**
+
+| Mục trong slide/Sheet | Thiếu gì | API hiện tại |
+|---|---|---|
+| `medrec01` `GET /medical_records/classify-questions` | Không có bảng câu hỏi phân loại/template | Không có route |
+| `medrec02` `POST /medical_records/classify` → `template_id` | Không có bảng template/câu hỏi | Không có route |
+| `medrec08` `GET /:id/answers`, `medrec10` `PUT /:id/answers` | Không có bảng câu trả lời động (UNIQUE(record, question)) | Không có route |
+| `medrec03` `POST /medical_records` (bắt buộc `template_id`, tùy chọn `answers`) | Không có chỗ lưu `template_id` và câu trả lời. `loai_benh_an` (CAP/MAN) là NOT NULL nhưng Sheet không có field này | Không có route. Hồ sơ tạo qua `POST /patient-consultations` (route cũ), hiện ở `/medical_records/all` với trạng thái `pending` |
+| `template_id` của `medrec04/05/11` | `hosobenhan` không có cột | Không trả field này |
+| `created_by` | Không có cột người tạo | Không trả |
+| `completed_at`, `updated_at` | Không có cột thời gian hoàn tất/cập nhật | Không trả |
+| `created_at` lúc tạo hồ sơ | Không có cột thời điểm tạo | Chỉ trả "ngày khám" (`thoi_diem_kham_lan_dau` hoặc ngày khám sớm nhất, khớp nhãn "Ngày khám" của summary/history); hồ sơ chưa khám trả `null` |
+| `instructions` | Không có cột kết luận ở `hosobenhan` | Dùng `phienkham.dan_do`; hồ sơ chưa có phiên khám thì không lưu được |
+| `docpat02` `year_of_birth`, `work_place` | `nguoi.ngay_sinh` là ngày đầy đủ; không có cột nơi làm việc | Gửi vào bị 400/`2003` |
+| `medrec14` "xóa bệnh án thì câu trả lời CASCADE, tệp đính kèm SET NULL" | Không có bảng answers; `tepdinhkem.ma_ho_so` là RESTRICT | Hồ sơ còn phiên khám, đơn thuốc, tệp, tiền sử... thì 409/`2003`, không xóa dây chuyền |
+
+**Cách đọc dữ liệu có sẵn (không lưu thêm gì):**
+- Trạng thái `pending` không có trong DB (chỉ `draft`, `in_progress`, `completed`, `cancelled`): `draft` chưa có phiên khám hiển thị là `pending`; `draft` đã có phiên khám hiển thị là `in_progress`. Gửi `pending` hoặc `draft` làm trạng thái đích bị 400/`4009`.
+- `assigned_doctor_id` lấy từ `phienkham.ma_bac_si` của phiên khám đầu.
+- `medrec04` (toàn viện): `hosobenhan` không gắn chi nhánh, nên nhân viên xem mọi hồ sơ, không lọc chi nhánh. Đây là quyền đọc rộng hơn route cũ `/medical-records` (chỉ bác sĩ có phiên khám); owner chưa quyết định có siết lại không.
+
+## Slide 6: điểm UAS7
+
+Đã làm cả ba API: `uas701` (eligibility), `uas702` (`POST /uas7-scores`), `uas704` (`GET /uas7-scores/patient/:patient_id`). Mọi giá trị trả về là chuỗi.
+
+**Quyết định ghép `iss7`/`hss7` (owner giao tự quyết, 2026-12-07):**
+- Slide mô tả "điểm sẩn - ISS7, điểm ngứa - HSS7", còn Sheet ghi `iss7` là "Itch/Wheal Severity Score" nhưng mô tả "mảng sẩn", và `hss7` là "Histamine/Itch Severity Score" nhưng mô tả "mức độ ngứa". Chính slide và Sheet đã tự mâu thuẫn.
+- DB: `diem_ngua_iss` = ngứa (ISS), `diem_san_phu_hss` = sẩn phù (HSS); AGENTS.md §3.1 yêu cầu giữ nguyên nghĩa các cột này.
+- Bảng mã chi tiết của Sheet cũng ghi `5003` là điểm ngứa ISS7 và `5004` là điểm mề đay HSS7, khớp cách ghép dưới đây.
+- Chọn ghép theo tên và theo nghĩa chuẩn: `iss7` → `diem_ngua_iss`, `hss7` → `diem_san_phu_hss`. Nhãn "sẩn/ngứa" trong mô tả slide/Sheet không dùng để ghép. Nếu owner muốn ngược lại, chỉ cần đảo hai cột trong `sheet-uas.service.js` và `sheet-uas.mapper.js`.
+
+**Ánh xạ khớp DB:** `daily_score` ← `diem_uas_ngay` (DB tự tính); `updated_at` ← `thoi_diem_cap_nhat`; trùng ngày ← UNIQUE `(ma_benh_nhan, ngay_cham_diem)` → `5002`.
+
+**Mã lỗi `uas702`:** `5003` iss7 ngoài 0–3, `5004` hss7 ngoài 0–3, `5005` thiếu `score_date`, `2001` thiếu trường khác, `4001` hồ sơ không tồn tại, `3106` hồ sơ của bệnh nhân khác, `5001` hồ sơ không phải mạn tính (MAN) hoặc đã đóng, `5002` trùng ngày. Trả HTTP 201 với code `1000`, `data` là mảng một phần tử (đúng kiểu `array` trong Sheet).
+
+Không làm (xung đột hoặc không có chỗ lưu, chỉ ghi chú):
+- `note`: bảng không có cột. Gửi `note` bị từ chối 400/`2003`, không âm thầm bỏ.
+- `created_at`: không có cột (chỉ có `thoi_diem_cap_nhat`), nên không trả.
+- `score_date` chỉ nhận ngày hôm nay (giờ Việt Nam), giống route cũ `/uas/daily`: lịch sử, chu kỳ 7 ngày và các ràng buộc trong DB gắn với nhật ký hằng ngày. Ngày khác trả 400/`2003`. Slide chỉ có ca "ngày hôm nay". Đây là quyết định đã chọn (owner giao tự quyết, 2026-12-07) và đảo lại được bằng cách bỏ kiểm tra ngày trong `sheet-uas.validation.js` (cần xem lại ràng buộc chu kỳ trước).
+- Không gắn chu kỳ theo dõi (`ma_chu_ky` để trống): slide không có trường này. Route cũ vẫn dùng được nếu cần chu kỳ.
+- `uas704`: nhân viên xem mọi bệnh nhân (quyền đọc rộng như slide 5); bệnh nhân chỉ xem của mình (`3106`). Bệnh nhân không tồn tại trả mảng rỗng.
+- Route cũ `POST /uas/daily`, `GET /patients/:id/uas` vẫn giữ nguyên.
+
+## Slide 7: đơn thuốc và cận lâm sàng
+
+Quy tắc áp dụng: xung đột hoặc thiếu chỗ lưu thì không làm, chỉ ghi chú (owner chốt lại 2026-12-07).
+
+Không làm:
+- `lab01` `POST /lab-requests` và `lab02` `GET /lab-results/:record_id`: DB chung không có bảng phiếu yêu cầu xét nghiệm (`lab_requests`), mục chỉ định (`lab_request_items`) hay kết quả theo mục (`lab_results`). `ketquacanlamsang` chỉ lưu kết quả cố định theo phiên khám (WBC, CRP, IgE toàn phần, ghi chú) và không có phiếu, mục, trạng thái `pending`/`in_progress`/`completed` hay người kết luận. AGENTS.md §3.1 đã ghi đây là khoảng trống đã biết. Không tạo bảng thay thế.
+- `8003` (một hồ sơ chỉ có một đơn thuốc) không áp dụng: DB cho nhiều đơn trên một hồ sơ và luồng cũ kê theo từng phiên khám.
+- `rx01`, các trường của `items` không có cột: `frequency` và `instruction` (bảng `chitietdonthuoc` chỉ có `lieu_dung`, `thoi_gian_dung`, tên thuốc). Gửi hai trường này sẽ bị từ chối 400/`2003`.
+- `rx01`, `dosage` và `duration` Sheet ghi tùy chọn nhưng DB bắt buộc (`lieu_dung`, `thoi_gian_dung` NOT NULL): API sẽ bắt buộc hai trường này, không tự điền giá trị.
+
+Đã làm `rx01` `POST /api/v1/prescriptions` (bác sĩ/nhân viên): header `donthuoc` + từng dòng `chitietdonthuoc` trong một transaction, trả 201 với code `1000` (mã `1001` của Sheet không có trong bảng mã chi tiết), `data` là object, mọi giá trị là chuỗi.
+- Owner chọn (2026-12-07): `donthuoc.ma_phien_kham` bắt buộc mà Sheet không có, nên đơn gắn vào phiên khám mới nhất của chính bác sĩ đó trên hồ sơ; `created_by` lấy từ bác sĩ của phiên khám đó; bác sĩ chưa có phiên khám trên hồ sơ nhận `3105` (cũng áp dụng cho quản trị viên không phải bác sĩ của hồ sơ).
+- `3105` nghĩa là bác sĩ này chưa có phiên khám nào trên hồ sơ (cùng quy tắc `close()` của slide 5). Slide 5 hiển thị `assigned_doctor_id` là bác sĩ của phiên khám đầu, nên bác sĩ có phiên khám sau vẫn kê được đơn dù không được hiển thị là người phụ trách.
+- Ánh xạ: `note` ← `ghi_chu_dieu_tri`, `medicine_name` ← `ten_thuoc_bo_sung`, `dosage` ← `lieu_dung`, `duration` ← `thoi_gian_dung`, `created_at` ← `donthuoc.thoi_diem_tao`. Không dùng `ma_thuoc` (danh mục thuốc) vì Sheet chỉ có tên thuốc.
+- Mã lỗi: `8001` thiếu hoặc rỗng `items`, `8002` thiếu `medicine_name`, `2001` thiếu `dosage`/`duration`/`medical_record_id`, `2003` trường không hỗ trợ, `4001` hồ sơ không tồn tại, `3105` chưa phụ trách hồ sơ, `3103` người gọi không phải nhân viên, `4003`/`4009` hồ sơ đã đóng/hủy.
+- Route cũ `POST /medical-records/:id/visits/:visitId/prescriptions` giữ nguyên; adapter dùng lại `insertPrescription` và `lockVisit` của nó.
+
+## Slide 8: ảnh và tệp đính kèm
+
+Quy tắc áp dụng: xung đột hoặc thiếu chỗ lưu thì không làm, chỉ ghi chú.
+
+Không làm:
+- `ansimg01` `POST /answer-images`, `ansimg03` `GET /answer-images/:answer_id`, `ansimg04` `DELETE /answer-images/:id`: DB không có bảng câu hỏi, câu trả lời hay bảng liên kết ảnh với câu trả lời (`answer_images`). Đây là khoảng trống biểu mẫu động đã ghi ở AGENTS.md §3.1. Ảnh tổn thương (`anhchuptonthuong`) là mô hình khác, không thay thế được.
+- `ansimg*` giữ nguyên ở trên. `img01` đã làm, xem mục "Đã làm" bên dưới.
+
+Đã làm:
+- `img01` `POST /api/v1/image-attachments/upload` (multipart, thư viện `multer@2.5.0`): dùng lại `media.service.upload` của route cũ (kiểm tra byte ảnh, hồ sơ còn ghi được, tải lên kho ngoài giao dịch, phục hồi khi mất COMMIT) và dùng chung bộ giới hạn đồng thời với route cũ (4 tổng, 1 mỗi tài khoản). Trường tệp là `file`, chỉ một tệp.
+  - `medical_record_id` bắt buộc (`2001`) vì `tepdinhkem.ma_ho_so` NOT NULL, Sheet ghi tùy chọn.
+  - Từ chối `400/2003`: `question_id` (không có cột), `category`, `description` (không có cột), và `file_path` không bao giờ trả (AGENTS.md §8). `media_type` khác `image` trả `6002`.
+  - Chỉ nhận ảnh JPEG/PNG/WebP tới 5 MiB (Sheet cho 10 MB, video, audio): sai loại `415/6002`, quá lớn `413/6003`, thiếu tệp `400/6001`, nhiều tệp `2003`.
+  - Trả 201, code `1000` (Sheet ghi `1001`, không dùng): `{id, user_id, medical_record_id, file_url, file_name, file_type, media_type: "image", created_at}`; `file_type` trả đúng giá trị lưu (`png`), `file_url` là đường dẫn có kiểm quyền. Không có `question_id`, `category`, `description`, `file_path`.
+  - Hồ sơ không tồn tại `404/4001`, hồ sơ của bệnh nhân khác `403/3106`, bác sĩ không có phiên khám trên hồ sơ `403/3105` (tra cứu không khóa trước, rồi route cũ vẫn kiểm tra phạm vi và khóa lại).
+  - Đường ghi thật lên kho ảnh không được chạy thử trên DB riêng (kho ảnh `null`); chỉ kiểm thử bằng kho ảnh giả.
+- `img03` `GET /api/v1/image-attachments/user/:user_id`: `user_id` là mã tài khoản (`tepdinhkem.ma_tai_khoan`). Bệnh nhân chỉ xem của mình (`3106`, kiểm tra trước khi kiểm tra tồn tại); tài khoản không tồn tại `404/3007`. Nhân viên chỉ thấy ảnh của hồ sơ họ được phép xem (cùng phạm vi `recordScope` của route media cũ, hẹp hơn quyền đọc rộng của slide 5). Danh sách tối đa 1000 dòng, mới nhất trước.
+  - `file_url` là đường dẫn nội dung có kiểm quyền của route cũ (`/api/v1/medical-records/:id/attachments/:attId/content`), suy ra từ dữ liệu, không lưu; DB không có URL công khai (ảnh riêng tư, AGENTS.md §8).
+  - `file_type` trả đúng giá trị lưu (`jpg`, `png`, `webp`), không đổi thành `image/jpeg`.
+  - `question_id` không trả; không có `file_path`.
+- `img05` `DELETE /api/v1/image-attachments/:id`: chỉ người tải lên (`3106` nếu khác), hồ sơ phải còn ghi được (`4003`/`4009`, vì route media cũ coi hồ sơ đã đóng là chỉ đọc), `404/6005` nếu không có; ảnh còn được tham chiếu (`anhchuptonthuong`, ON DELETE RESTRICT) trả `409/2003` và không xóa gì. Chưa cấu hình kho ảnh (hoặc đã ghi đè khóa Cloudinary thành rỗng khi chạy trên DB riêng), hoặc kho ảnh không quản lý được đường dẫn lưu của ảnh này (ví dụ dòng sao chép từ DB chung), thì `503/9903` trước khi xóa dòng. Xóa dòng, commit, rồi hủy tệp vật lý; nếu hủy tệp lỗi sau commit trả `503/9903` và cần đối soát thủ công.
+  - Chỉ kiểm thử đường thành công bằng kho ảnh giả. `backend/.env` có khóa Cloudinary thật nên khi chạy trên DB riêng phải ghi đè ba khóa `CLOUDINARY_*` thành rỗng lúc khởi động backend. Các dòng `tepdinhkem` trên DB riêng là bản sao của DB chung và trỏ tới tệp thật; không bao giờ cấu hình Cloudinary thật cho DB riêng.
+
+## Giới hạn chung
+
+| Mục | Ghi chú |
+|---|---|
+| Mã lỗi "không tìm thấy", "đang được tham chiếu" của tài nguyên admin (vai trò, quyền, chi nhánh, khoa, phòng) | Bảng mã chi tiết không có mã tương ứng. Dùng `2003` kèm HTTP 404 hoặc 409 |
+| Mã lỗi hồ sơ bệnh án | Mã nội bộ của bảng chi tiết (trả ra bằng bảng gộp, xem ghi chú đầu file): `4001` không tìm thấy, `4003` đã hoàn thành, `4004` không ở trạng thái pending, `4005` đã có bác sĩ nhận, `4009` trạng thái không hợp lệ, `3105` bác sĩ không phụ trách, `3106` xem dữ liệu người khác |
+| Giới hạn đăng ký và đăng nhập | 5 lần đăng ký và 10 lần đăng nhập mỗi phút mỗi IP (bộ nhớ của tiến trình) |
+
+## Chỗ đã điều chỉnh cho khớp DB trước khi có quy tắc chung (giữ nguyên, chỉ ghi chú)
+
+Owner quyết định 2026-12-06: không gỡ các mục này, chỉ ghi lại. Từ nay các chỗ xung đột mới sẽ không được làm.
+
+| Chỗ điều chỉnh | Xung đột với DB | Hiện đang làm gì |
+|---|---|---|
+| Trạng thái `pending` (slide 5) | DB chỉ có `draft`, `in_progress`, `completed`, `cancelled` | `draft` chưa có phiên khám hiển thị là `pending`; lọc `status=pending` và nhận ca `pending → in_progress` chạy trên cách hiển thị này |
+| `gender = other` (slide 2, 5) | CHECK chỉ cho `Nam`/`Nu` | Nhận `other` rồi lưu NULL; đọc ra `null` |
+| `department_type` (slide 4) | Cột `khoaphong.loai_khoa` NOT NULL, Sheet không có | Nhận `department_type` tùy chọn, mặc định `Chuyen khoa` |
+| `assigned_doctor_id`, `instructions`, `record_type`, `created_at` của bệnh án (slide 5) | `hosobenhan` không có các cột này | Suy từ `phienkham` (`ma_bac_si`, `dan_do`) và `hosobenhan.loai_benh_an`, `thoi_diem_kham_lan_dau` |
+| Đăng nhập bằng SĐT (slide 2) | `nguoi.so_dien_thoai` không UNIQUE | Tên đăng nhập = SĐT khi đăng ký (owner đã duyệt) |
+| Quyền đọc hồ sơ toàn viện (slide 5) | Không xung đột DB, nới quyền so với route cũ | Mọi nhân viên có quyền hồ sơ đọc được mọi hồ sơ và tìm mọi bệnh nhân |
+
+## Kiểm chứng
+
+Các API ghi của slide 2 đến 5 từng được gọi thật trên DB riêng bằng script kiểm sống (119 PASS, 0 FAIL, 1 WARN là mục trùng tên chi nhánh đồng thời ở trên). Script và DB riêng đã được gỡ ngày 08/12; DB chung chạy chỉ đọc.
+
+## Slide 9: theo dõi tổn thương da
+
+Đã làm 13 API (lesion01–04, 06, loc01, 03–05, lphoto01–04) ở `/api/v1/lesion-episodes`, `/lesion-locations`, `/lesion-photos`. Route cũ `/medical-records/:id/lesions...` giữ nguyên. Đã đối chiếu đủ 13 tab Sheet: các khóa trả về khớp; `DELETE` trả `data: {}`. Danh sách vị trí và chi tiết đợt chỉ thiếu `context_tags`/`context_other` (xem bên dưới).
+
+Không nhận, trả `400/2003` (không bỏ qua lặng lẽ):
+- `context_tags`, `context_other`: Sheet gửi mảng và ô "khác", DB chỉ có một cột `hoan_canh_xuat_hien` kèm ràng buộc 'Khac' ⇔ `_khac` không rỗng. Không đặt trường thay thế. Hai trường này cũng không có trong phản hồi.
+- `local_auas`, `annotated_url` khi ghi: chính sách của AGENTS.md §9 và README lesion cũ, không phải thiếu cột. `local_auas` vẫn đọc ra đúng giá trị đã lưu, giống danh sách ảnh cũ; `annotated_url` không trả.
+
+Khác biệt so với Sheet:
+- `taken_at` bắt buộc (Sheet ghi tùy chọn) vì `thoi_diem_chup` NOT NULL. Mọi mốc thời gian phải là ISO 8601 có múi giờ; chuỗi không múi giờ như `2026-04-24 10:30:00` bị từ chối `2003`, không đoán múi giờ.
+- `medical_record_id` bắt buộc và hồ sơ phải là bệnh án mãn tính (MAN); không MAN trả `2003`. Đợt tổn thương có `ma_ho_so_man` rỗng (1 dòng trên DB riêng) không có hồ sơ chắn: bệnh nhân chủ sở hữu vẫn đọc được, bác sĩ thì bị `3105`, và mọi thao tác ghi (sửa, xóa, thêm vị trí/ảnh) bị từ chối `409/4002` vì không có hồ sơ chắn để kiểm tra trạng thái.
+- `lesion01`: DB không có cột người tạo, nên liệt kê theo `ma_benh_nhan`. Bệnh nhân không có hồ sơ MAN đang `draft`/`in_progress` nhận `409/4002` (HTTP 409 theo mẫu các mã 4xxx khác của Sheet).
+- Ảnh phải trỏ tới `tepdinhkem` đã có của cùng hồ sơ (loại image); không có trả `404/6005`. Tải tệp lên vẫn qua route cũ (xem slide 8).
+- Xóa theo `ON DELETE RESTRICT`: đợt còn vị trí/ảnh, hoặc vị trí còn ảnh, trả `409/2003`. Không xóa dây chuyền.
+- Ảnh (`anhchuptonthuong`) được chắn bởi hồ sơ của tệp đính kèm (`tepdinhkem.ma_ho_so`), không qua `ma_dot_ton_thuong_da` vì cột này cho phép rỗng. Danh sách ảnh theo vị trí trả `attachment.file_url` là đường dẫn có kiểm quyền, không phải `url_anh`.
+- Điểm NRS 0–10 sai trả `7007`; milestone sai `7006`, thiếu `2001`; tên rỗng `7004`; `body_part` rỗng `7005`.
+- `vitritonthuong` không có trigger cập nhật thời gian, nên adapter tự đặt `thoi_diem_cap_nhat` khi sửa vị trí.
+- Bệnh án đã hoàn thành sửa/xóa/tạo trả `409/4003`, đã hủy `409/4009`.
+
+## Slide 10: thông báo đẩy
+
+Không làm API nào trong 4 API (token01 `POST /api/v1/notifications/`, notif01 `GET /notifications/`, notif02 `PUT /notifications/:id/read`, notif04 `DELETE /notifications/:id`).
+
+- `doc/mayday.sql` không có bảng thông báo hay token FCM (không có `notifications`, `user_fcm_tokens` hay bảng tương đương); slide yêu cầu lưu vào hai bảng này. AGENTS.md §3.1 cũng ghi rõ đây là khoảng trống chưa giải quyết và không được tạo bảng thay thế.
+- Cả 4 API đều cần lưu trữ (token thiết bị, lịch sử thông báo, cờ `is_read`) nên không thể làm trên DB hiện tại, kể cả bằng cách ghi vào DB riêng, vì sẽ phải đổi schema.
+- Việc gửi push thật (FCM) cũng chưa có nhà cung cấp cấu hình; theo AGENTS.md không được báo gửi thành công khi nhà cung cấp chưa xác nhận.
+- Mã lỗi Sheet liên quan, để dùng khi có bảng: `9101` thiếu FCM token, `9102` không tìm thấy thông báo, `3106` thông báo của người khác.
+
+## Slide 11: bộ tạo mẫu phiếu khám động
+
+Không làm API nào trong 11 API (tmpl01–tmpl05, sec01–sec03, ques01–ques03).
+
+- `doc/mayday.sql` không có bảng `templates`, `template_sections`, `questions`, `question_options` hay bảng tương đương (không có bảng nào khớp tên mẫu, phần, câu hỏi, lựa chọn). AGENTS.md §3.1 ghi đây là khoảng trống chưa giải quyết; các bảng lâm sàng chuyên biệt hiện có không thay thế được biểu mẫu động và không được tạo bảng thay thế.
+- Cả 11 API ghi hoặc đọc cây Template → Section → Question → Option, nên không có chỗ lưu. Làm trên DB riêng cũng phải thêm bảng (đổi schema), nên bỏ qua.
+- Liên quan slide 5: `POST /medical_records` không làm vì `template_id` không có chỗ lưu; slide 11 cũng cần cột đó để chặn xóa template đang dùng (tmpl05, `1009`).
+- Mã lỗi Sheet liên quan, để dùng khi có bảng: `4101` không thấy mẫu, `4102` trùng `code_template`, `4103` không thấy section, `4104` không thấy question, `4105` mẫu đang dùng không xóa được.
+
+
+
+## Phiên đăng nhập và refresh token (08/12/2026)
+
+Đổi từ JWT 15 phút thuần sang phiên + refresh token, dùng bảng `phiendangnhap`/`refreshtoken` và các hàm `fn_*` có sẵn của DB chung (không DDL). Khác biệt so với Sheet, đã chọn theo bảng mã chi tiết (tab 3) và quyết định của owner:
+
+| Mục | Sheet | Thực tế |
+|---|---|---|
+| Mã lỗi refresh | `1002/1003/1004/9998` (bảng cũ) | `2001` thiếu, `2002` sai kiểu, `2003` sai dạng, `3001` token sai/đã thu hồi/dùng lại, `3002` hết hạn |
+| Header Authorization khi refresh | Mô tả mâu thuẫn (vừa cần vừa "không yêu cầu") | Không yêu cầu |
+| Trường thiết bị khi đăng nhập | Không có | Thêm tùy chọn `platform` (`ANDROID`/`IOS`/`WEB`, mặc định `WEB`) và `device_name`, vì bảng phiên bắt buộc nền tảng |
+| `expired` | Chuỗi giây | `expired: "900"`, giữ thêm `expires_in: 900` cho client cũ |
+| Chế độ chỉ đọc (`DATABASE_WRITE_ENABLED=false`) | Không nói | Ba route phiên vẫn chạy (owner chọn 08/12), chỉ ghi dòng phiên qua hàm DB; mọi API ghi nghiệp vụ vẫn bị chặn `403/3101` |
+
+Token cũ không có `sid` bị từ chối (`3001`). Hết hạn tuyệt đối của phiên và hạn trượt theo vai trò do DB quyết định (`vaitro`). Job dọn và API thu hồi phiên của người khác đã làm (xem dưới).
+
+**Mở rộng ngoài Sheet (owner yêu cầu 08/12):**
+- `GET /api/v1/admin/users/:id/sessions`, `DELETE /api/v1/admin/users/:id/sessions`, `DELETE /api/v1/admin/users/:id/sessions/:session_id`: xem phiên đang hiệu lực, thu hồi tất cả hoặc một phiên (lý do `QUAN_TRI`). Cần action `sessions.revoke` = quyền `THU_HOI_PHIEN_DANG_NHAP` (hiện chỉ vai trò admin có), và DB kiểm lại quyền. Chỉ thấy tài khoản trong phạm vi như các route `/admin/users`. Tài khoản không thấy: `404/3007`; phiên không có hoặc đã thu hồi: `404/2003` (bảng mã không có mã riêng); thiếu quyền ở DB: `403/3101`. Sheet không mô tả các route này nên đường dẫn do tôi đặt.
+- Job dọn token chết: `SESSION_CLEANUP_INTERVAL_MINUTES` (mặc định `0` = tắt, tối đa 1440) và `SESSION_CLEANUP_RETAIN_DAYS` (mặc định 7). Chạy trong tiến trình backend, gọi `fn_don_dep_refresh_token`, bỏ qua lần chạy chồng nhau, chỉ ghi số dòng đã xóa. Nhiều bản backend chạy cùng lúc không gây lỗi (hàm idempotent). Đây là thao tác xóa dòng trên DB chung nên mặc định tắt; bật có chủ đích trên môi trường chạy thật.

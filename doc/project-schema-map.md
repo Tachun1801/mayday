@@ -1,6 +1,6 @@
 # Bản đồ schema DrMayDay
 
-Nguồn cấu trúc duy nhất: [mayday.sql](mayday.sql), 44 bảng và view `v_chukytheodoiuas7`. Dump có dữ liệu riêng tư: chỉ đọc DDL cần thiết, không import/seed hoặc sao chép phần dữ liệu vào tài liệu/tests. Bảng dưới là bản đồ lưu trữ, không phải danh sách tính năng đã triển khai; xem [báo cáo](project-report.md).
+Nguồn cấu trúc duy nhất: [mayday.sql](mayday.sql), 46 bảng và view `v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`. Dump có dữ liệu riêng tư: chỉ đọc DDL cần thiết, không import/seed hoặc sao chép phần dữ liệu vào tài liệu/tests. Bảng dưới là bản đồ lưu trữ, không phải danh sách tính năng đã triển khai; xem [báo cáo](project-report.md).
 
 ## Nhóm bảng
 

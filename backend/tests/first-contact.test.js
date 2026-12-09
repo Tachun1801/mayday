@@ -4,6 +4,8 @@ const { createFirstContactService } = require('../src/modules/clinical/first-con
 const { createPrincipalLimiter } = require('../src/shared/rate-limit');
 const { once } = require('node:events');
 const { createApp } = require('../src/app/app');
+const { withSessions } = require('./session-fake');
+const { publicCode: pc } = require('../src/shared/response-codes');
 const doctor = { staff_id: '7', account_id: '1' }, contact = { username: 'synthetic-patient', phone: '0000000000' };
 const input = { ...contact, record: { loai_benh_an: 'CAP' }, visit: { ngay_kham: '2026-11-07', ma_phong_kham: '3' } };
 function fixture({ candidate = true, occupied = false, room = true, failCommit = false } = {}) {
@@ -70,7 +72,7 @@ async function httpFixture(t, options = {}, { enabled = true } = {}) {
   const account = { account_id: '1', person_id: '7', staff_id: '7', patient_id: null, role_id: '3', branch_id: '9',
     username: 'synthetic-doctor', full_name: 'Synthetic Staff', is_active: true, password_hash: 'synthetic-private-hash', permissions: ['patients-write', 'records-write'] };
   db.pool.query = async (sql, values) => sql.includes('a.mat_khau_ma_hoa AS password_hash') ? { rows: [account] } : originalQuery(sql, values);
-  const server = createApp({ pool: db.pool, databaseWriteEnabled: true, authConfig: {
+  const server = createApp({ pool: withSessions(db.pool), databaseWriteEnabled: true, authConfig: {
     jwtSecret: 'synthetic-first-contact-signing-secret', passwordVerifier: async () => true,
     patientSignupRoleId: enabled ? '4' : undefined,
     actionPermissions: { 'patients.write': ['patients-write'], 'records.write': ['records-write'] },
@@ -92,7 +94,7 @@ test('first-contact HTTP uses both capabilities, staff subtype and safe exact-ma
   for (const permissions of [['patients-write'], ['records-write'], []]) {
     db.account.permissions = permissions;
     const denied = await db.post(path, contact);
-    assert.equal(denied.status, 403); assert.equal((await denied.json()).code, '3101');
+    assert.equal(denied.status, 403); assert.equal((await denied.json()).code, pc('3101'));
   }
   db.account.permissions = ['patients-write', 'records-write'];
   db.account.staff_id = null; db.account.patient_id = '11';
@@ -102,7 +104,7 @@ test('first-contact HTTP uses both capabilities, staff subtype and safe exact-ma
   assert.equal(db.calls.length, 0);
   const found = await db.post(path, contact);
   assert.equal(found.status, 200);
-  assert.deepEqual(await found.json(), { code: '1000', message: 'OK', data: { patient_id: '11', full_name: 'Synthetic Patient', birth_date: null, gender: null } });
+  assert.deepEqual(await found.json(), { code: pc('1000'), message: 'OK', data: { patient_id: '11', full_name: 'Synthetic Patient', birth_date: null, gender: null } });
   assert.equal(db.calls.length, 1);
 });
 
@@ -111,7 +113,7 @@ test('first-contact HTTP permits exactly one competing intake and does not dupli
   const results = await Promise.all([db.post('/patients/11/first-contact', input), db.post('/patients/11/first-contact', input)]);
   assert.deepEqual(results.map((response) => response.status).sort(), [201, 409]);
   const created = await results.find((response) => response.status === 201).json();
-  assert.deepEqual(created, { code: '1000', message: 'OK', data: { patient_id: '11', record_id: '21', visit_id: '22', status: 'draft' } });
+  assert.deepEqual(created, { code: pc('1000'), message: 'OK', data: { patient_id: '11', record_id: '21', visit_id: '22', status: 'draft' } });
   assert.equal(db.committed(), 1);
   const lookup = await db.post('/patients/first-contact/lookup', contact);
   assert.equal(lookup.status, 404); assert.equal((await lookup.json()).data, null);

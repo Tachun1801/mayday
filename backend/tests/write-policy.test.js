@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { createApp } = require('../src/app/app');
 const { readConfig } = require('../src/config/env');
+const { publicCode: pc } = require('../src/shared/response-codes');
 
 test('write configuration defaults closed and accepts only literal true or false', () => {
   const absent = 'Z:/synthetic-missing-env';
@@ -14,18 +15,11 @@ test('write configuration defaults closed and accepts only literal true or false
   }
 });
 
-test('database writes are refused outside the verified private copy even if the write flag is left on', () => {
+test('database writes need the explicit flag but no longer a specific database (data writes on the shared DB are authorized; DDL is not done by the app)', () => {
   const absent = 'Z:/synthetic-missing-env';
-  const config = { DATABASE_ENABLED: 'true', DATABASE_WRITE_ENABLED: 'true' };
-  const allowed = 'postgresql://mayday_app_20261129_2238:synthetic@127.0.0.1:5432/mayday_test_20261129_2238?sslmode=disable';
-  assert.equal(readConfig({ ...config, DATABASE_URL: allowed }, absent).databaseWriteEnabled, true);
-  for (const uri of [
-    'postgresql://fixture:synthetic@192.0.2.1:5432/shared?sslmode=disable',
-    'postgresql://fixture:synthetic@127.0.0.1:5432/shared?sslmode=disable',
-    allowed.replace('mayday_app_20261129_2238:', 'postgres:'),
-  ]) {
-    assert.throws(() => readConfig({ ...config, DATABASE_URL: uri }, absent), (error) => /private database/.test(error.message) && !error.message.includes('synthetic'));
-  }
+  const url = 'postgresql://fixture:synthetic@192.0.2.1:5432/shared?sslmode=disable';
+  assert.equal(readConfig({ DATABASE_ENABLED: 'true', DATABASE_URL: url }, absent).databaseWriteEnabled, false);
+  assert.equal(readConfig({ DATABASE_ENABLED: 'true', DATABASE_URL: url, DATABASE_WRITE_ENABLED: 'true' }, absent).databaseWriteEnabled, true);
 });
 
 test('read-only application denies every mutation family before database and provider side effects', async (t) => {
@@ -49,12 +43,12 @@ test('read-only application denies every mutation family before database and pro
     ['POST', '/medical-records/21/attachments'], ['POST', '/facilities/rooms'], ['PATCH', '/facilities/branches/9'],
     ['POST', '/catalogs/drugs'], ['PATCH', '/catalogs/wheal-characteristics/1'], ['POST', '/admin/staff'], ['PATCH', '/admin/accounts/1'],
     ['POST', '/admin/roles'], ['PUT', '/admin/roles/3/permissions'], ['DELETE', '/future-resource'],
-    ['POST', '/auth/login/extra'], ['POST', '/auth/%6cogin'], ['POST', '/uas/daily/?method=GET'],
+    ['PUT', '/auth/login'], ['PATCH', '/auth/logout'], ['POST', '/auth/login/extra'], ['POST', '/auth/%6cogin'], ['POST', '/uas/daily/?method=GET'],
   ];
   for (const [method, path] of cases) {
     const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-HTTP-Method-Override': 'GET' }, body: '{}' });
     assert.equal(response.status, 403, `${method} ${path}`);
-    assert.deepEqual(await response.json(), { code: '3101', message: 'Writes are disabled in this environment', data: null });
+    assert.deepEqual(await response.json(), { code: pc('3101'), message: 'Writes are disabled in this environment', data: null });
   }
   assert.equal(queries, 0);
   assert.equal(providerCalls, 0);
@@ -64,8 +58,12 @@ test('read-only application denies every mutation family before database and pro
   }
   assert.notEqual((await fetch(base + '/patients', { method: 'OPTIONS' })).status, 403);
   assert.equal((await fetch(base + '/patients/first-contact/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
-  assert.equal((await fetch(base + '/auth/login/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'synthetic', password: 'synthetic-password' }) })).status, 500);
-  assert.equal(queries, 1);
+  // Only the three session routes pass the read-only barrier; they still authenticate on their own.
+  for (const path of ['/auth/login', '/auth/login/', '/auth/refresh-token', '/auth/logout']) {
+    const response = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.notEqual(response.status, 403, path);
+  }
+  assert.equal((await fetch(base + '/auth/logout', { method: 'POST' })).status, 401);
 });
 
 test('explicit writable fake application still requires authentication and RBAC', async (t) => {

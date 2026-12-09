@@ -14,8 +14,8 @@ export function StaffCreateForm({ reload, recovery }) {
     const form = new FormData(event.currentTarget)
     const password = String(form.get('password') || '')
     const bytes = new TextEncoder().encode(password).length
-    if (password.includes('\0') || !password.trim() || bytes < 12 || bytes > 72) {
-      setError('Mật khẩu phải từ 12 đến 72 byte UTF-8, có ký tự khác khoảng trắng và không chứa ký tự rỗng.')
+    if (password.includes('\0') || !password.trim() || bytes < 6 || bytes > 72) {
+      setError('Mật khẩu phải từ 6 đến 72 byte UTF-8, có ký tự khác khoảng trắng và không chứa ký tự rỗng.')
       return
     }
     setError('')
@@ -31,7 +31,7 @@ export function StaffCreateForm({ reload, recovery }) {
   return <details><summary>Tạo tài khoản nhân viên</summary><form key={mutation.recovery.generation} onSubmit={submit} className="intake-form" aria-busy={mutation.pending} aria-describedby={error ? `${id}-error` : undefined}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Nhân viên cùng chi nhánh</legend>
       <label htmlFor={`${id}-username`}>Tên đăng nhập<input id={`${id}-username`} name="username" required maxLength={100} autoComplete="off" /></label>
-      <label htmlFor={`${id}-password`}>Mật khẩu ban đầu (12–72 byte)<input id={`${id}-password`} name="password" type="password" required minLength={12} maxLength={72} autoComplete="new-password" /></label>
+      <label htmlFor={`${id}-password`}>Mật khẩu ban đầu (6–72 byte)<input id={`${id}-password`} name="password" type="password" required minLength={6} maxLength={72} autoComplete="new-password" /></label>
       <label htmlFor={`${id}-name`}>Họ tên<input id={`${id}-name`} name="full_name" required maxLength={150} autoComplete="off" /></label>
       <label htmlFor={`${id}-phone`}>Số điện thoại<input id={`${id}-phone`} name="phone" required pattern="[0-9]{10}" maxLength={10} inputMode="numeric" /></label>
       <RolePicker id={`${id}-role`} name="role_id" />

@@ -29,14 +29,19 @@ const changed = (db) => db.calls.filter(({ sql }) => /^(INSERT|UPDATE|DELETE)/.t
 test('staff validation rejects identity injection, phone/hash mistakes and bcrypt truncation', () => {
   const valid = { username: 'synthetic', password: 'synthetic-password', full_name: 'Synthetic Staff', phone: '0000000000', role_id: '6' };
   for (const body of [
-    { ...valid, branch_id: '99' }, { ...valid, password: 'short' },
+    { ...valid, department_id: '1' }, { ...valid, room_id: '1' }, { ...valid, username: '0987654321' }, { ...valid, gender: 'x' }, { ...valid, password: 'short' },
     { ...valid, password: '            ' }, { ...valid, password: '\t\n\r \u00a0\u2003\t\n\r \u00a0\u2003' },
     { ...valid, password: 'valid-12-byte\0null' }, { ...valid, password: 'é'.repeat(37) },
-    { ...valid, phone: 'abc' }, { ...valid, role_id: 6 },
+    { ...valid, phone: 'abc' }, { ...valid, role_id: 6.5 }, { ...valid, role_id: 'x' }, { ...valid, is_active: 2 },
   ]) assert.throws(() => staffInput(body));
   assert.equal(staffInput({ ...valid, password: '  kept-spaces  ' }).password, '  kept-spaces  ');
+  assert.equal(staffInput({ full_name: 'S T', phone: '0912345678', password: 'synthetic-password', role_id: '6', gender: 'male', branch_id: '2' }).username, '0912345678');
+  assert.throws(() => staffInput({ full_name: 'S T', password: 'synthetic-password', role_id: '6' }), { code: '2001' });
   assert.throws(() => accountPatch({ password_hash: 'synthetic' }));
-  assert.throws(() => accountPatch({ is_active: 1 }));
+  assert.throws(() => accountPatch({ is_active: 2 }));
+  assert.equal(accountPatch({ is_active: 0 }).is_active, false);
+  assert.equal(accountPatch({ gender: 'male' }).gender, 'Nam');
+  assert.equal(staffInput({ username: 'a', password: 'synthetic-password', full_name: 'S', phone: '0000000000', role_id: 6 }).role_id, '6');
 });
 test('staff creation derives branch and writes person/staff/account atomically without leaking hash', async () => {
   const db = fixture();
@@ -58,7 +63,7 @@ test('account updates lock targets within actor branch and reject absent/cross-b
   assert.equal(changed(db).length, 2);
   assert.ok(changed(db).every(({ sql }) => !sql.includes('Synthetic Updated')));
   const wrong = fixture({ target: false });
-  await assert.rejects(wrong.service.updateAccount(actor, '4', { is_active: false }), (error) => error.status === 404);
+  await assert.rejects(wrong.service.updateAccount(actor, '4', { is_active: false }), (error) => error.status === 404 && error.code === '3007');
   assert.equal(changed(wrong).length, 0);
 });
 test('self role/activity changes, patient-only identities and stale revoked privileges fail closed', async () => {

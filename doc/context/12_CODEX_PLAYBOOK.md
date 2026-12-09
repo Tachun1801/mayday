@@ -7,6 +7,7 @@
 3. Inspect actual repository tree, related module READMEs and tests before editing. Prefer reality over proposed tree.
 4. For DB work: inspect `mayday.sql` and read-only DB metadata when allowed. Confirm table/field/FK types; never assume from slides alone.
 5. For API work: check the exact corresponding Sheet tab and existing implementation. Do not manufacture route names or response payloads.
+6. For Sheet/slide-driven API work: read `doc/slide-gaps.md` and `doc/current-api.md` first, build Sheet routes as thin adapters over existing services, and record anything without storage or in conflict with the shared schema in `doc/slide-gaps.md` instead of building it.
 
 ## Step-by-step change protocol
 

@@ -5,13 +5,15 @@ const bcrypt = require('bcryptjs');
 const { createAuthModule, createLoginLimiter } = require('../src/modules/auth/auth');
 const { verifyBcryptPassword } = require('../src/modules/auth/auth.service');
 const { BCRYPT_COST, DUMMY_BCRYPT_HASH } = require('../src/shared/password-policy');
+const { withSessions } = require('./session-fake');
+const { publicCode: pc } = require('../src/shared/response-codes');
 const SECRET = 'synthetic-auth-test-secret-at-least-32-bytes';
 const PASSWORD = 'fixture-only-password';
 const HASH = bcrypt.hashSync(PASSWORD, 4);
 
 function fixture() {
   const account = {
-    account_id: '9007199254740993', person_id: '9007199254740995', username: 'fixture', full_name: 'Synthetic Fixture', role_id: '3',
+    account_id: '9007199254740993', person_id: '9007199254740995', username: 'fixture', full_name: 'Synthetic Fixture Person', phone: '0912345678', role_id: '3',
     branch_id: '2', staff_id: '9007199254740995', patient_id: null, password_hash: HASH, is_active: true, permissions: ['fixture.read'],
   };
   const calls = [];
@@ -20,11 +22,12 @@ function fixture() {
       calls.push({ sql, params });
       assert.match(sql.trim(), /^SELECT /);
       assert.doesNotMatch(sql, /\b(?:INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)\b/i);
-      const found = sql.includes('lower(a.ten_dang_nhap)') ? params[0].toLowerCase() === account.username.toLowerCase() : params[0] === account.account_id;
+      const found = sql.includes('lower(a.ten_dang_nhap)') ? params[0].toLowerCase() === account.username.toLowerCase()
+        : sql.includes('n.so_dien_thoai = $1') ? params[0] === account.phone && account.is_active : params[0] === account.account_id;
       return { rows: found ? [{ ...account, permissions: [...account.permissions] }] : [] };
     },
   };
-  return { account, calls, auth: createAuthModule({ pool, jwtSecret: SECRET, actionPermissions: { read: 'fixture.read' } }) };
+  return { account, calls, auth: createAuthModule({ pool: withSessions(pool), jwtSecret: SECRET, actionPermissions: { read: 'fixture.read' } }) };
 }
 function runMiddleware(middleware, req) { return new Promise((resolve) => middleware(req, {}, (error) => resolve(error))); }
 function request(token) { return { get: () => token == null ? undefined : `Bearer ${token}` }; }
@@ -49,19 +52,51 @@ test('login returns safe string IDs and HS256 JWT, with no hash or private accou
   assert.match(calls[0].sql, /lower\(\$1\)/);
 });
 
-test('unknown username, wrong password and inactive account use the same controlled rejection', async () => {
+test('login separates unknown account (3007) from wrong password (3008), inactive accounts count as not found', async () => {
   const { auth, account } = fixture();
-  for (const input of [{ username: 'missing', password: PASSWORD }, { username: 'fixture', password: 'wrong' }]) {
-    await assert.rejects(auth.service.login(input), { status: 401, code: '3008', message: 'Invalid username or password', expose: true });
-  }
+  await assert.rejects(auth.service.login({ username: 'missing', password: PASSWORD }), { status: 401, code: '3007', expose: true });
+  await assert.rejects(auth.service.login({ phone: '0999999999', password: PASSWORD }), { status: 401, code: '3007' });
+  await assert.rejects(auth.service.login({ username: 'fixture', password: 'wrong' }), { status: 401, code: '3008', message: 'Password incorrect' });
   account.is_active = false;
-  await assert.rejects(auth.service.login({ username: 'fixture', password: PASSWORD }), { status: 401, code: '3008' });
+  await assert.rejects(auth.service.login({ username: 'fixture', password: PASSWORD }), { status: 401, code: '3007' });
+});
+
+test('login accepts phone (Sheet 1.2) and returns user_id/display_name next to existing user_info fields', async () => {
+  const { auth, account, calls } = fixture();
+  const result = await auth.service.login({ phone: account.phone, password: PASSWORD });
+  assert.equal(result.user_info.user_id, account.account_id);
+  assert.equal(result.user_info.account_id, account.account_id);
+  assert.equal(result.user_info.display_name, 'Synthetic Person');
+  assert.equal(result.user_info.phone, '0912345678');
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].sql, /n\.so_dien_thoai = \$1/);
+});
+
+test('phone shared by several active accounts cannot log in; username still can', async () => {
+  const { account } = fixture();
+  const rows = [{ ...account }, { ...account, account_id: '2' }];
+  const pool = { async query(sql) { return { rows: sql.includes('lower(a.ten_dang_nhap)') ? [] : rows }; } };
+  const shared = createAuthModule({ pool: withSessions(pool), jwtSecret: SECRET });
+  await assert.rejects(shared.service.login({ phone: account.phone, password: PASSWORD }), { status: 400, code: '2003' });
+});
+
+test('phone login does not fall into another account whose username looks like that phone', async () => {
+  const { account } = fixture();
+  const other = { ...account, account_id: '2', username: account.phone, phone: '0911111111' };
+  const pool = { async query(sql) { return { rows: sql.includes('lower(a.ten_dang_nhap)') ? [other] : [account] }; } };
+  await assert.rejects(createAuthModule({ pool: withSessions(pool), jwtSecret: SECRET }).service.login({ phone: account.phone, password: PASSWORD }), { status: 400, code: '2003' });
+  const own = { ...account, username: account.phone };
+  const ownPool = { async query() { return { rows: [own] }; } };
+  const result = await createAuthModule({ pool: withSessions(ownPool), jwtSecret: SECRET }).service.login({ phone: account.phone, password: PASSWORD });
+  assert.equal(result.user_info.account_id, account.account_id);
 });
 
 test('invalid login input is rejected before SQL, including oversized bcrypt input', async () => {
   const { auth, calls } = fixture();
-  for (const input of [null, [], {}, { username: '', password: PASSWORD }, { username: 'fixture', password: 'x'.repeat(73) }]) {
-    await assert.rejects(auth.service.login(input), { status: 400, code: '2003' });
+  for (const [input, code] of [[null, '2003'], [[], '2003'], [{}, '2001'], [{ username: '', password: PASSWORD }, '2001'],
+    [{ phone: '0912345678' }, '2001'], [{ phone: 912345678, password: PASSWORD }, '2002'], [{ phone: '09123', password: PASSWORD }, '2004'],
+    [{ username: 'fixture', password: 'x'.repeat(73) }, '2003'], [{ username: 'fixture', password: PASSWORD, role_id: '1' }, '2003']]) {
+    await assert.rejects(auth.service.login(input), { status: 400, code });
   }
   assert.equal(calls.length, 0);
 });
@@ -139,7 +174,7 @@ test('login limiter bounds local attempts/source entries, expires them and suppo
   limiter({ ip: 'synthetic-source' }, response, next);
   assert.equal(passed, 2);
   assert.equal(response.statusCode, 429);
-  assert.deepEqual(response.body, { message: 'Too many registration attempts', data: null });
+  assert.deepEqual(response.body, { code: '1009', message: 'Too many registration attempts', data: null });
   limiter({ ip: 'another-source' }, response, next);
   assert.equal(passed, 2);
   now = 1000;
@@ -162,10 +197,10 @@ test('auth HTTP contract returns safe envelopes and /me ignores client-selected 
   const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
   const missing = await fetch(`${base}/me`);
   assert.equal(missing.status, 401);
-  assert.equal((await missing.json()).code, '3003');
+  assert.equal((await missing.json()).code, pc('3003'));
   const invalid = await fetch(`${base}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(invalid.status, 400);
-  assert.equal((await invalid.json()).code, '2003');
+  assert.equal((await invalid.json()).code, pc('2001'));
   const login = await fetch(`${base}/login`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: 'fixture', password: PASSWORD }),

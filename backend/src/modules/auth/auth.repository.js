@@ -31,10 +31,43 @@ function createAuthRepository(pool) {
         WHERE lower(a.ten_dang_nhap) = lower($1) LIMIT 1`, [username]);
       return rows[0] || null;
     },
+    async findActiveByPhone(phone) {
+      const { rows } = await pool.query(`SELECT ${ACCOUNT_COLUMNS} ${ACCOUNT_FROM}
+        WHERE n.so_dien_thoai = $1 AND a.trang_thai_hoat_dong = true LIMIT 2`, [phone]);
+      return rows;
+    },
     async findByAccountId(accountId) {
       const { rows } = await pool.query(`SELECT ${ACCOUNT_COLUMNS} ${ACCOUNT_FROM}
         WHERE a.ma_tai_khoan = $1 LIMIT 1`, [accountId]);
       return rows[0] || null;
+    },
+    // Session objects live in the shared DB (phiendangnhap/refreshtoken); all state changes go through its fn_* functions.
+    async createSession(accountId, tokenHash, platform, deviceName, ip) {
+      const { rows } = await pool.query(
+        'SELECT public.fn_tao_phien_dang_nhap($1::bigint, $2::bytea, $3::text, $4::text, $5::inet)::text AS session_id',
+        [accountId, tokenHash, platform, deviceName, ip]);
+      return rows[0].session_id;
+    },
+    // Single autocommit statement: a reuse revocation (TAI_SU_DUNG) is committed even though the caller then rejects the request.
+    async rotateRefreshToken(oldHash, newHash, ip) {
+      const { rows } = await pool.query('SELECT public.fn_lam_moi_refresh_token($1::bytea, $2::bytea, $3::inet) AS status',
+        [oldHash, newHash, ip]);
+      return rows[0].status;
+    },
+    async findSessionByTokenHash(tokenHash) {
+      const { rows } = await pool.query(`SELECT p.ma_phien_dang_nhap::text AS session_id, p.ma_tai_khoan::text AS account_id
+        FROM public.refreshtoken r JOIN public.phiendangnhap p ON p.ma_phien_dang_nhap = r.ma_phien_dang_nhap
+        WHERE r.token_hash = $1::bytea`, [tokenHash]);
+      return rows[0] || null;
+    },
+    async isSessionActive(sessionId) {
+      const { rows } = await pool.query('SELECT public.fn_phien_con_hieu_luc($1::bigint) AS active', [sessionId]);
+      return rows[0].active === true;
+    },
+    async revokeSession(sessionId, accountId, personId) {
+      const { rows } = await pool.query(`SELECT public.fn_thu_hoi_phien($1::bigint, $2::bigint, 'DANG_XUAT', $3::bigint) AS revoked`,
+        [sessionId, accountId, personId]);
+      return rows[0].revoked === true;
     },
     async updatePerson(personId, accountId, changes) {
       const columns = { full_name: 'ho_ten', phone: 'so_dien_thoai', birth_date: 'ngay_sinh', gender: 'gioi_tinh' };

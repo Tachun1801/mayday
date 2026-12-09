@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { allowedActions, applySessionUserUpdate, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isValidClientPassword, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
+import { allowedActions, applyRefreshedTokens, applySessionUserUpdate, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isValidClientPassword, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
 import { businessPath } from '../src/shared/api/business-path.js'
 import { ApiError, performRequest } from '../src/shared/api/request.js'
 import { shouldRequireReadback } from '../src/shared/use-mutation.js'
@@ -82,18 +82,18 @@ test('HTTP success with a business failure is never treated as usable data', asy
 })
 
 test('allowlisted business codes and 429 Retry-After map to safe user guidance while 400 does not lock readback', async () => {
-  const duplicateUas = { request: async () => { throw { response: { status: 409, data: { code: '5002', message: 'raw sql unique' } } } } }
+  const duplicateUas = { request: async () => { throw { response: { status: 409, data: { code: '1010', message: 'raw sql unique' } } } } }
   await assert.rejects(performRequest(duplicateUas, 'uas/daily'), (error) => {
     assert.equal(error.status, 409)
-    assert.equal(error.code, '5002')
+    assert.equal(error.code, '1010')
     assert.match(error.message, /Điểm UAS hôm nay/)
     assert.doesNotMatch(error.message, /raw sql/)
     return true
   })
-  const completedRecord = { request: async () => { throw { response: { status: 409, data: { code: '4003' } } } } }
-  await assert.rejects(performRequest(completedRecord, 'medical-records/1/content'), (error) => error.code === '4003' && /đã hoàn tất/.test(error.message))
-  const wrongOldPassword = { request: async () => { throw { response: { status: 400, data: { code: '3009' } } } } }
-  await assert.rejects(performRequest(wrongOldPassword, 'auth/change-password'), (error) => error.code === '3009' && /Mật khẩu hiện tại không đúng/.test(error.message))
+  const completedRecord = { request: async () => { throw { response: { status: 409, data: { code: '1010' } } } } }
+  await assert.rejects(performRequest(completedRecord, 'medical-records/1/content'), (error) => error.code === '1010' && /đã hoàn tất/.test(error.message))
+  const wrongOldPassword = { request: async () => { throw { response: { status: 400, data: { code: '9995' } } } } }
+  await assert.rejects(performRequest(wrongOldPassword, 'auth/change-password'), (error) => error.code === '9995' && /Mật khẩu hiện tại không đúng/.test(error.message))
   const rateLimited = { request: async () => { throw { response: { status: 429, headers: { 'retry-after': '15' }, data: { message: 'internal limiter' } } } } }
   await assert.rejects(performRequest(rateLimited, 'auth/login'), (error) => error.status === 429 && error.retryAfterSeconds === 15 && /15 giây/.test(error.message))
 
@@ -124,4 +124,15 @@ test('allowedActions helpers fail closed on legacy/missing fields and evaluate m
   assert.equal(hasAllAllowedActions(mappedUser, ['patients.write', 'records.write']), false)
   assert.equal(hasAllAllowedActions(mappedUser, ['records.read', 'records.write']), true)
   assert.equal(hasAllAllowedActions(mappedUser, []), false)
+})
+
+test('refresh-token rotation keeps the client session id and user, ignores stale or malformed responses', () => {
+  const session = createSession({ token: 't1', refresh_token: 'r1', expires_in: 900, user_info: { account_id: '1', patient_id: '4' } }, 1000, 'session-x')
+  assert.equal(session.refreshToken, 'r1')
+  assert.equal(createSession({ token: 't', expires_in: 900, user_info: { account_id: '1', patient_id: '4' } }).refreshToken, null)
+  const next = applyRefreshedTokens(session, { token: 't2', refresh_token: 'r2', expires_in: 900 }, 'session-x', 5000)
+  assert.deepEqual([next.id, next.user, next.token, next.refreshToken, next.expiresAt], ['session-x', session.user, 't2', 'r2', 905000])
+  assert.equal(applyRefreshedTokens(session, { token: 't2', refresh_token: 'r2', expires_in: 900 }, 'other-session'), session)
+  assert.equal(applyRefreshedTokens(session, { token: 't2', expires_in: 900 }, 'session-x'), session)
+  assert.equal(applyRefreshedTokens(null, { token: 't2', refresh_token: 'r2', expires_in: 900 }, 'session-x'), null)
 })

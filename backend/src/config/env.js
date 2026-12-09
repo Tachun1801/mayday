@@ -49,13 +49,6 @@ function readConfig(env = process.env, filePath = resolve(__dirname, '../../.env
       throw new Error('DATABASE_URL must be a PostgreSQL URL; use sslmode=verify-full for TLS or explicitly approved sslmode=disable');
     }
   }
-  if (databaseEnabled && databaseWriteEnabled) {
-    const target = new URL(databaseUrl);
-    const privateCopy = ['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) &&
-      (target.port || '5432') === '5432' && target.pathname === '/mayday_test_20261129_2238' &&
-      decodeURIComponent(target.username) === 'mayday_app_20261129_2238';
-    if (!privateCopy) throw new Error('Writes require the verified private database; keep DATABASE_WRITE_ENABLED=false for shared database');
-  }
   const corsOrigins = (values.CORS_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean);
   for (const origin of corsOrigins) {
     let valid = false;
@@ -66,11 +59,16 @@ function readConfig(env = process.env, filePath = resolve(__dirname, '../../.env
     } catch { /* Invalid origins fail closed without logging configuration. */ }
     if (!valid) throw new Error('CORS_ORIGINS must contain exact HTTP(S) origins without paths; production requires HTTPS');
   }
+  const cleanupText = values.SESSION_CLEANUP_INTERVAL_MINUTES || '0';
+  if (!/^\d{1,4}$/.test(cleanupText) || Number(cleanupText) > 1440) throw new Error('SESSION_CLEANUP_INTERVAL_MINUTES must be an integer between 0 and 1440 (0 disables the job)');
+  const retainText = values.SESSION_CLEANUP_RETAIN_DAYS || '7';
+  if (!/^\d{1,3}$/.test(retainText) || Number(retainText) < 1 || Number(retainText) > 365) throw new Error('SESSION_CLEANUP_RETAIN_DAYS must be an integer between 1 and 365');
   const proxyText = values.TRUST_PROXY_HOPS || '0';
   if (!/^[0-8]$/.test(proxyText)) throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 8');
   return Object.freeze({
     nodeEnv, host: values.HOST || (nodeEnv === 'production' ? '0.0.0.0' : '127.0.0.1'),
-    port: Number(portText), databaseEnabled, databaseWriteEnabled, databaseUrl, corsOrigins, trustProxyHops: Number(proxyText),
+    port: Number(portText), databaseEnabled, databaseWriteEnabled, databaseUrl, corsOrigins,
+    sessionCleanupIntervalMinutes: Number(cleanupText), sessionCleanupRetainDays: Number(retainText), trustProxyHops: Number(proxyText),
   });
 }
 

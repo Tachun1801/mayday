@@ -1,7 +1,8 @@
 const { HttpError } = require('../../shared/errors');
+const { isBigintId } = require('../../shared/ids');
 
 function identifier(value) {
-  if (typeof value !== 'string' || !/^[1-9]\d{0,18}$/.test(value) || BigInt(value) > 9223372036854775807n) {
+  if (!isBigintId(value)) {
     throw new HttpError(400, '2003', 'Invalid identifier');
   }
   return value;

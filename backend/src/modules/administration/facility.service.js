@@ -1,0 +1,61 @@
+const { HttpError } = require('../../shared/errors');
+const { withTransaction } = require('../../database/transaction');
+const { identifier, invalid } = require('./administration-write.validation');
+const { FACILITY_KINDS } = require('./facility.definitions');
+const { parseFacilityBody } = require('./facility.validation');
+const repository = require('./facility.repository');
+
+const notFound = (what) => new HttpError(404, '2003', `${what} not found`);
+const duplicate = () => new HttpError(409, '2003', 'A resource with the same name already exists');
+
+function createFacilityService(pool) {
+  const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };
+  async function transact(operation, { deleting = false } = {}) {
+    try { return await withTransaction(db(), operation); } catch (error) {
+      if (error.code === '23505') throw duplicate();
+      if (error.code === '23503' || error.code === '23001') throw deleting ? new HttpError(409, '2003', 'Resource is still referenced by other data') : new HttpError(400, '2003', 'Referenced resource does not exist');
+      if (['23514', '23502', '22001'].includes(error.code)) throw invalid();
+      throw error;
+    }
+  }
+  return {
+    async list(kind, query) {
+      const definition = FACILITY_KINDS[kind];
+      const filterValue = definition.filter && query[definition.filter[0]] !== undefined ? identifier(query[definition.filter[0]]) : undefined;
+      const rows = await repository.listFacilities(pool, kind, filterValue);
+      if (rows.length > 1000) throw new Error('Facility list exceeds supported limit');
+      return rows;
+    },
+    async get(kind, rawId) {
+      const row = await repository.findFacility(pool, kind, identifier(rawId));
+      if (!row) throw notFound(FACILITY_KINDS[kind].label);
+      return row;
+    },
+    async create(kind, body) {
+      const definition = FACILITY_KINDS[kind];
+      const values = parseFacilityBody(kind, body, true);
+      return transact(async (client) => {
+        if (definition.uniqueName && await repository.facilityNameTaken(client, kind, values[definition.uniqueName])) throw duplicate();
+        return repository.findFacility(client, kind, await repository.insertFacility(client, kind, values));
+      });
+    },
+    async update(kind, rawId, body) {
+      const definition = FACILITY_KINDS[kind];
+      const id = identifier(rawId), values = parseFacilityBody(kind, body, false);
+      return transact(async (client) => {
+        if (definition.uniqueName && values[definition.uniqueName] !== undefined && await repository.facilityNameTaken(client, kind, values[definition.uniqueName], id)) throw duplicate();
+        if (!await repository.updateFacility(client, kind, id, values)) throw notFound(definition.label);
+        return repository.findFacility(client, kind, id);
+      });
+    },
+    async remove(kind, rawId) {
+      const id = identifier(rawId);
+      await transact(async (client) => {
+        if (!await repository.deleteFacility(client, kind, id)) throw notFound(FACILITY_KINDS[kind].label);
+      }, { deleting: true });
+      return {};
+    },
+  };
+}
+
+module.exports = { createFacilityService };

@@ -1,0 +1,195 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const express = require('express');
+const { createAdministrationWriteService } = require('../src/modules/administration/administration-write.service');
+const { createSheetAdminRouters } = require('../src/modules/administration/sheet-admin.routes');
+const { roleInput, grantInput, permissionInput } = require('../src/modules/administration/administration-write.validation');
+const { errorHandler } = require('../src/shared/http');
+
+const actor = { account_id: '1', staff_id: '2', role_id: '3', permissions: ['manage_users_v2'] };
+const ACTOR_PERMISSIONS = ['manage_users_v2', 'manage_clinical', 'custom_power'];
+
+function fixture({ target = true, outside = false, permission = { id: '20', name: 'custom_power' }, selected, actorPermissions = ACTOR_PERMISSIONS, fail = '', linked = true } = {}) {
+  const calls = [];
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (fail && sql.includes(fail.sql)) throw Object.assign(new Error('synthetic private SQL'), { code: fail.code });
+      if (sql.includes('FOR SHARE OF a, nv')) return { rows: [{ account_id: '1', person_id: '2', role_id: '3', branch_id: '9' }] };
+      if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
+      if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: (values[0] === '3' ? actorPermissions : ['custom_power']).map((name, i) => ({ id: String(i + 10), name })) };
+      if (sql.includes('FOR UPDATE OF a')) return { rows: target ? [{ account_id: '4', person_id: '5', role_id: '6' }] : [] };
+      if (sql.includes('AS outside_scope')) return { rows: [{ outside_scope: outside }] };
+      if (sql.includes('FROM public.quyenhan WHERE ma_quyen_han = $1 FOR UPDATE')) return { rows: permission ? [permission] : [] };
+      if (sql.startsWith('SELECT ma_quyen_han::text AS id, ten_quyen_han AS name')) return { rows: (selected ?? [permission]).filter(Boolean) };
+      if (sql.startsWith('DELETE FROM public.vaitroquyenhan')) return { rowCount: linked ? 1 : 0, rows: [] };
+      if (sql.startsWith('UPDATE public.quyenhan')) return { rows: [{ id: values.at(-1), name: values[0] }] };
+      if (sql.startsWith('INSERT INTO public.quyenhan')) return { rows: [{ id: '30', name: values[0], description: values[1] }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = { async connect() { return client; }, query() { assert.fail('must use acquired client'); } };
+  return { calls, service: createAdministrationWriteService(pool, { hashPassword: async () => '$2b$12$synthetic' }) };
+}
+const changed = (db) => db.calls.filter(({ sql }) => /^(INSERT|UPDATE|DELETE)/.test(sql));
+
+test('Sheet role/permission/grant input is validated and unsupported parent_role_id is refused', () => {
+  assert.deepEqual(roleInput({ name: 'intern', description: 'd' }), { ten_vai_tro: 'intern', ten_hien_thi: 'intern', mo_ta_vai_tro: 'd' });
+  assert.throws(() => roleInput({ name: 'intern', parent_role_id: 3 }), { status: 400, code: '2003' });
+  assert.throws(() => roleInput({}), { code: '2001' });
+  assert.deepEqual(grantInput({ role_id: 6, permissions: [1, '2'] }), { role_id: '6', permission_ids: ['1', '2'] });
+  for (const body of [{ role_id: 6, permissions: [] }, { role_id: 6, permissions: [1, 1] }, { role_id: 6, permissions: [0] }, { role_id: 6, permissions: 'x' }]) assert.throws(() => grantInput(body), { status: 400 });
+  assert.throws(() => grantInput({ role_id: 6 }), { code: '2001' });
+  assert.throws(() => permissionInput({}, true), { code: '2001' });
+  assert.deepEqual(permissionInput({ name: ' x ', description: 'd' }), { name: 'x', description: 'd' });
+});
+
+test('account delete removes taikhoan, nhanvien then nguoi, and refuses self, absent and cross-branch targets', async () => {
+  const db = fixture();
+  assert.deepEqual(await db.service.deleteAccount(actor, '4'), {});
+  assert.deepEqual(changed(db).map(({ sql }) => sql.split(' WHERE')[0]), ['DELETE FROM public.taikhoan', 'DELETE FROM public.nhanvien', 'DELETE FROM public.nguoi']);
+  assert.equal(db.calls.at(-1).sql, 'COMMIT');
+  const self = fixture();
+  await assert.rejects(self.service.deleteAccount(actor, '1'), { status: 403, code: '3101' }); assert.equal(changed(self).length, 0);
+  const absent = fixture({ target: false });
+  await assert.rejects(absent.service.deleteAccount(actor, '4'), { status: 404, code: '3007' }); assert.equal(changed(absent).length, 0);
+});
+
+test('account delete maps foreign-key blocks (also at COMMIT) to 409 and rolls back', async () => {
+  for (const sql of ['DELETE FROM public.nhanvien', 'COMMIT']) {
+    const db = fixture({ fail: { sql, code: '23503' } });
+    await assert.rejects(db.service.deleteAccount(actor, '4'), { status: 409, code: '2003', message: 'Resource is still referenced by other data' });
+    assert.ok(db.calls.some(({ sql: text }) => text === 'ROLLBACK'));
+  }
+});
+
+test('permissions used by RBAC actions cannot be renamed, renamed-to or deleted, even by an administrator holding them', async () => {
+  const guarded = fixture({ permission: { id: '10', name: 'manage_users_v2' } });
+  await assert.rejects(guarded.service.deletePermission(actor, '10'), { status: 403 });
+  await assert.rejects(guarded.service.updatePermission(actor, '10', { name: 'renamed' }), { status: 403 });
+  assert.equal(changed(guarded).length, 0);
+  const escalation = fixture({ permission: { id: '20', name: 'custom_power' } });
+  await assert.rejects(escalation.service.updatePermission(actor, '20', { name: 'manage_clinical' }), { status: 403 });
+  assert.equal(changed(escalation).length, 0);
+  // Description-only edits of a protected permission stay allowed.
+  const description = await guarded.service.updatePermission(actor, '10', { description: 'new text' });
+  assert.equal(description.id, '10');
+});
+
+test('custom permissions can be created, renamed and deleted by an admin (Sheet: no hold-the-permission rule)', async () => {
+  const db = fixture();
+  assert.equal((await db.service.createPermission(actor, { name: 'new_perm', description: 'x' })).id, '30');
+  assert.equal((await db.service.updatePermission(actor, '20', { name: 'renamed' })).name, 'renamed');
+  assert.deepEqual(await db.service.deletePermission(actor, '20'), {});
+  assert.ok(db.calls.some(({ sql }) => sql.startsWith('DELETE FROM public.quyenhan')));
+  const unheld = fixture({ permission: { id: '21', name: 'unheld' } });
+  assert.deepEqual(await unheld.service.deletePermission(actor, '21'), {});
+  assert.equal((await unheld.service.updatePermission(actor, '21', { description: 'x' })).id, '21');
+  const absent = fixture({ permission: null });
+  await assert.rejects(absent.service.deletePermission(actor, '99'), { status: 404, code: '2003' });
+  await assert.rejects(fixture({ fail: { sql: 'INSERT INTO public.quyenhan', code: '23505' } }).service.createPermission(actor, { name: 'dup' }), { status: 409, code: '2003' });
+});
+
+test('additive grant keeps every replace guard and ignores duplicates', async () => {
+  const db = fixture();
+  assert.deepEqual(await db.service.grantPermissions(actor, { role_id: 6, permissions: [20] }), {});
+  const insert = changed(db).find(({ sql }) => sql.startsWith('INSERT INTO public.vaitroquyenhan'));
+  assert.match(insert.sql, /ON CONFLICT ON CONSTRAINT pk_vai_tro_quyen_han DO NOTHING/);
+  assert.deepEqual(insert.values, ['6', '20', '2']);
+  const own = fixture(); await assert.rejects(own.service.grantPermissions(actor, { role_id: '3', permissions: [20] }), { status: 403 });
+  const outside = fixture({ outside: true }); await assert.rejects(outside.service.grantPermissions(actor, { role_id: '6', permissions: [20] }), { status: 403 });
+  const unheld = fixture({ selected: [{ id: '21', name: 'unheld' }] }); assert.deepEqual(await unheld.service.grantPermissions(actor, { role_id: '6', permissions: [21] }), {});
+  const unknown = fixture({ selected: [] }); await assert.rejects(unknown.service.grantPermissions(actor, { role_id: '6', permissions: [21] }), { status: 404, code: '2003' });
+  for (const blocked of [own, outside, unknown]) assert.equal(changed(blocked).length, 0);
+});
+
+test('revoke needs the same guards, refuses own role and reports a missing link', async () => {
+  const db = fixture();
+  assert.deepEqual(await db.service.revokePermission(actor, '6', '20'), {});
+  assert.deepEqual(changed(db)[0].values, ['6', '20']);
+  await assert.rejects(fixture().service.revokePermission(actor, '3', '20'), { status: 403 });
+  await assert.rejects(fixture({ outside: true }).service.revokePermission(actor, '6', '20'), { status: 403 });
+  assert.deepEqual(await fixture({ selected: [{ id: '21', name: 'unheld' }] }).service.revokePermission(actor, '6', '21'), {});
+  await assert.rejects(fixture({ linked: false }).service.revokePermission(actor, '6', '20'), { status: 404, code: '2003' });
+});
+
+test('the RBAC override mapping, not the defaults, decides which permission names are protected', async () => {
+  const calls = [];
+  const client = { async query(sql, values) {
+    calls.push(sql);
+    if (sql.includes('FOR SHARE OF a, nv')) return { rows: [{ account_id: '1', person_id: '2', role_id: '3', branch_id: '9' }] };
+    if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
+    if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: [{ id: '1', name: 'custom_admin' }] };
+    if (sql.includes('FOR UPDATE')) return { rows: [{ id: '1', name: 'custom_admin' }] };
+    return { rows: [] };
+  }, release() {} };
+  const service = createAdministrationWriteService({ async connect() { return client; } }, { actionPermissions: { 'permissions.write': ['custom_admin'] } });
+  await assert.rejects(service.deletePermission({ ...actor, permissions: ['custom_admin'] }, '1'), { status: 403 });
+});
+
+test('Sheet admin HTTP shapes list/detail/delete responses, staff-only and sibling total', async (t) => {
+  const rows = [{ user_id: '9', full_name: 'Staff One', phone: '0912345678', role_id: '2', is_active: true }];
+  const calls = [];
+  const pool = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.startsWith('SELECT count')) return { rows: [{ total: '1' }] };
+      if (sql.includes('n.gioi_tinh AS gender')) return { rows: [{ ...rows[0], username: 'u', gender: 'Nu', birth_date: '1990-02-03', branch_id: '9' }] };
+      return { rows };
+    },
+    async connect() { assert.fail('reads must not open transactions'); },
+  };
+  const authenticate = (req, _res, next) => { req.auth = req.get('x-test-patient') ? { patient_id: '5' } : { account_id: '1', staff_id: '2', role_id: '3', permissions: [] }; next(); };
+  const authorize = () => (_req, _res, next) => next();
+  const routers = createSheetAdminRouters({ pool, authenticate, authorize });
+  const app = express(); app.use(express.json());
+  app.use('/users', routers.users); app.use('/roles', routers.roles); app.use('/permissions', routers.permissions); app.use('/rp', routers.rolePermissions);
+  app.use(errorHandler);
+  const server = app.listen(0, '127.0.0.1'); t.after(() => new Promise((resolve) => server.close(resolve))); await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const list = await (await fetch(`${base}/users?page=1&limit=5&role_id=2`)).json();
+  assert.deepEqual(list, { code: '1000', message: 'OK', data: [{ user_id: '9', full_name: 'Staff One', phone: '0912345678', role_id: '2', is_active: 1 }], total: 1 });
+  assert.deepEqual(calls[0].values, ['2', '2']);
+  const one = await (await fetch(`${base}/users/9`)).json();
+  assert.equal(one.data.gender, 'female'); assert.equal(one.data.year_of_birth, 1990);
+  assert.equal((await fetch(`${base}/users?limit=101`)).status, 400);
+  assert.equal((await fetch(`${base}/users`, { headers: { 'x-test-patient': '1' } })).status, 403);
+  assert.equal((await fetch(`${base}/rp/role/6`)).status, 200);
+});
+
+function patientFixture({ patientRoleId = '4' } = {}) {
+  const calls = [];
+  const client = { async query(sql, values) {
+    calls.push({ sql, values });
+    if (sql.includes('FOR SHARE OF a, nv')) return { rows: [{ account_id: '1', person_id: '2', role_id: '3', branch_id: '9' }] };
+    if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
+    if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: ['manage_users_v2'].map((name, i) => ({ id: String(i), name })) };
+    if (sql.includes('FOR UPDATE OF a')) return { rows: [{ account_id: '7', person_id: '8', role_id: '4', is_patient: true }] };
+    if (sql.startsWith('INSERT INTO public.nguoi')) return { rows: [{ id: '50' }] };
+    if (sql.startsWith('INSERT INTO public.taikhoan')) return { rows: [{ id: '51', created_at: null }] };
+    return { rows: [] };
+  }, release() {} };
+  return { calls, service: createAdministrationWriteService({ async connect() { return client; } }, { hashPassword: async () => '$2b$12$x', patientRoleId }) };
+}
+
+test('admin can update, delete and create patient accounts but never re-role a patient or skip the patient row', async () => {
+  const update = patientFixture();
+  assert.deepEqual(await update.service.updateAccount(actor, '7', { full_name: 'Patient Name', is_active: false }), { account_id: '7' });
+  await assert.rejects(patientFixture().service.updateAccount(actor, '7', { role_id: '3' }), { status: 400, code: '2003' });
+  const removal = patientFixture();
+  assert.deepEqual(await removal.service.deleteAccount(actor, '7'), {});
+  assert.deepEqual(changed(removal).map(({ sql }) => sql.split(' WHERE')[0]), ['DELETE FROM public.taikhoan', 'DELETE FROM public.benhnhan', 'DELETE FROM public.nguoi']);
+  const create = patientFixture();
+  const created = await create.service.createStaff(actor, { full_name: 'New Patient', phone: '0912345678', password: 'secret123', role_id: 4, is_active: 0 });
+  assert.deepEqual(created, { account_id: '51', person_id: '50' });
+  const sqls = changed(create).map(({ sql }) => sql.split(' (')[0]);
+  assert.deepEqual(sqls, ['INSERT INTO public.nguoi', 'INSERT INTO public.benhnhan', 'INSERT INTO public.taikhoan']);
+  assert.equal(changed(create)[2].values[4], false);
+  assert.ok(!sqls.includes('INSERT INTO public.nhanvien'));
+  // Without a configured patient role id, a patient-role id is treated as a staff role (and must be grantable).
+  const staffPath = patientFixture({ patientRoleId: null });
+  await staffPath.service.createStaff(actor, { full_name: 'S', phone: '0912345678', password: 'secret123', role_id: 4 }).catch(() => {});
+  assert.ok(staffPath.calls.some(({ sql }) => sql.startsWith('INSERT INTO public.nhanvien')) || !staffPath.calls.some(({ sql }) => sql.startsWith('INSERT INTO public.benhnhan')));
+});

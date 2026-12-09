@@ -6,7 +6,7 @@ function isValidNewPassword(value) {
   return typeof value === 'string' &&
     !value.includes('\0') &&
     value.trim().length > 0 &&
-    Buffer.byteLength(value) >= 12 &&
+    Buffer.byteLength(value) >= 6 &&
     Buffer.byteLength(value) <= 72;
 }
 

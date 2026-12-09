@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
 const { createAuthModule } = require('../src/modules/auth/auth');
+const { withSessions } = require('./session-fake');
 
 const PASSWORD = 'fixture-old-password';
 const NEW_PASSWORD = 'fixture-new-password';
@@ -39,7 +40,7 @@ function fixture({ race = false } = {}) {
       assert.fail('Unexpected query');
     },
   };
-  return { account, calls, auth: createAuthModule({ pool, jwtSecret: 'synthetic-profile-test-secret-at-least-32-bytes', actionPermissions: { 'records.read': ['manage_medical_records'] } }) };
+  return { account, calls, auth: createAuthModule({ pool: withSessions(pool), jwtSecret: 'synthetic-profile-test-secret-at-least-32-bytes', actionPermissions: { 'records.read': ['manage_medical_records'] } }) };
 }
 
 test('own-profile patch updates only authenticated person and returns a safe refreshed DTO', async () => {

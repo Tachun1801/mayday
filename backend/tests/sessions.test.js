@@ -1,0 +1,158 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { createAuthModule } = require('../src/modules/auth/auth');
+
+const SECRET = 'synthetic-session-test-secret-at-least-32-bytes';
+const PASSWORD = 'fixture-only-password';
+const HASH = bcrypt.hashSync(PASSWORD, 4);
+const sha = (value) => createHash('sha256').update(value).digest('hex');
+
+function fixture({ rotate = 'OK', active = true, revokeThrows = null, createThrows = null } = {}) {
+  const account = {
+    account_id: '12', person_id: '34', username: 'fixture', full_name: 'Synthetic Fixture Person', phone: '0912345678', role_id: '4',
+    branch_id: null, staff_id: null, patient_id: '34', password_hash: HASH, is_active: true, permissions: [],
+  };
+  const state = { created: [], rotated: [], revoked: [], tokens: new Map(), status: rotate, active };
+  const pool = {
+    async query(sql, params) {
+      if (/fn_tao_phien_dang_nhap/.test(sql)) {
+        if (createThrows) throw createThrows;
+        state.created.push(params);
+        state.tokens.set(params[1].toString('hex'), '77');
+        return { rows: [{ session_id: '77' }] };
+      }
+      if (/fn_lam_moi_refresh_token/.test(sql)) {
+        state.rotated.push(params);
+        if (state.status === 'OK') state.tokens.set(params[1].toString('hex'), '77');
+        return { rows: [{ status: state.status }] };
+      }
+      if (/FROM public.refreshtoken r JOIN/.test(sql)) {
+        const session = state.tokens.get(params[0].toString('hex'));
+        return { rows: session ? [{ session_id: session, account_id: account.account_id }] : [] };
+      }
+      if (/fn_phien_con_hieu_luc/.test(sql)) return { rows: [{ active: state.active }] };
+      if (/fn_thu_hoi_phien/.test(sql)) {
+        if (revokeThrows) throw revokeThrows;
+        state.revoked.push(params);
+        return { rows: [{ revoked: true }] };
+      }
+      const found = sql.includes('lower(a.ten_dang_nhap)') ? params[0].toLowerCase() === account.username : params[0] === account.account_id;
+      return { rows: found ? [{ ...account, permissions: [] }] : [] };
+    },
+  };
+  return { state, account, pool, auth: createAuthModule({ pool, jwtSecret: SECRET }) };
+}
+
+test('login opens a session: stores only the sha256 of a random refresh token, defaults platform to WEB, puts sid in the JWT', async () => {
+  const { auth, state } = fixture();
+  const result = await auth.service.login({ username: 'fixture', password: PASSWORD }, { ip: '203.0.113.9' });
+  assert.match(result.refresh_token, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(result.expired, '900');
+  assert.equal(result.expires_in, 900);
+  const [accountId, tokenHash, platform, device, ip] = state.created[0];
+  assert.equal(accountId, '12');
+  assert.equal(tokenHash.toString('hex'), sha(result.refresh_token));
+  assert.equal(platform, 'WEB');
+  assert.equal(device, null);
+  assert.equal(ip, '203.0.113.9');
+  assert.equal(jwt.verify(result.token, SECRET).sid, '77');
+  assert.ok(!JSON.stringify(state.created).includes(result.refresh_token));
+});
+
+test('login accepts platform/device_name, rejects others, and ignores a non-IP client address', async () => {
+  const { auth, state } = fixture();
+  await auth.service.login({ username: 'fixture', password: PASSWORD, platform: 'ANDROID', device_name: '  Pixel 8 ' }, { ip: 'not-an-ip' });
+  assert.deepEqual(state.created[0].slice(2), ['ANDROID', 'Pixel 8', null]);
+  for (const bad of [{ platform: 'android' }, { platform: 'LINUX' }, { platform: 5 }, { device_name: '  ' }, { device_name: 'x'.repeat(151) }, { device_name: [] }]) {
+    await assert.rejects(auth.service.login({ username: 'fixture', password: PASSWORD, ...bad }), { status: 400, code: '2003' });
+  }
+  assert.equal(state.created.length, 1);
+});
+
+test('login maps the DB function exception for a locked/missing account to 3007 and rethrows anything else', async () => {
+  const locked = fixture({ createThrows: Object.assign(new Error('locked'), { code: 'P0001' }) });
+  await assert.rejects(locked.auth.service.login({ username: 'fixture', password: PASSWORD }), { status: 401, code: '3007' });
+  const broken = fixture({ createThrows: Object.assign(new Error('down'), { code: '08006' }) });
+  await assert.rejects(broken.auth.service.login({ username: 'fixture', password: PASSWORD }), { code: '08006' });
+});
+
+test('refresh rotates the token and signs a new JWT for the same session', async () => {
+  const { auth, state } = fixture();
+  const login = await auth.service.login({ username: 'fixture', password: PASSWORD });
+  const refreshed = await auth.service.refreshToken({ refresh_token: login.refresh_token }, { ip: '198.51.100.4' });
+  assert.notEqual(refreshed.refresh_token, login.refresh_token);
+  assert.equal(refreshed.expired, '900');
+  assert.equal(jwt.verify(refreshed.token, SECRET).sid, '77');
+  const [oldHash, newHash, ip] = state.rotated[0];
+  assert.equal(oldHash.toString('hex'), sha(login.refresh_token));
+  assert.equal(newHash.toString('hex'), sha(refreshed.refresh_token));
+  assert.equal(ip, '198.51.100.4');
+  assert.equal((await auth.service.authenticate(refreshed.token)).sessionId, '77');
+});
+
+test('refresh validates input before touching the database', async () => {
+  const { auth, state } = fixture();
+  const run = (body) => auth.service.refreshToken(body);
+  await assert.rejects(run(undefined), { status: 400, code: '2001' });
+  await assert.rejects(run({}), { status: 400, code: '2001' });
+  await assert.rejects(run({ refresh_token: '' }), { status: 400, code: '2001' });
+  await assert.rejects(run({ refresh_token: 5 }), { status: 400, code: '2002' });
+  await assert.rejects(run([]), { status: 400, code: '2002' });
+  await assert.rejects(run({ refresh_token: 'short' }), { status: 400, code: '2003' });
+  await assert.rejects(run({ refresh_token: 'a'.repeat(43), extra: 1 }), { status: 400, code: '2003' });
+  assert.equal(state.rotated.length, 0);
+});
+
+test('refresh maps every DB status; a reuse revocation is a single autocommit call that is never rolled back', async () => {
+  const token = 'A'.repeat(43);
+  for (const [status, expected] of [['KHONG_HOP_LE', '3001'], ['DA_THU_HOI', '3001'], ['TAI_SU_DUNG', '3001'], ['HET_HAN', '3002']]) {
+    const { auth, state } = fixture({ rotate: status });
+    await assert.rejects(auth.service.refreshToken({ refresh_token: token }), { status: 401, code: expected });
+    assert.equal(state.rotated.length, 1, `${status}: exactly one DB call, no transaction wrapper around it`);
+  }
+});
+
+test('authentication rejects tokens without a session id and tokens whose session is revoked', async () => {
+  const { auth, account, state } = fixture();
+  const login = await auth.service.login({ username: 'fixture', password: PASSWORD });
+  await auth.service.authenticate(login.token);
+  const claims = jwt.verify(login.token, SECRET);
+  const legacy = jwt.sign({ credential_version: claims.credential_version }, SECRET, {
+    algorithm: 'HS256', issuer: 'mayday', audience: 'mayday-clients', subject: account.account_id, expiresIn: 60,
+  });
+  await assert.rejects(auth.service.authenticate(legacy), { status: 401, code: '3001' });
+  state.active = false;
+  await assert.rejects(auth.service.authenticate(login.token), { status: 401, code: '3001' });
+});
+
+test('logout revokes the current session as DANG_XUAT by the caller, and maps a permission exception to 3101', async () => {
+  const { auth, state } = fixture();
+  const login = await auth.service.login({ username: 'fixture', password: PASSWORD });
+  const { principal, sessionId } = await auth.service.authenticate(login.token);
+  assert.deepEqual(await auth.service.logout(principal, sessionId), {});
+  assert.deepEqual(state.revoked[0], ['77', '12', '34']);
+  const denied = fixture({ revokeThrows: Object.assign(new Error('no right'), { code: 'P0001' }) });
+  await assert.rejects(denied.auth.service.logout({ account_id: '12', person_id: '34' }, '77'), { status: 403, code: '3101' });
+});
+
+test('HTTP: refresh-token needs no Authorization header, logout does, and both are writes', async (t) => {
+  const { createApp } = require('../src/app/app');
+  const { once } = require('node:events');
+  const f = fixture();
+  const server = createApp({ pool: f.pool, databaseWriteEnabled: true, authConfig: { jwtSecret: SECRET, patientSignupRoleId: '4' } }).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+  const post = (path, body, headers = {}) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const login = await (await post('/login', { username: 'fixture', password: PASSWORD })).json();
+  assert.equal(login.code, '1000');
+  const refreshed = await (await post('/refresh-token', { refresh_token: login.data.refresh_token })).json();
+  assert.equal(refreshed.code, '1000');
+  assert.ok(refreshed.data.token && refreshed.data.refresh_token);
+  assert.equal((await post('/logout', {})).status, 401);
+  const out = await (await post('/logout', {}, { Authorization: `Bearer ${refreshed.data.token}` })).json();
+  assert.deepEqual(out, { code: '1000', message: 'Đăng xuất thành công', data: {} });
+});

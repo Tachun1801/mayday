@@ -6,12 +6,13 @@
 |---|---|
 | [Trạng thái dự án](project-report.md) | Chức năng đã có, chưa hỗ trợ và giới hạn nghiệm thu |
 | [API hiện hành](current-api.md) | Route, payload/response, kiểu dữ liệu và quyền |
-| [Bản đồ schema](project-schema-map.md) | 44 bảng, view và quan hệ chính; [DDL baseline](mayday.sql) chỉ có cấu trúc, không được import vào DB chung |
+| [Bản đồ schema](project-schema-map.md) | 46 bảng, view và quan hệ chính; [DDL baseline](mayday.sql) chỉ có cấu trúc, không được import vào DB chung |
 | [Ranh giới database](database-boundaries.md) | Ownership, cách ly nhóm và persistence còn thiếu |
 | [Quy tắc nghiệp vụ](clinical-policy.md) | Workflow/CAP/MAN/UAS, quyết định đã chốt và phần chuyên môn còn pending |
 | [Bản đồ trường tự khai](self-report-field-map.md) | Field API → bảng/cột thật và phần chưa có persistence |
 | [Đối chiếu yêu cầu](requirements-traceability.md) | Yêu cầu → code/test và đầu mối quyết định |
-| [Kiểm thử](testing.md) | Bộ 173 API case, unit/browser, kết quả và cách chạy |
+| [Kiểm thử](testing.md) | Bộ 173 API case, unit/browser, kết quả và cách chạy (cập nhật 08/12) |
+| [slide-gaps](slide-gaps.md) | API theo slide/Sheet chưa làm hoặc khác Sheet, và lý do |
 | [Vận hành](production-runbook.md) | Cấu hình local/hosting, DB guard, preflight và xử lý lỗi |
 | [Context](context/README.md) | Kiến trúc, domain, bảo mật và nguồn đề bài |
 

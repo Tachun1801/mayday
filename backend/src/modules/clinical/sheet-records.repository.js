@@ -1,0 +1,80 @@
+// SQL for the slide-5 adapter over hosobenhan/phienkham/nguoi/benhnhan. Functions take a pool or a transaction client.
+// DB has no assigned_doctor/created_by/template/instructions/completed_at columns, so:
+//   assigned_doctor_id = doctor of the first visit; instructions = latest visit dan_do;
+//   created_at = first-exam time or first visit date. Status: draft without a visit = pending; draft with a visit = in_progress.
+const { createConsultationTxRepositories } = require('./consultation.repository');
+
+const VISIT = 'FROM public.phienkham v WHERE v.ma_ho_so = h.ma_ho_so';
+const STATUS = `CASE WHEN h.trang_thai = 'draft' AND NOT EXISTS (SELECT 1 ${VISIT}) THEN 'pending'
+  WHEN h.trang_thai = 'draft' THEN 'in_progress' ELSE h.trang_thai END`;
+const RECORD = `SELECT h.ma_ho_so::text AS medical_record_id, h.ma_benh_nhan::text AS patient_id,
+  (SELECT v.ma_bac_si::text ${VISIT} ORDER BY v.lan_kham_thu, v.ma_phien_kham LIMIT 1) AS assigned_doctor_id,
+  ${STATUS} AS status, h.loai_benh_an AS record_type, n.ho_ten AS patient_name,
+  (SELECT v.dan_do ${VISIT} AND v.dan_do IS NOT NULL ORDER BY v.lan_kham_thu DESC, v.ma_phien_kham DESC LIMIT 1) AS instructions,
+  COALESCE(h.thoi_diem_kham_lan_dau, (SELECT min(v.ngay_kham)::timestamptz ${VISIT})) AS created_at
+  FROM public.hosobenhan h JOIN public.nguoi n ON n.ma_nguoi = h.ma_benh_nhan`;
+
+async function searchPatients(db, { word, gender, minYear, maxYear, limit, offset }) {
+  const values = [], where = [];
+  if (word) { values.push(`%${word.replace(/[\\%_]/g, '\\$&')}%`); where.push(`(n.ho_ten ILIKE $${values.length} ESCAPE '\\' OR n.so_dien_thoai ILIKE $${values.length} ESCAPE '\\')`); }
+  if (gender === 'other') where.push('n.gioi_tinh IS NULL');
+  else if (gender !== undefined) { values.push(gender === 'male' ? 'Nam' : 'Nu'); where.push(`n.gioi_tinh = $${values.length}`); }
+  if (minYear) { values.push(minYear, maxYear); where.push(`n.ngay_sinh >= make_date($${values.length - 1}::int, 1, 1) AND n.ngay_sinh < make_date($${values.length}::int + 1, 1, 1)`); }
+  values.push(limit, offset);
+  return (await db.query(`SELECT n.ma_nguoi::text AS user_id, n.ho_ten AS full_name, n.so_dien_thoai AS phone, n.gioi_tinh AS gender,
+    EXTRACT(year FROM n.ngay_sinh)::int AS year_of_birth, count(*) OVER()::text AS total_records
+    FROM public.benhnhan p JOIN public.nguoi n ON n.ma_nguoi = p.ma_benh_nhan ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ORDER BY n.ma_nguoi LIMIT $${values.length - 1} OFFSET $${values.length}`, values)).rows;
+}
+
+async function listRecords(db, { status, patientId, limit, offset }) {
+  const values = [], where = [];
+  if (status !== undefined) { values.push(status); where.push(`r.status = $${values.length}`); }
+  if (patientId !== undefined) { values.push(patientId); where.push(`r.patient_id = $${values.length}`); }
+  values.push(limit, offset);
+  return (await db.query(`SELECT r.* FROM (${RECORD}) r ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ORDER BY r.medical_record_id::bigint DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values)).rows;
+}
+
+async function recordsOfPatient(db, patientId) {
+  return (await db.query(`SELECT r.* FROM (${RECORD}) r WHERE r.patient_id = $1 ORDER BY r.created_at DESC NULLS LAST, r.medical_record_id::bigint DESC LIMIT 1000`, [patientId])).rows;
+}
+
+async function readRecord(db, id) {
+  return (await db.query(`${RECORD} WHERE h.ma_ho_so = $1`, [id])).rows[0] || null;
+}
+
+// has_visit is read in a separate statement: inside the FOR UPDATE select it would use the pre-lock snapshot and miss a visit
+// inserted by a concurrent legacy accept (which never updates the hosobenhan row).
+async function lockRecord(client, id) {
+  const row = (await client.query(`SELECT h.ma_ho_so::text AS id, h.ma_benh_nhan::text AS patient_id, h.loai_benh_an AS kind,
+    h.trang_thai AS status FROM public.hosobenhan h WHERE h.ma_ho_so = $1 FOR UPDATE OF h`, [id])).rows[0];
+  if (!row) return null;
+  return { ...row, has_visit: (await client.query('SELECT 1 FROM public.phienkham v WHERE v.ma_ho_so = $1 LIMIT 1', [id])).rows.length > 0 };
+}
+
+async function isAssigned(client, id, staffId) {
+  return (await client.query('SELECT 1 FROM public.phienkham WHERE ma_ho_so = $1 AND ma_bac_si = $2 LIMIT 1', [id, staffId])).rows.length > 0;
+}
+
+async function createFirstVisit(client, { recordId, staffId, kind, date }) {
+  await createConsultationTxRepositories(client).visits.createInitial({ recordId, staffId, kind, date, roomId: null });
+  await client.query("UPDATE public.hosobenhan SET trang_thai = 'in_progress', thoi_diem_kham_lan_dau = COALESCE(thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP) WHERE ma_ho_so = $1", [recordId]);
+}
+
+async function setRecordStatus(client, id, status) {
+  await client.query(`UPDATE public.hosobenhan SET trang_thai = $2, thoi_diem_kham_lan_dau = CASE WHEN trang_thai = 'draft'
+    THEN COALESCE(thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP) ELSE thoi_diem_kham_lan_dau END WHERE ma_ho_so = $1`, [id, status]);
+}
+
+async function setLatestInstructions(client, id, staffId, instructions) {
+  await client.query(`UPDATE public.phienkham SET dan_do = $3 WHERE ma_phien_kham = (SELECT ma_phien_kham FROM public.phienkham
+    WHERE ma_ho_so = $1 AND ma_bac_si = $2 ORDER BY lan_kham_thu DESC, ma_phien_kham DESC LIMIT 1)`, [id, staffId, instructions]);
+}
+
+async function deleteRecord(client, id, kind) {
+  await client.query(`DELETE FROM public.${kind === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman'} WHERE ma_ho_so = $1`, [id]);
+  await client.query('DELETE FROM public.hosobenhan WHERE ma_ho_so = $1', [id]);
+}
+
+module.exports = { searchPatients, listRecords, recordsOfPatient, readRecord, lockRecord, isAssigned, createFirstVisit, setRecordStatus, setLatestInstructions, deleteRecord };

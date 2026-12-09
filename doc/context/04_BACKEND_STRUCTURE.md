@@ -11,9 +11,11 @@ Express/CommonJS; source thực tế được mô tả ở [backend/src](../../b
 | modules/auth | Signup/login, principal, own profile/password |
 | modules/clinical | Patient/record/visit, history, RX/labs/UAS/lesions, facilities/catalog |
 | modules/administration | Same-branch staff và role/permission management |
-| modules/media | Private upload/metadata/binary access, Cloudinary adapter |
+| modules/media | Private upload/metadata/binary access, Cloudinary adapter, shared upload limiter (`capacity.js`), multipart upload (`multer`) |
 | shared | Controlled errors/HTTP handler, account limiter |
 | scripts, tests | CLI opt-in và node:test bằng doubles |
+
+Các route theo Sheet/slide (`/uas7-scores`, `/prescriptions`, `/image-attachments`, `/lesion-*`, `/branches`...) nằm trong file `sheet-*.{routes,controller,service,repository,validation,mapper}.js` cạnh module tương ứng, bọc service cũ; route web cũ giữ nguyên.
 
 Routes chọn middleware/action; controller dịch HTTP; service giữ workflow/scope/transaction; repository giữ SQL tham số; validation giới hạn input. Một số read/auth handlers hiện nằm ngay routes, không giả tất cả đã tách controller. Không nhận generated/owner/status tùy ý hoặc đưa raw DB errors ra client.
 

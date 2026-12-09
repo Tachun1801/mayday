@@ -52,6 +52,292 @@ END;
 $$;
 
 
+--
+-- Name: fn_don_dep_refresh_token(interval); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_don_dep_refresh_token(p_giu_lai interval DEFAULT '7 days'::interval) RETURNS integer
+    LANGUAGE sql
+    AS $$
+    WITH da_xoa AS (
+        DELETE FROM public.refreshtoken r
+        USING public.phiendangnhap p
+        WHERE p.ma_phien_dang_nhap = r.ma_phien_dang_nhap
+          AND (p.thoi_diem_thu_hoi < clock_timestamp() - p_giu_lai
+               OR p.thoi_diem_het_han < clock_timestamp() - p_giu_lai)
+        RETURNING 1
+    )
+    SELECT count(*)::INTEGER FROM da_xoa;
+$$;
+
+
+--
+-- Name: fn_kiem_tra_quyen_thu_hoi(bigint,bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_kiem_tra_quyen_thu_hoi(p_ma_tai_khoan bigint, p_ma_nguoi_thu_hoi bigint) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF p_ma_nguoi_thu_hoi IS NULL THEN
+        RAISE EXCEPTION 'Thu hồi thủ công phải ghi nhận người thu hồi';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM public.taikhoan
+        WHERE ma_tai_khoan = p_ma_tai_khoan AND ma_nguoi = p_ma_nguoi_thu_hoi
+    ) THEN
+        RETURN;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.taikhoan t
+        JOIN public.vaitroquyenhan vq ON vq.ma_vai_tro = t.ma_vai_tro
+        JOIN public.quyenhan q ON q.ma_quyen_han = vq.ma_quyen_han
+        WHERE t.ma_nguoi = p_ma_nguoi_thu_hoi
+          AND t.trang_thai_hoat_dong
+          AND q.ten_quyen_han = 'THU_HOI_PHIEN_DANG_NHAP'
+    ) THEN
+        RAISE EXCEPTION 'Người % không có quyền thu hồi phiên của tài khoản %',
+            p_ma_nguoi_thu_hoi, p_ma_tai_khoan;
+    END IF;
+END;
+$$;
+
+
+--
+-- Name: fn_lam_moi_refresh_token(bytea,bytea,inet,interval); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_lam_moi_refresh_token(p_hash_cu bytea, p_hash_moi bytea, p_ip inet DEFAULT NULL::inet, p_an_han interval DEFAULT '00:00:30'::interval) RETURNS text
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    v_token     public.refreshtoken%ROWTYPE;
+    v_phien     public.phiendangnhap%ROWTYPE;
+    v_thoi_han  INTERVAL;
+    v_ma_truoc  BIGINT;
+    v_bay_gio   TIMESTAMPTZ := clock_timestamp();
+BEGIN
+    SELECT p.* INTO v_phien
+    FROM public.phiendangnhap p
+    WHERE p.ma_phien_dang_nhap = (
+        SELECT r.ma_phien_dang_nhap FROM public.refreshtoken r
+        WHERE r.token_hash = p_hash_cu
+    )
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN 'KHONG_HOP_LE';
+    END IF;
+
+    SELECT * INTO v_token FROM public.refreshtoken WHERE token_hash = p_hash_cu;
+    IF NOT FOUND THEN
+        RETURN 'KHONG_HOP_LE';
+    END IF;
+
+    IF v_phien.thoi_diem_thu_hoi IS NOT NULL THEN
+        RETURN 'DA_THU_HOI';
+    END IF;
+
+    SELECT v.thoi_han_refresh_token INTO v_thoi_han
+    FROM public.taikhoan t
+    JOIN public.vaitro v ON v.ma_vai_tro = t.ma_vai_tro
+    WHERE t.ma_tai_khoan = v_phien.ma_tai_khoan AND t.trang_thai_hoat_dong;
+    IF NOT FOUND THEN
+        RETURN 'DA_THU_HOI';
+    END IF;
+
+    IF v_phien.thoi_diem_het_han <= v_bay_gio THEN
+        RETURN 'HET_HAN';
+    END IF;
+
+    IF v_token.thoi_diem_da_su_dung IS NULL THEN
+        IF v_token.thoi_diem_het_han <= v_bay_gio THEN
+            RETURN 'HET_HAN';
+        END IF;
+        UPDATE public.refreshtoken SET thoi_diem_da_su_dung = v_bay_gio
+        WHERE ma_refresh_token = v_token.ma_refresh_token;
+        v_ma_truoc := v_token.ma_refresh_token;
+    ELSE
+        SELECT ma_refresh_token INTO v_ma_truoc
+        FROM public.refreshtoken
+        WHERE ma_token_truoc = v_token.ma_refresh_token
+          AND thoi_diem_da_su_dung IS NULL;
+
+        IF v_ma_truoc IS NOT NULL
+           AND v_bay_gio - v_token.thoi_diem_da_su_dung <= p_an_han THEN
+            UPDATE public.refreshtoken SET thoi_diem_da_su_dung = v_bay_gio
+            WHERE ma_refresh_token = v_ma_truoc;
+        ELSE
+            UPDATE public.phiendangnhap
+            SET thoi_diem_thu_hoi = v_bay_gio, ly_do_thu_hoi = 'TAI_SU_DUNG'
+            WHERE ma_phien_dang_nhap = v_phien.ma_phien_dang_nhap;
+            RETURN 'TAI_SU_DUNG';
+        END IF;
+    END IF;
+
+    INSERT INTO public.refreshtoken
+        (ma_phien_dang_nhap, ma_token_truoc, token_hash, thoi_diem_het_han)
+    VALUES
+        (v_phien.ma_phien_dang_nhap, v_ma_truoc, p_hash_moi,
+         LEAST(v_bay_gio + v_thoi_han, v_phien.thoi_diem_het_han));
+
+    UPDATE public.phiendangnhap
+    SET thoi_diem_hoat_dong_cuoi = v_bay_gio,
+        dia_chi_ip_cuoi = coalesce(p_ip, dia_chi_ip_cuoi)
+    WHERE ma_phien_dang_nhap = v_phien.ma_phien_dang_nhap;
+
+    RETURN 'OK';
+END;
+$$;
+
+
+--
+-- Name: fn_phien_con_hieu_luc(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_phien_con_hieu_luc(p_ma_phien bigint) RETURNS boolean
+    LANGUAGE sql
+    STABLE
+    AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.phiendangnhap p
+        JOIN public.taikhoan t ON t.ma_tai_khoan = p.ma_tai_khoan
+        WHERE p.ma_phien_dang_nhap = p_ma_phien
+          AND p.thoi_diem_thu_hoi IS NULL
+          AND p.thoi_diem_het_han > clock_timestamp()
+          AND t.trang_thai_hoat_dong
+    );
+$$;
+
+
+--
+-- Name: fn_tao_phien_dang_nhap(bigint,bytea,text,text,inet); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_tao_phien_dang_nhap(p_ma_tai_khoan bigint, p_token_hash bytea, p_nen_tang text, p_ten_thiet_bi text DEFAULT NULL::text, p_ip inet DEFAULT NULL::inet) RETURNS bigint
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    v_thoi_han   INTERVAL;
+    v_tuyet_doi  INTERVAL;
+    v_ma_phien   BIGINT;
+    v_bay_gio    TIMESTAMPTZ;
+BEGIN
+    IF p_nen_tang IS NULL THEN
+        RAISE EXCEPTION 'Phải truyền nền tảng: ANDROID, IOS hoặc WEB';
+    END IF;
+
+    SELECT v.thoi_han_refresh_token, v.han_tuyet_doi_phien
+    INTO v_thoi_han, v_tuyet_doi
+    FROM public.taikhoan t
+    JOIN public.vaitro v ON v.ma_vai_tro = t.ma_vai_tro
+    WHERE t.ma_tai_khoan = p_ma_tai_khoan AND t.trang_thai_hoat_dong
+    FOR SHARE OF t;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Tài khoản % không tồn tại hoặc đã bị khóa', p_ma_tai_khoan;
+    END IF;
+
+    v_bay_gio := clock_timestamp();
+
+    INSERT INTO public.phiendangnhap
+        (ma_tai_khoan, nen_tang, ten_thiet_bi, dia_chi_ip_cuoi,
+         thoi_diem_tao, thoi_diem_hoat_dong_cuoi, thoi_diem_het_han)
+    VALUES
+        (p_ma_tai_khoan, p_nen_tang, p_ten_thiet_bi, p_ip,
+         v_bay_gio, v_bay_gio, v_bay_gio + v_tuyet_doi)
+    RETURNING ma_phien_dang_nhap INTO v_ma_phien;
+
+    INSERT INTO public.refreshtoken (ma_phien_dang_nhap, token_hash, thoi_diem_het_han)
+    VALUES (v_ma_phien, p_token_hash, v_bay_gio + v_thoi_han);
+
+    RETURN v_ma_phien;
+END;
+$$;
+
+
+--
+-- Name: fn_thu_hoi_moi_phien(bigint,text,bigint,bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_thu_hoi_moi_phien(p_ma_tai_khoan bigint, p_ly_do text, p_ma_nguoi_thu_hoi bigint, p_giu_phien bigint DEFAULT NULL::bigint) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    v_so_phien INTEGER;
+BEGIN
+    IF p_ly_do IS NULL OR p_ly_do NOT IN ('DANG_XUAT', 'MAT_THIET_BI', 'QUAN_TRI') THEN
+        RAISE EXCEPTION 'Lý do % không dùng cho thu hồi thủ công', p_ly_do;
+    END IF;
+    PERFORM public.fn_kiem_tra_quyen_thu_hoi(p_ma_tai_khoan, p_ma_nguoi_thu_hoi);
+
+    UPDATE public.phiendangnhap
+    SET thoi_diem_thu_hoi = clock_timestamp(),
+        ly_do_thu_hoi     = p_ly_do,
+        ma_nguoi_thu_hoi  = p_ma_nguoi_thu_hoi
+    WHERE ma_tai_khoan = p_ma_tai_khoan
+      AND thoi_diem_thu_hoi IS NULL
+      AND ma_phien_dang_nhap IS DISTINCT FROM p_giu_phien;
+    GET DIAGNOSTICS v_so_phien = ROW_COUNT;
+    RETURN v_so_phien;
+END;
+$$;
+
+
+--
+-- Name: fn_thu_hoi_phien(bigint,bigint,text,bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_thu_hoi_phien(p_ma_phien bigint, p_ma_tai_khoan bigint, p_ly_do text, p_ma_nguoi_thu_hoi bigint) RETURNS boolean
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF p_ly_do IS NULL OR p_ly_do NOT IN ('DANG_XUAT', 'MAT_THIET_BI', 'QUAN_TRI') THEN
+        RAISE EXCEPTION 'Lý do % không dùng cho thu hồi thủ công', p_ly_do;
+    END IF;
+    PERFORM public.fn_kiem_tra_quyen_thu_hoi(p_ma_tai_khoan, p_ma_nguoi_thu_hoi);
+
+    UPDATE public.phiendangnhap
+    SET thoi_diem_thu_hoi = clock_timestamp(),
+        ly_do_thu_hoi     = p_ly_do,
+        ma_nguoi_thu_hoi  = p_ma_nguoi_thu_hoi
+    WHERE ma_phien_dang_nhap = p_ma_phien
+      AND ma_tai_khoan = p_ma_tai_khoan
+      AND thoi_diem_thu_hoi IS NULL;
+    RETURN FOUND;
+END;
+$$;
+
+
+--
+-- Name: fn_thu_hoi_phien_theo_tai_khoan(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_thu_hoi_phien_theo_tai_khoan() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    v_ly_do TEXT;
+BEGIN
+    IF OLD.trang_thai_hoat_dong AND NOT NEW.trang_thai_hoat_dong THEN
+        v_ly_do := 'KHOA_TAI_KHOAN';
+    ELSIF NEW.mat_khau_ma_hoa IS DISTINCT FROM OLD.mat_khau_ma_hoa THEN
+        v_ly_do := 'DOI_MAT_KHAU';
+    ELSE
+        RETURN NEW;
+    END IF;
+
+    UPDATE public.phiendangnhap
+    SET thoi_diem_thu_hoi = clock_timestamp(), ly_do_thu_hoi = v_ly_do
+    WHERE ma_tai_khoan = NEW.ma_tai_khoan AND thoi_diem_thu_hoi IS NULL;
+    RETURN NEW;
+END;
+$$;
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -1539,6 +1825,80 @@ ALTER TABLE public.nhatkyuashangngay ALTER COLUMN ma_nhat_ky_uas ADD GENERATED A
 
 
 --
+-- Name: phiendangnhap; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.phiendangnhap (
+    ma_phien_dang_nhap bigint NOT NULL,
+    ma_tai_khoan bigint NOT NULL,
+    nen_tang character varying(10),
+    ten_thiet_bi character varying(150),
+    dia_chi_ip_cuoi inet,
+    thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_hoat_dong_cuoi timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_het_han timestamp with time zone NOT NULL,
+    thoi_diem_thu_hoi timestamp with time zone,
+    ly_do_thu_hoi text,
+    ma_nguoi_thu_hoi bigint,
+    CONSTRAINT ck_phien_dang_nhap_het_han CHECK ((thoi_diem_het_han > thoi_diem_tao)),
+    CONSTRAINT ck_phien_dang_nhap_hoat_dong CHECK ((thoi_diem_hoat_dong_cuoi >= thoi_diem_tao)),
+    CONSTRAINT ck_phien_dang_nhap_ly_do CHECK ((ly_do_thu_hoi = ANY (ARRAY['DANG_XUAT'::text, 'MAT_THIET_BI'::text, 'TAI_SU_DUNG'::text, 'DOI_MAT_KHAU'::text, 'KHOA_TAI_KHOAN'::text, 'QUAN_TRI'::text]))),
+    CONSTRAINT ck_phien_dang_nhap_nen_tang CHECK (((nen_tang)::text = ANY (ARRAY[('ANDROID'::character varying)::text, ('IOS'::character varying)::text, ('WEB'::character varying)::text]))),
+    CONSTRAINT ck_phien_dang_nhap_thiet_bi CHECK ((btrim((ten_thiet_bi)::text) <> ''::text)),
+    CONSTRAINT ck_phien_dang_nhap_thu_hoi CHECK ((((thoi_diem_thu_hoi IS NULL) AND (ly_do_thu_hoi IS NULL) AND (ma_nguoi_thu_hoi IS NULL)) OR ((thoi_diem_thu_hoi IS NOT NULL) AND (thoi_diem_thu_hoi >= thoi_diem_tao) AND (ly_do_thu_hoi IS NOT NULL))))
+);
+
+
+--
+-- Name: TABLE phiendangnhap; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.phiendangnhap IS 'Mỗi lần đăng nhập trên một thiết bị tạo một phiên; thu hồi phiên để chặn mọi refresh token của phiên. Không nhầm với sanglocbaodongdo.ma_phien_ung_dung.';
+
+
+--
+-- Name: COLUMN phiendangnhap.ma_nguoi_thu_hoi; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.phiendangnhap.ma_nguoi_thu_hoi IS 'Người thu hồi thủ công; NULL khi hệ thống tự thu hồi (tái sử dụng, khóa tài khoản, đổi mật khẩu).';
+
+
+--
+-- Name: COLUMN phiendangnhap.nen_tang; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.phiendangnhap.nen_tang IS 'ANDROID, IOS hoặc WEB. Bắt buộc truyền khi tạo phiên.';
+
+
+--
+-- Name: COLUMN phiendangnhap.thoi_diem_het_han; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.phiendangnhap.thoi_diem_het_han IS 'Hạn tuyệt đối = thoi_diem_tao + vaitro.han_tuyet_doi_phien; hết mốc này bắt buộc đăng nhập lại.';
+
+
+--
+-- Name: COLUMN phiendangnhap.thoi_diem_hoat_dong_cuoi; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.phiendangnhap.thoi_diem_hoat_dong_cuoi IS 'Lần refresh gần nhất; cập nhật bởi fn_lam_moi_refresh_token.';
+
+
+--
+-- Name: phiendangnhap_ma_phien_dang_nhap_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.phiendangnhap ALTER COLUMN ma_phien_dang_nhap ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.phiendangnhap_ma_phien_dang_nhap_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: phienkham; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1811,6 +2171,67 @@ COMMENT ON TABLE public.quyenhan IS 'Danh mục quyền hạn ứng dụng.';
 
 ALTER TABLE public.quyenhan ALTER COLUMN ma_quyen_han ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.quyenhan_ma_quyen_han_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: refreshtoken; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.refreshtoken (
+    ma_refresh_token bigint NOT NULL,
+    ma_phien_dang_nhap bigint NOT NULL,
+    ma_token_truoc bigint,
+    token_hash bytea NOT NULL,
+    thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_het_han timestamp with time zone NOT NULL,
+    thoi_diem_da_su_dung timestamp with time zone,
+    CONSTRAINT ck_refresh_token_da_su_dung CHECK ((thoi_diem_da_su_dung >= thoi_diem_tao)),
+    CONSTRAINT ck_refresh_token_hash_sha256 CHECK ((octet_length(token_hash) = 32)),
+    CONSTRAINT ck_refresh_token_het_han CHECK ((thoi_diem_het_han > thoi_diem_tao)),
+    CONSTRAINT ck_refresh_token_khac_truoc CHECK ((ma_token_truoc <> ma_refresh_token))
+);
+
+
+--
+-- Name: TABLE refreshtoken; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.refreshtoken IS 'Lịch sử refresh token của phiên, hỗ trợ xoay vòng và phát hiện token cũ bị dùng lại; chỉ lưu hash.';
+
+
+--
+-- Name: COLUMN refreshtoken.ma_token_truoc; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.refreshtoken.ma_token_truoc IS 'Token mà token này thay thế khi xoay vòng; dùng cho ân hạn khi client mất phản hồi.';
+
+
+--
+-- Name: COLUMN refreshtoken.thoi_diem_da_su_dung; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.refreshtoken.thoi_diem_da_su_dung IS 'Thời điểm đã dùng token để refresh; NULL = token hiện hành. Gửi lại token đã dùng => tái sử dụng.';
+
+
+--
+-- Name: COLUMN refreshtoken.token_hash; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.refreshtoken.token_hash IS '32 byte SHA-256 của refresh token ngẫu nhiên mạnh; không lưu token gốc.';
+
+
+--
+-- Name: refreshtoken_ma_refresh_token_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.refreshtoken ALTER COLUMN ma_refresh_token ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.refreshtoken_ma_refresh_token_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -2166,6 +2587,32 @@ CREATE VIEW public.v_chukytheodoiuas7 AS
 
 
 --
+-- Name: v_phiendangnhap_hieu_luc; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.v_phiendangnhap_hieu_luc AS
+ SELECT ma_phien_dang_nhap,
+    ma_tai_khoan,
+    nen_tang,
+    ten_thiet_bi,
+    thoi_diem_tao,
+    thoi_diem_hoat_dong_cuoi,
+    dia_chi_ip_cuoi,
+    thoi_diem_het_han
+   FROM phiendangnhap p
+  WHERE ((thoi_diem_thu_hoi IS NULL) AND (thoi_diem_het_han > clock_timestamp()) AND (EXISTS ( SELECT 1
+           FROM refreshtoken r
+          WHERE ((r.ma_phien_dang_nhap = p.ma_phien_dang_nhap) AND (r.thoi_diem_da_su_dung IS NULL) AND (r.thoi_diem_het_han > clock_timestamp())))));
+
+
+--
+-- Name: VIEW v_phiendangnhap_hieu_luc; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON VIEW public.v_phiendangnhap_hieu_luc IS 'Thiết bị đang đăng nhập: chưa thu hồi, chưa quá hạn tuyệt đối, còn token hiện hành chưa hết hạn.';
+
+
+--
 -- Name: VIEW v_chukytheodoiuas7; Type: COMMENT; Schema: public; Owner: -
 --
 
@@ -2183,9 +2630,12 @@ CREATE TABLE public.vaitro (
     mo_ta_vai_tro text,
     thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     thoi_diem_cap_nhat timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_han_refresh_token interval DEFAULT '30 days'::interval NOT NULL,
+    han_tuyet_doi_phien interval DEFAULT '90 days'::interval NOT NULL,
     CONSTRAINT ck_vai_tro_hien_thi CHECK ((btrim((ten_hien_thi)::text) <> ''::text)),
     CONSTRAINT ck_vai_tro_ten CHECK ((btrim((ten_vai_tro)::text) <> ''::text)),
-    CONSTRAINT ck_vai_tro_thoi_gian CHECK ((thoi_diem_cap_nhat >= thoi_diem_tao))
+    CONSTRAINT ck_vai_tro_thoi_gian CHECK ((thoi_diem_cap_nhat >= thoi_diem_tao)),
+    CONSTRAINT ck_vai_tro_thoi_han_phien CHECK (((thoi_han_refresh_token > '00:00:00'::interval) AND (thoi_han_refresh_token <= han_tuyet_doi_phien)))
 );
 
 
@@ -2194,6 +2644,20 @@ CREATE TABLE public.vaitro (
 --
 
 COMMENT ON TABLE public.vaitro IS 'Vai trò hệ thống (Admin, Bác sĩ, ...).';
+
+
+--
+-- Name: COLUMN vaitro.thoi_han_refresh_token; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vaitro.thoi_han_refresh_token IS 'Hạn trượt của refresh token (idle timeout) cho vai trò.';
+
+
+--
+-- Name: COLUMN vaitro.han_tuyet_doi_phien; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vaitro.han_tuyet_doi_phien IS 'Phiên không được kéo dài quá mốc này kể từ lúc đăng nhập, dù xoay vòng.';
 
 
 --
@@ -3420,6 +3884,38 @@ ALTER TABLE ONLY public.vitritonthuong
 
 
 --
+-- Name: phiendangnhap pk_phien_dang_nhap; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.phiendangnhap
+    ADD CONSTRAINT pk_phien_dang_nhap PRIMARY KEY (ma_phien_dang_nhap);
+
+
+--
+-- Name: refreshtoken pk_refresh_token; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refreshtoken
+    ADD CONSTRAINT pk_refresh_token PRIMARY KEY (ma_refresh_token);
+
+
+--
+-- Name: refreshtoken uq_refresh_token_hash; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refreshtoken
+    ADD CONSTRAINT uq_refresh_token_hash UNIQUE (token_hash);
+
+
+--
+-- Name: refreshtoken uq_refresh_token_truoc; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refreshtoken
+    ADD CONSTRAINT uq_refresh_token_truoc UNIQUE (ma_token_truoc);
+
+
+--
 -- Name: idx_anhchup_dot; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3735,6 +4231,41 @@ CREATE UNIQUE INDEX uq_tai_khoan_ten_dang_nhap ON public.taikhoan USING btree (l
 
 
 --
+-- Name: idx_phien_dang_nhap_het_han; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_phien_dang_nhap_het_han ON public.phiendangnhap USING btree (thoi_diem_het_han);
+
+
+--
+-- Name: idx_phien_dang_nhap_nguoi_thu_hoi; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_phien_dang_nhap_nguoi_thu_hoi ON public.phiendangnhap USING btree (ma_nguoi_thu_hoi);
+
+
+--
+-- Name: idx_phien_dang_nhap_tai_khoan; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_phien_dang_nhap_tai_khoan ON public.phiendangnhap USING btree (ma_tai_khoan);
+
+
+--
+-- Name: idx_refresh_token_phien; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_refresh_token_phien ON public.refreshtoken USING btree (ma_phien_dang_nhap);
+
+
+--
+-- Name: uq_refresh_token_chua_su_dung; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_refresh_token_chua_su_dung ON public.refreshtoken USING btree (ma_phien_dang_nhap) WHERE (thoi_diem_da_su_dung IS NULL);
+
+
+--
 -- Name: anhchuptonthuong trg_anhchuptonthuong_cap_nhat; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -3886,6 +4417,13 @@ CREATE TRIGGER trg_vaitro_cap_nhat BEFORE UPDATE ON public.vaitro FOR EACH ROW E
 --
 
 CREATE TRIGGER trg_vitritonthuong_cap_nhat BEFORE UPDATE ON public.vitritonthuong FOR EACH ROW EXECUTE FUNCTION public.fn_cap_nhat_thoi_gian('protect_tao');
+
+
+--
+-- Name: taikhoan trg_taikhoan_thu_hoi_phien; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_taikhoan_thu_hoi_phien AFTER UPDATE OF trang_thai_hoat_dong, mat_khau_ma_hoa ON public.taikhoan FOR EACH ROW EXECUTE FUNCTION public.fn_thu_hoi_phien_theo_tai_khoan();
 
 
 --
@@ -4430,6 +4968,38 @@ ALTER TABLE ONLY public.vaitroquyenhan
 
 ALTER TABLE ONLY public.vaitroquyenhan
     ADD CONSTRAINT fk_vtqh_vai_tro FOREIGN KEY (ma_vai_tro) REFERENCES public.vaitro(ma_vai_tro) ON DELETE CASCADE;
+
+
+--
+-- Name: phiendangnhap fk_phien_dang_nhap_nguoi_thu_hoi; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.phiendangnhap
+    ADD CONSTRAINT fk_phien_dang_nhap_nguoi_thu_hoi FOREIGN KEY (ma_nguoi_thu_hoi) REFERENCES public.nguoi(ma_nguoi) ON DELETE RESTRICT;
+
+
+--
+-- Name: phiendangnhap fk_phien_dang_nhap_tai_khoan; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.phiendangnhap
+    ADD CONSTRAINT fk_phien_dang_nhap_tai_khoan FOREIGN KEY (ma_tai_khoan) REFERENCES public.taikhoan(ma_tai_khoan) ON DELETE RESTRICT;
+
+
+--
+-- Name: refreshtoken fk_refresh_token_phien; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refreshtoken
+    ADD CONSTRAINT fk_refresh_token_phien FOREIGN KEY (ma_phien_dang_nhap) REFERENCES public.phiendangnhap(ma_phien_dang_nhap) ON DELETE RESTRICT;
+
+
+--
+-- Name: refreshtoken fk_refresh_token_truoc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.refreshtoken
+    ADD CONSTRAINT fk_refresh_token_truoc FOREIGN KEY (ma_token_truoc) REFERENCES public.refreshtoken(ma_refresh_token) ON DELETE SET NULL;
 
 
 --

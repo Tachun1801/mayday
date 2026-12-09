@@ -1,4 +1,5 @@
 const { HttpError } = require('../../shared/errors');
+const { isBigintId } = require('../../shared/ids');
 const { isValidNewPassword } = require('../../shared/password-policy');
 function invalid() { return new HttpError(400, '2003', 'Invalid administration request'); }
 function object(value, allowed) {
@@ -11,23 +12,73 @@ function text(value, max, required = false) {
   return value.trim();
 }
 function identifier(value) {
-  if (typeof value !== 'string' || !/^[1-9]\d{0,18}$/.test(value) || BigInt(value) > 9223372036854775807n) throw invalid();
+  // Sheet ids are `int`; JSON clients send numbers. Unsafe integers must arrive as strings.
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) value = String(value);
+  if (!isBigintId(value)) throw invalid();
   return value;
 }
+const STAFF_GENDERS = { Nam: 'Nam', Nu: 'Nu', male: 'Nam', female: 'Nu', other: null };
+function activeFlag(value) {
+  if (value === 1 || value === true) return true;
+  if (value === 0 || value === false) return false;
+  throw invalid();
+}
 function staffInput(body) {
-  object(body, ['username', 'password', 'full_name', 'phone', 'role_id']);
-  const username = text(body.username, 100, true), fullName = text(body.full_name, 150, true);
+  object(body, ['username', 'password', 'full_name', 'phone', 'role_id', 'gender', 'branch_id', 'department_id', 'room_id', 'is_active']);
+  // Sheet `create_staff`: staff do not belong to a department/room in the DDL (nhanvien only has ma_chi_nhanh).
+  if (body.department_id != null || body.room_id != null) throw new HttpError(400, '2003', 'Department/room assignment is not supported by the database schema');
+  for (const key of ['full_name', 'phone', 'password', 'role_id']) if (body[key] == null || body[key] === '') throw new HttpError(400, '2001', 'Missing required parameter');
+  const fullName = text(body.full_name, 150, true);
   if (!isValidNewPassword(body.password) || typeof body.phone !== 'string' || !/^\d{10}$/.test(body.phone)) throw invalid();
-  return { username, password: body.password, full_name: fullName, phone: body.phone, role_id: identifier(body.role_id) };
+  let username = body.phone;
+  if (body.username != null) {
+    username = text(body.username, 100, true);
+    if (/^\d{10}$/.test(username) && username !== body.phone) throw invalid();
+  }
+  if (body.gender != null && !Object.hasOwn(STAFF_GENDERS, body.gender)) throw invalid();
+  return {
+    username, password: body.password, full_name: fullName, phone: body.phone, role_id: identifier(body.role_id),
+    gender: body.gender == null ? null : STAFF_GENDERS[body.gender],
+    branch_id: body.branch_id == null ? null : identifier(body.branch_id),
+    is_active: body.is_active === undefined ? true : activeFlag(body.is_active),
+  };
 }
 function accountPatch(body) {
   object(body, ['full_name', 'gender', 'role_id', 'is_active']);
   if (!Object.keys(body).length) throw invalid();
   const result = {};
   if (Object.hasOwn(body, 'full_name')) result.full_name = text(body.full_name, 150, true);
-  if (Object.hasOwn(body, 'gender')) { if (body.gender !== null && !['Nam', 'Nu'].includes(body.gender)) throw invalid(); result.gender = body.gender; }
+  if (Object.hasOwn(body, 'gender')) {
+    if (body.gender !== null && !Object.hasOwn(STAFF_GENDERS, body.gender)) throw invalid();
+    result.gender = body.gender === null ? null : STAFF_GENDERS[body.gender];
+  }
   if (Object.hasOwn(body, 'role_id')) result.role_id = identifier(body.role_id);
-  if (Object.hasOwn(body, 'is_active')) { if (typeof body.is_active !== 'boolean') throw invalid(); result.is_active = body.is_active; }
+  if (Object.hasOwn(body, 'is_active')) result.is_active = activeFlag(body.is_active);
   return result;
 }
-module.exports = { invalid, object, text, identifier, staffInput, accountPatch };
+function permissionInput(body, partial = false) {
+  object(body, ['name', 'description']);
+  if (partial && !Object.keys(body).length) throw new HttpError(400, '2001', 'Missing required parameter');
+  if (!partial && body.name == null) throw new HttpError(400, '2001', 'Missing required parameter');
+  const result = {};
+  if (!partial || Object.hasOwn(body, 'name')) result.name = text(body.name, 100, true);
+  if (Object.hasOwn(body, 'description')) result.description = text(body.description, 8000);
+  return result;
+}
+function roleInput(body) {
+  object(body, ['name', 'description', 'parent_role_id']);
+  if (body.name == null) throw new HttpError(400, '2001', 'Missing required parameter');
+  // vaitro has no parent column (schema frozen), so a hierarchy cannot be stored.
+  if (body.parent_role_id != null) throw new HttpError(400, '2003', 'parent_role_id is not supported by the database schema');
+  const name = text(body.name, 50, true);
+  return { ten_vai_tro: name, ten_hien_thi: name, mo_ta_vai_tro: text(body.description, 8000) };
+}
+function grantInput(body) {
+  object(body, ['role_id', 'permissions']);
+  if (body.role_id == null || body.permissions == null) throw new HttpError(400, '2001', 'Missing required parameter');
+  if (!Array.isArray(body.permissions) || !body.permissions.length || body.permissions.length > 1000) throw invalid();
+  const ids = body.permissions.map(identifier);
+  if (new Set(ids).size !== ids.length) throw invalid();
+  return { role_id: identifier(body.role_id), permission_ids: ids };
+}
+module.exports = { invalid, object, text, identifier, staffInput, accountPatch, permissionInput, roleInput, grantInput };

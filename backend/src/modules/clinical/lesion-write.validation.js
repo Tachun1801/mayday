@@ -44,4 +44,4 @@ function photo(body, patch = false) {
   if (patch && !Object.keys(result).length) throw invalid();
   return result;
 }
-module.exports = { episode, location, photo };
+module.exports = { episode, location, photo, timestamp };

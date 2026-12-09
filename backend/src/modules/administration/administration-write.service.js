@@ -5,8 +5,13 @@ const { withTransaction } = require('../../database/transaction');
 const validate = require('./administration-write.validation');
 const { createAdministrationWriteRepository } = require('./administration-write.repository');
 const denied = () => new HttpError(403, '3101', 'Permission denied');
-function createAdministrationWriteService(pool, { hashPassword = (password) => bcrypt.hash(password, BCRYPT_COST) } = {}) {
-  async function run(principal, operation) {
+const { DEFAULT_ACTION_PERMISSIONS } = require('../../config/auth');
+// Not found for ids in the path/body of the Sheet admin APIs: the detailed code table has no resource-specific code.
+const missing = (message) => new HttpError(404, '2003', message);
+function createAdministrationWriteService(pool, { hashPassword = (password) => bcrypt.hash(password, BCRYPT_COST), actionPermissions = DEFAULT_ACTION_PERMISSIONS, patientRoleId = null } = {}) {
+  // Permission names that RBAC resolves actions by. Renaming/deleting them would lock admins out; renaming to them would escalate.
+  const protectedNames = new Set(Object.values(actionPermissions).flat());
+  async function run(principal, operation, { referenced = false } = {}) {
     if (!principal?.staff_id || !principal?.account_id || !Array.isArray(principal.permissions)) throw denied();
     const accountId = validate.identifier(String(principal.account_id));
     if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
@@ -22,6 +27,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
         return operation(repository, actor, names);
       });
     } catch (error) {
+      if (referenced && ['23503', '23001'].includes(error.code)) throw new HttpError(409, '2003', 'Resource is still referenced by other data');
       if (['23505', '40P01', '40001'].includes(error.code)) throw new HttpError(409, '2003', 'Administration data changed or conflicts');
       if (['23503', '23514', '23502', '22001'].includes(error.code)) throw validate.invalid();
       throw error;
@@ -38,9 +44,16 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       // Hash only validated input. No passwords/hashes are returned or logged.
       if (!principal?.staff_id) throw denied();
       const hash = await hashPassword(input.password);
+      if (input.branch_id && String(input.branch_id) !== String(principal.branch_id)) throw denied();
+      // Patient role accounts get nguoi + benhnhan + taikhoan (same rows as public signup); everything else is staff.
+      const patient = patientRoleId !== null && input.role_id === String(patientRoleId);
       return run(principal, async (repository, actor, names) => {
+        if (patient) return repository.createPatient(input, hash);
         await grantable(repository, input.role_id, names);
         return repository.createStaff(input, actor, hash);
+      }).catch((error) => {
+        if (error?.status === 409 && error.code === '2003') throw new HttpError(409, '3006', 'User phone or email already exists');
+        throw error;
       });
     },
     async updateAccount(principal, id, body) {
@@ -48,9 +61,14 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       return run(principal, async (repository, actor, names) => {
         if (targetId === actor.account_id && (Object.hasOwn(input, 'role_id') || Object.hasOwn(input, 'is_active'))) throw denied();
         const target = await repository.account(targetId, actor.branch_id);
-        if (!target) throw new HttpError(404, null, 'Staff account not found');
-        await grantable(repository, target.role_id, names);
-        if (input.role_id) await grantable(repository, input.role_id, names);
+        if (!target) throw new HttpError(404, '3007', 'User account not found');
+        if (target.is_patient) {
+          // Patients keep the patient role: giving one a staff role would create an account without a staff row.
+          if (input.role_id) throw new HttpError(400, '2003', 'Role of a patient account cannot be changed');
+        } else {
+          await grantable(repository, target.role_id, names);
+          if (input.role_id) await grantable(repository, input.role_id, names);
+        }
         return repository.updateAccount(target, input);
       });
     },
@@ -58,6 +76,71 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       validate.object(body, ['ten_vai_tro', 'ten_hien_thi', 'mo_ta_vai_tro']);
       const input = { ten_vai_tro: validate.text(body.ten_vai_tro, 50, true), ten_hien_thi: validate.text(body.ten_hien_thi, 100, true), mo_ta_vai_tro: validate.text(body.mo_ta_vai_tro, 8000) };
       return run(principal, (repository) => repository.createRole(input));
+    },
+    // Sheet `POST /api/roles`: name doubles as display name; parent_role_id has no column.
+    async createRoleFromSheet(principal, body) {
+      const input = validate.roleInput(body);
+      return run(principal, (repository) => repository.createRole(input));
+    },
+    async deleteAccount(principal, id) {
+      const targetId = validate.identifier(id);
+      return run(principal, async (repository, actor, names) => {
+        if (targetId === actor.account_id) throw denied();
+        const target = await repository.account(targetId, actor.branch_id);
+        if (!target) throw new HttpError(404, '3007', 'User account not found');
+        if (!target.is_patient) await grantable(repository, target.role_id, names);
+        await repository.deleteAccount(target);
+        return {};
+      }, { referenced: true });
+    },
+    async createPermission(principal, body) {
+      const input = validate.permissionInput(body);
+      return run(principal, (repository) => repository.createPermission(input));
+    },
+    async updatePermission(principal, id, body) {
+      const permissionId = validate.identifier(id), input = validate.permissionInput(body, true);
+      return run(principal, async (repository) => {
+        const current = await repository.permission(permissionId);
+        if (!current) throw missing('Permission not found');
+        if (input.name !== undefined && input.name !== current.name && (protectedNames.has(current.name) || protectedNames.has(input.name))) throw denied();
+        if (!Object.keys(input).length) throw validate.invalid();
+        return repository.updatePermission(permissionId, input);
+      });
+    },
+    async deletePermission(principal, id) {
+      const permissionId = validate.identifier(id);
+      return run(principal, async (repository) => {
+        const current = await repository.permission(permissionId);
+        if (!current) throw missing('Permission not found');
+        if (protectedNames.has(current.name)) throw denied();
+        await repository.deletePermission(permissionId);
+        return {};
+      });
+    },
+    // Additive grant (Sheet `POST /api/role_permissions`): same guards as replacePermissions, duplicates are ignored.
+    async grantPermissions(principal, body) {
+      const input = validate.grantInput(body);
+      return run(principal, async (repository, actor) => {
+        if (input.role_id === actor.role_id) throw denied();
+        if (!await repository.role(input.role_id, true)) throw missing('Role not found');
+        if (await repository.roleHasOtherScope(input.role_id, actor.branch_id)) throw denied();
+        const requested = await repository.permissionIds(input.permission_ids);
+        if (requested.length !== input.permission_ids.length) throw missing('Permission not found');
+        await repository.grantPermissions(input.role_id, input.permission_ids, actor.person_id);
+        return {};
+      });
+    },
+    async revokePermission(principal, roleIdText, permissionIdText) {
+      const roleId = validate.identifier(roleIdText), permissionId = validate.identifier(permissionIdText);
+      return run(principal, async (repository, actor) => {
+        if (roleId === actor.role_id) throw denied();
+        if (!await repository.role(roleId, true)) throw missing('Role not found');
+        if (await repository.roleHasOtherScope(roleId, actor.branch_id)) throw denied();
+        const [permission] = await repository.permissionIds([permissionId]);
+        if (!permission) throw missing('Permission not found');
+        if (!await repository.revokePermission(roleId, permissionId)) throw missing('Role permission not found');
+        return {};
+      });
     },
     async replacePermissions(principal, id, body) {
       const roleId = validate.identifier(id);
@@ -67,7 +150,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       if (new Set(ids).size !== ids.length) throw validate.invalid();
       return run(principal, async (repository, actor, names) => {
         if (roleId === actor.role_id) throw denied();
-        if (!await repository.role(roleId, true)) throw new HttpError(404, null, 'Role not found');
+        if (!await repository.role(roleId, true)) throw missing('Role not found');
         if (await repository.roleHasOtherScope(roleId, actor.branch_id)) throw denied();
         const previous = await repository.permissions(roleId);
         if (!previous.every((permission) => names.has(permission.name))) throw denied();

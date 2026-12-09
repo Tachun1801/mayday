@@ -1,6 +1,7 @@
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { parseEnv } = require('node:util');
+const { isBigintId } = require('../shared/ids');
 
 // Action contracts use configured permission names, never role-name bypasses.
 // Administration name reconciled with the READ ONLY live catalogue on 2026-11-07.
@@ -22,6 +23,7 @@ const DEFAULT_ACTION_PERMISSIONS = Object.freeze({
   'lesions.write': ['manage_medical_records'],
   'accounts.read': ['manage_users_v2'],
   'accounts.write': ['manage_users_v2'],
+  'sessions.revoke': ['THU_HOI_PHIEN_DANG_NHAP'],
   'permissions.read': ['manage_users_v2'],
   'permissions.write': ['manage_users_v2'],
 });
@@ -57,7 +59,7 @@ function readAuthConfig(env = process.env, filePath = resolve(__dirname, '../../
     }
   }
   const patientSignupRoleId = values.PATIENT_SIGNUP_ROLE_ID || undefined;
-  if (patientSignupRoleId && (!/^[1-9]\d{0,18}$/.test(patientSignupRoleId) || BigInt(patientSignupRoleId) > 9223372036854775807n)) throw new Error('PATIENT_SIGNUP_ROLE_ID must be a positive bigint identifier');
+  if (patientSignupRoleId && !isBigintId(patientSignupRoleId)) throw new Error('PATIENT_SIGNUP_ROLE_ID must be a positive bigint identifier');
   return { jwtSecret, actionPermissions, patientSignupRoleId };
 }
 

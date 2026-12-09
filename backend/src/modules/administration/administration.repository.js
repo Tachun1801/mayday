@@ -12,8 +12,60 @@ const QUERIES = Object.freeze({
   },
 });
 
+// All accounts the actor may administer: staff of the actor's branch plus every patient account (patients have no branch).
+const USER_FROM = `public.taikhoan a JOIN public.nguoi n ON n.ma_nguoi = a.ma_nguoi
+  LEFT JOIN public.nhanvien s ON s.ma_nhan_vien = a.ma_nguoi LEFT JOIN public.benhnhan b ON b.ma_benh_nhan = a.ma_nguoi`;
+const USER_SCOPE = `((s.ma_nhan_vien IS NOT NULL AND s.ma_chi_nhanh = (SELECT actor.ma_chi_nhanh FROM public.nhanvien actor WHERE actor.ma_nhan_vien = $1))
+  OR (s.ma_nhan_vien IS NULL AND b.ma_benh_nhan IS NOT NULL))`;
+
 function createAdministrationRepository(pool) {
   return {
+    // Sheet `GET /api/admin/users`: staff of the caller's branch and all patients.
+    async users(staffId, page, limit, roleId) {
+      const values = [staffId], filter = roleId ? ' AND a.ma_vai_tro = $2' : '';
+      if (roleId) values.push(roleId);
+      const [count, items] = await Promise.all([
+        pool.query(`SELECT count(*)::text AS total FROM ${USER_FROM} WHERE ${USER_SCOPE}${filter}`, values),
+        pool.query(`SELECT a.ma_tai_khoan::text AS user_id, n.ho_ten AS full_name, n.so_dien_thoai AS phone,
+            a.ma_vai_tro::text AS role_id, a.trang_thai_hoat_dong AS is_active,
+            CASE WHEN s.ma_nhan_vien IS NULL THEN 'patient' ELSE 'staff' END AS user_type
+          FROM ${USER_FROM} WHERE ${USER_SCOPE}${filter} ORDER BY a.ma_tai_khoan
+          LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, limit, (page - 1) * limit]),
+      ]);
+      return { items: items.rows, total: Number(count.rows[0].total) };
+    },
+    async user(staffId, id) {
+      const { rows } = await pool.query(`SELECT a.ma_tai_khoan::text AS user_id, a.ten_dang_nhap AS username, n.ho_ten AS full_name,
+          n.so_dien_thoai AS phone, a.ma_vai_tro::text AS role_id, a.trang_thai_hoat_dong AS is_active, n.gioi_tinh AS gender,
+          n.ngay_sinh::text AS birth_date, s.ma_chi_nhanh::text AS branch_id, a.ma_nguoi::text AS person_id,
+          (s.ma_nhan_vien IS NULL) AS is_patient
+        FROM ${USER_FROM} WHERE ${USER_SCOPE} AND a.ma_tai_khoan = $2`, [staffId, id]);
+      return rows[0] || null;
+    },
+    async roleList() {
+      const { rows } = await pool.query(`SELECT ma_vai_tro::text AS id, ten_vai_tro AS name, ten_hien_thi AS display_name,
+        mo_ta_vai_tro AS description FROM public.vaitro ORDER BY ma_vai_tro LIMIT 1001`);
+      if (rows.length > 1000) throw new Error('Role list exceeds supported limit');
+      return rows;
+    },
+    async permissionList() {
+      const { rows } = await pool.query(`SELECT ma_quyen_han::text AS id, ten_quyen_han AS name, mo_ta AS description,
+        thoi_diem_tao AS created_at, thoi_diem_cap_nhat AS updated_at FROM public.quyenhan ORDER BY ma_quyen_han LIMIT 1001`);
+      if (rows.length > 1000) throw new Error('Permission list exceeds supported limit');
+      return rows;
+    },
+    async roleExists(roleId) {
+      const { rows } = await pool.query('SELECT 1 FROM public.vaitro WHERE ma_vai_tro = $1', [roleId]);
+      return rows.length > 0;
+    },
+    async rolePermissionDetails(roleId) {
+      const { rows } = await pool.query(`SELECT q.ma_quyen_han::text AS permission_id, q.ten_quyen_han AS name,
+          q.mo_ta AS description, vq.thoi_diem_gan AS assigned_at
+        FROM public.vaitroquyenhan vq JOIN public.quyenhan q ON q.ma_quyen_han = vq.ma_quyen_han
+        WHERE vq.ma_vai_tro = $1 ORDER BY q.ma_quyen_han LIMIT 1001`, [roleId]);
+      if (rows.length > 1000) throw new Error('Role permission list exceeds supported limit');
+      return rows;
+    },
     async rolePermissions(roleId) {
       const { rows } = await pool.query(`SELECT q.ma_quyen_han::text, q.ten_quyen_han, q.nhom_quyen
         FROM public.vaitroquyenhan vq JOIN public.quyenhan q ON q.ma_quyen_han = vq.ma_quyen_han

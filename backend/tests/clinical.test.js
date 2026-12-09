@@ -96,7 +96,7 @@ test('ID substitution blocks child reads and never runs child query', async () =
   }
   assert.equal(calls.length, 3);
   assert.ok(calls.every((call) => call.text.includes('FROM public.hosobenhan h')));
-  await assert.rejects(service.uas({ patient_id: '1' }, '2', pagination({})), (error) => error.status === 404);
+  await assert.rejects(service.uas({ patient_id: '1' }, '2', pagination({})), (error) => error.status === 404 && error.code === '4001');
   assert.ok(calls.every((call) => !call.text.includes('FROM public.nhatkyuashangngay')));
 });
 

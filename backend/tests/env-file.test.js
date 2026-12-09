@@ -46,6 +46,8 @@ test('quoted assignments preserve URI characters rather than treating them as co
     port: 3456,
     databaseEnabled: true,
     databaseWriteEnabled: false,
+    sessionCleanupIntervalMinutes: 0,
+    sessionCleanupRetainDays: 7,
     databaseUrl: uri,
     corsOrigins: [],
     trustProxyHops: 0,

@@ -6,6 +6,7 @@ const { createRecordWorkflowService } = require('../src/modules/clinical/record-
 const { createClinicalRouter } = require('../src/modules/clinical/clinical.routes');
 const { HttpError } = require('../src/shared/errors');
 const { errorHandler } = require('../src/shared/http');
+const { publicCode: pc } = require('../src/shared/response-codes');
 
 // In-memory transaction double with a queued row lock. It models serialized
 // competing operations; it is not a PostgreSQL integration test.
@@ -163,10 +164,10 @@ test('status HTTP route enforces authentication/capability and preserves the env
   assert.equal(db.calls.length, 0);
   const started = await patch('allowed', { status: 'in_progress' });
   assert.equal(started.status, 200);
-  assert.deepEqual(await started.json(), { code: '1000', message: 'OK', data: { id, status: 'in_progress' } });
+  assert.deepEqual(await started.json(), { code: pc('1000'), message: 'OK', data: { id, status: 'in_progress' } });
   const completed = await patch('allowed', { status: 'completed' });
   assert.equal(completed.status, 200);
   const repeated = await patch('allowed', { status: 'completed' });
   assert.equal(repeated.status, 409);
-  assert.deepEqual(await repeated.json(), { code: '4003', message: 'Medical record already completed', data: null });
+  assert.deepEqual(await repeated.json(), { code: pc('4003'), message: 'Medical record already completed', data: null });
 });

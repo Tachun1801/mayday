@@ -4,6 +4,9 @@ import { requestApi } from '../../shared/api/business.js'
 import { isSessionActive, sessionHome } from './session.js'
 import { useSession } from './context.js'
 
+// Sheet `1.2 login` signs in with `phone`; other values are legacy usernames.
+const loginPayload = (login, password) => (/^\d{10}$/.test(login) ? { phone: login, password } : { username: login, password })
+
 export function LoginPage() {
   const location = useLocation()
   const { session, signIn } = useSession()
@@ -34,13 +37,13 @@ export function LoginPage() {
       const result = await requestApi('/auth/login', {
         method: 'POST',
         signal: controller.signal,
-        data: { username: String(form.get('username')).trim(), password: String(form.get('password')) },
+        data: loginPayload(String(form.get('username')).trim(), String(form.get('password'))),
       })
       if (controller.signal.aborted || attemptRef.current !== attemptId || isSessionActive(sessionRef.current)) return
       signIn(result)
     } catch (failure) {
       if (controller.signal.aborted || attemptRef.current !== attemptId || isSessionActive(sessionRef.current)) return
-      setError(failure.status === 401 ? 'Tên đăng nhập hoặc mật khẩu không đúng.' : failure.message)
+      setError(failure.status === 401 ? 'Số điện thoại/tên đăng nhập hoặc mật khẩu không đúng.' : failure.message)
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null
       if (!controller.signal.aborted && attemptRef.current === attemptId) setPending(false)
@@ -51,7 +54,7 @@ export function LoginPage() {
     <p>Phiên đăng nhập chỉ được giữ trong bộ nhớ của trang này. Tải lại trang sẽ cần đăng nhập lại.</p>
     {location.state?.notice && <p role="status">{location.state.notice}</p>}
     <form onSubmit={submit} aria-busy={pending} aria-describedby={error ? 'login-error' : undefined}>
-      <label htmlFor="username">Tên đăng nhập</label>
+      <label htmlFor="username">Số điện thoại hoặc tên đăng nhập</label>
       <input id="username" name="username" autoComplete="username" required maxLength={100} />
       <label htmlFor="password">Mật khẩu</label>
       <input id="password" name="password" type="password" autoComplete="current-password" required />

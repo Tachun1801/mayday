@@ -7,3 +7,10 @@ Mount `/api/v1/admin`: đọc accounts/roles/permissions/mapping, tạo staff/ro
 Bảng: nguoi, nhanvien, taikhoan, chinhanh, vaitro, quyenhan, vaitroquyenhan. Mọi route cần staff; account directory và chỉnh staff giới hạn same-branch. Quyền target/grant phải subset caller, không tự đổi role/active hoặc own-role mapping; chặn role ảnh hưởng patient-only/out-of-branch accounts. Reload/khóa actor/role trong transaction; không hard-delete, branch transfer hay reset password người khác.
 
 Tests: administration.test.js và administration-write.test.js, chạy `npm test` từ backend với fake pool. Không suy quyền clinical từ khả năng quản trị.
+
+### Cấu trúc file của adapter slide 3 và 4
+- `sheet-admin.routes.js` (route) → `sheet-admin.controller.js` → `sheet-admin.service.js` (dạng response, phân trang, chi tiết user) và `administration-write.service.js` (ghi).
+- `facility-admin.routes.js` (route `/branches`, `/departments`, `/rooms`) → `facility-admin.controller.js` → `facility.service.js` (transaction, ánh xạ lỗi) → `facility.repository.js` (SQL) với `facility.definitions.js` (bảng, cột, bộ chuyển đổi trường) và `facility.validation.js` (kiểm tra body, từ chối trường không có cột).
+- Ngoại lệ ghi chú: `sheet-admin.service.js` import `auth/profile.repository` và `auth/profile.service` để dựng chi tiết hồ sơ bệnh nhân (cùng ngoại lệ với clinical).
+- Phiên đăng nhập (`/admin/users/:id/sessions`): `sheet-sessions.service.js` (kiểm tra user nhìn thấy được, map lỗi P0001 → 403/3101) → `sheet-sessions.repository.js` (view `v_phiendangnhap_hieu_luc`, hàm `fn_thu_hoi_phien` / `fn_thu_hoi_moi_phien`). Quyền `sessions.revoke` = `THU_HOI_PHIEN_DANG_NHAP`.
+- Controller: `sheet-admin.controller.js` và `facility-admin.controller.js` đổi request/response sang lời gọi service; file route chỉ còn middleware và khai báo đường dẫn. Express 5 tự chuyển promise bị từ chối sang error handler nên controller không cần try/catch.

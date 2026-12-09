@@ -27,6 +27,7 @@ function createCloudinaryStorage(config, { fetchImpl = fetch, now = () => Math.f
   if (!config) return null;
   const { cloudName, apiKey, apiSecret } = config;
   const base = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image`;
+  const storage = {};
   function locator(publicId, format) { return `cloudinary://${cloudName}/image/authenticated/${publicId}.${format}`; }
   function parse(value) {
     const prefix = `cloudinary://${cloudName}/image/authenticated/`;
@@ -44,7 +45,7 @@ function createCloudinaryStorage(config, { fetchImpl = fetch, now = () => Math.f
     const buffer = await boundedBody(response, 64 * 1024);
     return JSON.parse(buffer.toString('utf8'));
   }
-  return {
+  return Object.assign(storage, {
     newId: () => `mayday/${randomUUID()}`,
     locator,
     async upload(buffer, info, publicId) {
@@ -62,6 +63,14 @@ function createCloudinaryStorage(config, { fetchImpl = fetch, now = () => Math.f
         if (!['ok', 'not found'].includes(result.result)) throw unavailable();
       } catch { throw unavailable(); }
     },
+    // True when this client could manage (download/destroy) the asset behind a stored locator.
+    owns(value) { try { parse(value); return true; } catch { return false; } },
+    // Destroys the asset behind a stored locator; the locator format stays private to this client.
+    async destroyLocator(value) {
+      let publicId;
+      try { ({ publicId } = parse(value)); } catch { throw unavailable(); }
+      return storage.destroy(publicId);
+    },
     async download(value) {
       try {
         const { publicId, format } = parse(value);
@@ -75,6 +84,6 @@ function createCloudinaryStorage(config, { fetchImpl = fetch, now = () => Math.f
         return { buffer, mime };
       } catch { throw unavailable(); }
     },
-  };
+  });
 }
 module.exports = { createCloudinaryStorage, signature, boundedBody };

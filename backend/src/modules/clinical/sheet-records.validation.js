@@ -1,0 +1,39 @@
+const { HttpError } = require('../../shared/errors');
+
+const invalid = (message = 'Invalid parameter value', code = '2003') => new HttpError(400, code, message);
+const RECORD_STATUSES = ['pending', 'in_progress', 'completed', 'cancelled'];
+
+function object(body, allowed) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Request body invalid', '2007');
+  if (Object.keys(body).some((key) => !allowed.includes(key))) throw invalid();
+}
+function year(value) {
+  if (value === undefined || value === '' || value === '0') return null;
+  if (typeof value !== 'string' || !/^\d{4}$/.test(value)) throw invalid();
+  return Number(value);
+}
+// docpat01 query: gender, min_year/max_year (a single year means that exact year).
+function patientSearchFilters(query) {
+  const { gender } = query;
+  if (gender !== undefined && !['male', 'female', 'other'].includes(gender)) throw invalid();
+  let [min, max] = [year(query.min_year), year(query.max_year)];
+  if (min && max && min > max) throw invalid();
+  if (!min || !max || min === max) { min = min || max; max = min; }
+  return { gender, minYear: min, maxYear: max };
+}
+function listStatus(value) {
+  if (value === undefined) return undefined;
+  if (!RECORD_STATUSES.includes(value)) throw invalid('Invalid medical record status', '4009');
+  return value;
+}
+// PUT /:id and PATCH /:id/status bodies: `fields` lists the keys the route accepts, `statuses` the target statuses it allows.
+function closeInput(body, { fields, statuses }) {
+  const { status, instructions } = body ?? {};
+  object(body, fields);
+  if (status == null) throw invalid('Missing required parameter', '2001');
+  if (!statuses.includes(status)) throw invalid('Invalid medical record status', '4009');
+  if (instructions != null && (typeof instructions !== 'string' || instructions.length > 8000 || instructions.includes('\0'))) throw invalid();
+  return { status, instructions };
+}
+
+module.exports = { invalid, object, patientSearchFilters, listStatus, closeInput };

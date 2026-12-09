@@ -7,6 +7,6 @@ Mount `/api/v1/auth`: POST login/signup/change-password, GET/PUT me. Signup ch�
 - `auth.repository.js`: query tham số trên taikhoan/nguoi/nhanvien/benhnhan và vaitro/quyenhan/vaitroquyenhan.
 - `signup.validation/service/repository.js`: kiểm tra input, `BCRYPT_COST = 12`, transaction đăng ký; role từ config, không client.
 
-JWT HS256, issuer mayday, audience mayday-clients, TTL 900s; mỗi request reload active/hash version/quyền. Đổi password dùng conditional update và vô hiệu JWT cũ qua HMAC credential_version. Password mới 12..72 UTF-8 bytes; phone 10 chữ số nhưng không unique. Không trả hash hoặc suy quyền từ role name.
+JWT HS256, issuer mayday, audience mayday-clients, TTL 900s; mỗi request reload active/hash version/quyền. Đổi password dùng conditional update và vô hiệu JWT cũ qua HMAC credential_version. Password mới 6..72 UTF-8 bytes; phone 10 chữ số nhưng không unique. Không trả hash hoặc suy quyền từ role name.
 
-Chưa refresh/per-token logout/OTP; logout Web chỉ xóa memory. Tests: auth, auth-config, auth-profile, signup và patient-web trong `backend/tests/`; chạy `npm test` từ backend, dùng fake pool.
+Từ 08/12 có phiên + refresh token (login/refresh-token/logout trên `phiendangnhap`/`refreshtoken`, mọi thay đổi qua hàm `fn_*` của DB); chưa có OTP. Web tự refresh trước khi hết hạn và gọi logout khi người dùng bấm đăng xuất. Tests: auth, auth-config, auth-profile, signup và patient-web trong `backend/tests/`; chạy `npm test` từ backend, dùng fake pool.

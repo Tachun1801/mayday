@@ -33,8 +33,8 @@ Backend mặc định `http://127.0.0.1:3000`, frontend `http://127.0.0.1:5173`.
 | Endpoint, DTO và quyền | [API hiện hành](doc/current-api.md) |
 | Schema, ownership và giới hạn DB | [Schema map](doc/project-schema-map.md), [ranh giới DB](doc/database-boundaries.md) |
 | Quy tắc lâm sàng và phần cần chốt | [Nghiệp vụ](doc/clinical-policy.md), [bản đồ tự khai](doc/self-report-field-map.md) |
-| Test và báo cáo | [Kiểm thử](doc/testing.md), [API suite](backend/acceptance/api-contract/README.md) |
+| Test và báo cáo | [Kiểm thử](doc/testing.md) |
 | Cấu hình hosting, an toàn trước chia sẻ | [Runbook](doc/production-runbook.md) |
 | Context, yêu cầu và nguồn đề bài | [Tài liệu kỹ thuật](doc/README.md), [context](doc/context/README.md) |
 
-Kiểm tra thường ngày: backend `npm test`, `npm run lint`; frontend `npm test`, `npm run lint`, `npm run build`. Bộ API thật chạy opt-in bằng `npm run test:api`; xem `--list` trước, không chạy vào DB chung. Không đưa secrets, dữ liệu y tế, `.env`, `node_modules`, build hoặc report local vào Git. Quy tắc cho agent nằm ở [AGENTS.md](AGENTS.md).
+Kiểm tra thường ngày: backend `npm test`, `npm run lint`; frontend `npm test`, `npm run lint`, `npm run build`. Bộ `test:api` đã được gỡ (08/12/2026). Không đưa secrets, dữ liệu y tế, `.env`, `node_modules`, build hoặc report local vào Git. Quy tắc cho agent nằm ở [AGENTS.md](AGENTS.md).

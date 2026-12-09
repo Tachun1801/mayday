@@ -1,9 +1,10 @@
 const { HttpError } = require('../../shared/errors');
+const { isBigintId } = require('../../shared/ids');
 const { withTransaction } = require('../../database/transaction');
 const { image, filename } = require('./media.validation');
 const repository = require('./media.repository');
 function id(value) {
-  if (typeof value !== 'string' || !/^[1-9]\d{0,18}$/.test(value) || BigInt(value) > 9223372036854775807n) throw new HttpError(400, '2003', 'Invalid identifier');
+  if (!isBigintId(value)) throw new HttpError(400, '2003', 'Invalid identifier');
   return value;
 }
 function writable(record) {

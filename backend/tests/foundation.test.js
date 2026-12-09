@@ -6,6 +6,7 @@ const { readConfig } = require('../src/config/env');
 const { HttpError } = require('../src/shared/errors');
 const { createErrorHandler } = require('../src/shared/http');
 const { createDatabasePool } = require('../src/database/pool');
+const { publicCode: pc } = require('../src/shared/response-codes');
 
 const absentEnv = '/tmp/mayday-foundation-missing-env-file';
 
@@ -54,7 +55,7 @@ test('HTTP health, missing route and malformed JSON are controlled', async (t) =
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{private-input',
   });
   assert.equal(invalid.status, 400);
-  assert.deepEqual(await invalid.json(), { code: '2007', message: 'Request body invalid', data: null });
+  assert.deepEqual(await invalid.json(), { code: pc('2007'), message: 'Request body invalid', data: null });
   const large = await fetch(`${base}/health`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'x'.repeat(110000) }),
   });
@@ -81,7 +82,7 @@ test('unexpected and 503 errors log only allowlisted metadata and never expose i
     body: { full_name: 'Private Patient' },
   }, response, () => {});
   assert.equal(response.statusCode, 500);
-  assert.deepEqual(response.body, { code: '9901', message: 'Internal server error', data: null });
+  assert.deepEqual(response.body, { code: pc('9901'), message: 'Internal server error', data: null });
   assert.equal(entries.length, 1);
   assert.equal(entries[0].method, 'POST');
   assert.equal(entries[0].route, '/api/v1/medical-records/:param/attachments/:attachmentId/content');
@@ -99,6 +100,7 @@ test('unexpected and 503 errors log only allowlisted metadata and never expose i
   };
   const app = createApp({
     pool,
+    databaseWriteEnabled: true,
     authConfig: { jwtSecret: 'synthetic-foundation-secret-at-least-32-bytes' },
     logger: (entry) => appEntries.push(entry),
     createRequestId: () => 'server-generated-req-1',

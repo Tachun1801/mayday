@@ -1,5 +1,7 @@
 # 08 — API Response Contract and Business Errors
 
+> **Bảng mã response (đổi ngày 08/12/2026, theo thầy):** API trả ra ngoài dùng **bảng gộp** của tab `3. response code` (cột G–L). Các mã 4 chữ số chi tiết còn xuất hiện trong tài liệu này (`3106`, `4001`, `2001`...) là **mã nội bộ** (service, log, unit test); khi trả HTTP chúng được đổi một lần ở `backend/src/shared/response-codes.js`. Bảng đổi: `9992` (không tồn tại) ← 3007, 4001, 4008, 4101, 4103, 4104, 6005, 7001–7003, 8103, 9102 · `9993` ← 3004, 3005 · `9994` (không có dữ liệu) ← 4002, 5001 · `9995` (chưa xác thực người dùng) ← 3008, 3009 · `9996` (đã tồn tại) ← 3006, 4102 · `9998` (token sai) ← 3001, 3002, 3003 · `9999` (exception) ← 9001, 9002, 9901, 9903 · `1001` (lỗi DB) ← 9902 · `1002` (thiếu tham số) ← 2001, 4006, 4007, 5005, 6001, 7004, 7005, 8001, 8002, 8101, 8102, 9101 · `1003` (sai kiểu) ← 2002, 2007, 6002 · `1004` (sai giá trị) ← 2003–2006, 4004, 4009, 5003, 5004, 7006, 7007, 9003 · `1006` ← 6003 · `1007` ← 6007 · `1008` ← 6004 · `1009` (không có quyền truy cập) ← 3101–3106 · `1010` (đã thực hiện trước đó) ← 4003, 4005, 4105, 5002, 6006, 8003. Route lạ có token hợp lệ trả `9992` (chưa có token thì `9998` vì xác thực chạy trước), thân quá lớn `1004`, quá giới hạn tốc độ và CORS `1009`; lỗi 4xx/5xx không có mã nghiệp vụ lấy mã theo HTTP status (415→`1003`, 409→`1010`, 5xx→`9999`). Mất độ chi tiết ở phía client: `3105`/`3106` đều thành `1009`, `3007`/`3008` thành `9992`/`9995`; thông điệp (`message`) vẫn giữ nội dung chi tiết.
+
 ## Contract mới được owner chấp nhận — 2026-11-07
 
 Các write slices DB-first giữ code1000/OK và HTTP201 cho create, HTTP200 cho update/read; bigint string, bool boolean, decimal input string, date YYYY-MM-DD. PATCH chỉ field gửi, null clear nullable. Mã lỗi đã có được tái sử dụng; không tự thêm1001 hoặc blanket-stringify. Exact endpoint payloads/errors tại [current-api](../current-api.md). New create response tối thiểu identifiers; UI không báo thành công/auto retry khi outcome chưa rõ, yêu cầu readback. Các response nguồn cũ có fields không có persistence không được giả nhận/lưu.
@@ -20,7 +22,7 @@ From the detailed API Sheet, typical success/error responses use:
 ```
 
 - `code` is a **string application code**, not the HTTP status. Choose HTTP 2xx/4xx/5xx separately and consistently after inspecting existing contracts.
-- Successful reads usually use `"1000"`. Several create endpoints in slides/endpoint tabs use `"1001"` (Created successfully) **but `1001` is missing from the central response-code tab**. Treat this as a spec issue; don't erase 1001 without resolution.
+- Successful reads usually use `"1000"`. Several create endpoints in slides/endpoint tabs use `"1001"` (Created successfully) **but `1001` is missing from the central response-code tab**. **Resolved by the owner:** the adapters return `1000` even for HTTP 201; `1001` is not used.
 - `message` is an external string. Avoid leaking internal stack traces, SQL, secrets or record contents into it.
 - `data` contains an object or array as specified by each API tab. Do not assume every endpoint returns an identical pagination wrapper.
 - Some endpoints are described as returning IDs/bools as strings. Respect verified endpoint contracts, and transform in a dedicated serializer/FE API adapter.
@@ -105,8 +107,8 @@ From the detailed API Sheet, typical success/error responses use:
 
 - Centralize a code registry in backend; don't hard-code numeric messages in every controller.
 - Test mappings from invalid JWT, missing parameters, nonexistent resources, ownership denial and SQL constraint failure.
-- Confirm whether `1001` is the canonical created code and agree on HTTP 201 behavior.
-- **UAS7 terminology conflict:** some slide sections describe ISS7 as hive count and HSS7 as itch, while the response-code Sheet labels `5003 ISS7 itch` and `5004 HSS7 hive`. Do not codify a clinically misleading label until resolved.
+- `1001` is not used (owner decision): create returns HTTP 201 with code `1000`.
+- **UAS7 terminology conflict:** some slide sections describe ISS7 as hive count and HSS7 as itch, while the response-code Sheet labels `5003 ISS7 itch` and `5004 HSS7 hive`. Resolved: the detailed code table itself labels `5003` as the ISS7 itch score and `5004` as the HSS7 hive score; the API maps `iss7` to `diem_ngua_iss` and `hss7` to `diem_san_phu_hss` and keeps those meanings.
 - The central response-code tab has a **separate unrelated legacy bitmask table in columns F–J**; do not merge those codes (`9992`, etc.) into the DrMayDay application-code registry.
 
 ## Current record workflow HTTP mapping — 2026-11-07

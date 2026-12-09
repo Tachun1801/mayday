@@ -2,7 +2,7 @@
 
 `env.js` kiểm tra `DATABASE_WRITE_ENABLED` chỉ nhận chuỗi `true`/`false`, mặc định false độc lập `DATABASE_ENABLED`. DB-enabled không tự cấp quyền ghi HTTP. Ví dụ public ở `.env.example` giữ false; không đổi env/secret live. Các test HTTP dùng fake pool phải opt-in `createApp({databaseWriteEnabled:true,...})` tường minh nếu kiểm luồng ghi.
 
-Khi DB enabled + write enabled, chỉ cho bản sao `mayday_test_20261129_2238` tại loopback:5432 với app user `mayday_app_20261129_2238`; đích khác fail startup trước khi mở kết nối. Đây là chốt theo bản sao đã xác minh hiện tại, không cấp quyền DDL hoặc tự cho phép DB clone khác. Đổi về shared DB phải tắt cờ ghi; không fallback ngầm nếu local unavailable.
+Từ 08/12/2026 DB riêng đã được bỏ: backend trỏ DB chung và không còn khóa theo đích kết nối. Ghi dữ liệu (không đổi cấu trúc) vẫn cần bật `DATABASE_WRITE_ENABLED=true` tường minh; `.env` mặc định giữ `false`. `SESSION_CLEANUP_INTERVAL_MINUTES` (0 = tắt, tối đa 1440) và `SESSION_CLEANUP_RETAIN_DAYS` (mặc định 7) điều khiển job dọn refresh token chết.
 
 - `env.js`: đọc backend `.env` dạng KEY=value hoặc URI legacy; process env ưu tiên; validate host/port/DB/TLS mà không lộ giá trị trong lỗi.
 - `auth.js`: JWT secret, optional patient signup role, action → permission mapping (`DEFAULT_ACTION_PERMISSIONS` / `RBAC_ACTION_PERMISSIONS`) và helpers `isActionAllowed`/`resolveAllowedActions` dùng chung cho middleware lẫn `user_info.allowed_actions`. Override thay toàn mapping; thiếu action bị từ chối.

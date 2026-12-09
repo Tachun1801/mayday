@@ -21,3 +21,21 @@ Bảng chính: nguoi/benhnhan, hosobenhan + subtype, phienkham + subtype, các b
 UAS chỉ own active MAN, hôm nay Việt Nam, HSS sẩn phù/ISS ngứa 0..3; DB tính tổng. Lesion photo phải cùng record/episode/location/attachment, không nhận URL/AI/AUAS hoặc xóa vật lý. Media qua [module riêng](../media/README.md). Không form động/lab-order/weekly UAS hoặc chuyên môn chưa duyệt.
 
 Tests: clinical*, chronic-scales, intake, first-contact, record-workflow, uas-write, uas-cycle, catalog-write, lesion-write, patient-web. Chạy `npm test` từ backend; fake pool/lock doubles không chứng minh PostgreSQL concurrency thật.
+
+## Slide 5 adapter (`sheet-records.routes.js`)
+Route theo Sheet cho bệnh nhân và hồ sơ bệnh án: `/api/v1/doctor/patients` (`search`, tạo bệnh nhân) và `/api/v1/medical_records` (`all`, `:id`, `:id/summary`, `patients/:id/history`, `accept`, `PUT` chốt hồ sơ, `PATCH :id/status`, `DELETE`). Bảng dùng: `hosobenhan`, `phienkham`, `nguoi`, `benhnhan`, bảng con CAP/MAN. Ánh xạ trạng thái và cột thiếu ghi ở `doc/current-api.md` và `doc/slide-gaps.md`. Route `/medical-records` cũ vẫn là nguồn cho web hiện tại và dùng chung quy tắc phân công (`record-workflow`).
+
+### Cấu trúc file của adapter slide 5 và 6
+- `sheet-records.routes.js`: chỉ khai báo route và middleware. `sheet-records.controller.js`: đổi request/response, áp dụng mapper, gọi service.
+- `sheet-records.service.js`: nghiệp vụ (xem, nhận ca, đóng/hủy, xóa, tạo bệnh nhân), transaction và đổi SQLSTATE thành lỗi HTTP. Tạo bệnh nhân giữ hai bộ ánh xạ lỗi riêng (23505 → `3006`, còn ghi hồ sơ 23505 → `2003`).
+- `sheet-records.repository.js`: toàn bộ SQL trên hosobenhan/phienkham/nguoi/benhnhan, nhận pool hoặc client.
+- `sheet-records.validation.js` và `sheet-records.mapper.js`: kiểm tra đầu vào và dạng response theo Sheet.
+- `sheet-uas.routes.js`, `.controller.js`, `.service.js`, `.repository.js`, `.validation.js`, `.mapper.js`: `/uas7-scores` (`eligibility`, `POST`, `patient/:patient_id`). Ghi điểm dùng lại `lockPatientRecord` và `insertDailyScore` của `uas.repository.js`; ghép `iss7` → `diem_ngua_iss`, `hss7` → `diem_san_phu_hss`.
+- Ngoại lệ ghi chú: `sheet-records.service.js` còn import repository và validation của `auth/` (signup, profile) vì service đăng ký của auth tự mở transaction riêng, không dùng chung transaction được. SQL của `accept`/đóng hồ sơ không trùng `record-workflow.repository.js` (cái đó chỉ khóa hồ sơ đã gán bác sĩ).
+
+### Adapter slide 7 (`sheet-prescriptions.*`)
+`POST /api/v1/prescriptions`: routes → controller → service → repository (+ validation, mapper). Ghi đơn thuốc dùng lại `insertPrescription` và `lockVisit` của `clinical-write.repository.js`; đơn gắn vào phiên khám mới nhất của bác sĩ trên hồ sơ. Không có API xét nghiệm vì DB thiếu bảng (xem `doc/slide-gaps.md`).
+
+## Slide 9 (lesions)
+
+`sheet-lesions.{routes,controller,service,repository,validation,mapper}.js` mounted at `/api/v1/lesion-episodes`, `/lesion-locations`, `/lesion-photos`. The repository reuses `insert`, `location` and `attachment` from `lesion-write.repository.js`; the legacy routes stay. Photos are guarded by their attachment's record. See `doc/slide-gaps.md`.

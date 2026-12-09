@@ -1,0 +1,161 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const express = require('express');
+const { createSheetRecordRouters } = require('../src/modules/clinical/sheet-records.routes');
+const { errorHandler } = require('../src/shared/http');
+const { publicCode: pc } = require('../src/shared/response-codes');
+
+// Fake pool only: no test here touches a real database.
+function setup({ lockRow = { id: '5', patient_id: '3', kind: 'MAN', status: 'draft', has_visit: false }, mine = true, fail = null,
+  detail = { medical_record_id: '5', patient_id: '3', assigned_doctor_id: null, status: 'pending', record_type: 'MAN', patient_name: 'A', instructions: null, created_at: null } } = {}) {
+  const calls = [];
+  const run = async (sql, values) => {
+    calls.push({ sql, values });
+    if (fail && sql.startsWith(fail.prefix)) throw Object.assign(new Error('synthetic private SQL'), { code: fail.code });
+    if (sql.includes('FROM public.phienkham v WHERE v.ma_ho_so = $1 LIMIT 1')) return { rows: lockRow?.has_visit ? [{}] : [] };
+    if (sql.includes('FOR UPDATE OF h')) return { rows: lockRow ? [lockRow] : [] };
+    if (sql.startsWith('SELECT 1 FROM public.phienkham WHERE ma_ho_so')) return { rows: mine ? [{}] : [] };
+    if (sql.includes('AS medical_record_id')) return { rows: detail ? [detail] : [] };
+    if (sql.includes('FROM public.vaitro')) return { rows: [{ id: '4' }] };
+    if (sql.includes('FROM public.nhanvien')) return { rows: [{ branch_id: '1' }] };
+    if (/^INSERT INTO public\.phienkham\s/.test(sql)) return { rows: [{ visit_id: '9' }] };
+    if (sql.startsWith('INSERT INTO public.hosobenhan')) return { rows: [{ id: '5', patient_id: '3', kind: 'MAN', status: 'draft' }] };
+    return { rows: [], rowCount: 1 };
+  };
+  const client = { query: run, release() {} };
+  const pool = { query: run, async connect() { return client; } };
+  const authenticate = (req, _res, next) => {
+    const who = req.get('x-who');
+    req.auth = who === 'patient' ? { patient_id: '3', account_id: '30' } : who === 'other' ? { patient_id: '4', account_id: '40' } : { staff_id: '2', account_id: '20' };
+    next();
+  };
+  const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
+  const routers = createSheetRecordRouters({ pool, authenticate, authorize, patientSignupRoleId: '4' });
+  const app = express(); app.use(express.json());
+  app.use('/doctor/patients', routers.patients); app.use('/medical_records', routers.records); app.use(errorHandler);
+  return { app, calls };
+}
+async function serve(t, app) {
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return (method, path, body, who) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(who ? { 'x-who': who } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
+    .then(async (response) => ({ status: response.status, body: await response.json() }));
+}
+const pair = (r) => [r.status, r.body.code];
+
+test('staff-only routes reject patient callers; reads allow own data only (3106)', async (t) => {
+  const { app } = setup();
+  const call = await serve(t, app);
+  for (const [method, path] of [['GET', '/doctor/patients/search'], ['GET', '/medical_records/all'], ['POST', '/medical_records/5/accept'], ['PUT', '/medical_records/5'], ['DELETE', '/medical_records/5']]) {
+    assert.deepEqual(pair(await call(method, path, method === 'PUT' ? { status: 'completed' } : undefined, 'patient')), [403, pc('3101')], `${method} ${path}`);
+  }
+  assert.equal((await call('GET', '/medical_records/5', undefined, 'patient')).status, 200);
+  assert.deepEqual(pair(await call('GET', '/medical_records/5', undefined, 'other')), [403, pc('3106')]);
+  assert.deepEqual(pair(await call('GET', '/medical_records/5/summary', undefined, 'other')), [403, pc('3106')]);
+  assert.deepEqual(pair(await call('GET', '/medical_records/patients/3/history', undefined, 'other')), [403, pc('3106')]);
+  assert.equal((await call('GET', '/medical_records/patients/3/history', undefined, 'patient')).status, 200);
+  assert.equal((await call('GET', '/medical_records/patients/3/history', undefined, 'staff')).status, 200);
+  assert.deepEqual(pair(await call('GET', '/medical_records/abc')), [400, pc('2003')]);
+});
+
+test('missing records are 404/4001; detail exposes the mapped shape', async (t) => {
+  const missing = await serve(t, setup({ detail: null }).app);
+  assert.deepEqual(pair(await missing('GET', '/medical_records/9')), [404, pc('4001')]);
+  const found = await serve(t, setup().app);
+  const { body } = await found('GET', '/medical_records/5');
+  assert.deepEqual(Object.keys(body.data), ['medical_record_id', 'patient_id', 'assigned_doctor_id', 'record_type', 'status', 'instructions', 'created_at']);
+  assert.equal(body.data.status, 'pending');
+});
+
+test('list validates the status filter; search validates gender and year range', async (t) => {
+  const { app } = setup({ detail: null });
+  const call = await serve(t, app);
+  assert.deepEqual(pair(await call('GET', '/medical_records/all?status=bogus')), [400, pc('4009')]);
+  assert.equal((await call('GET', '/medical_records/all?status=pending&patient_id=3')).status, 200);
+  assert.deepEqual(pair(await call('GET', '/doctor/patients/search?gender=zzz')), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('GET', '/doctor/patients/search?min_year=2000&max_year=1990')), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('GET', '/doctor/patients/search?min_year=abc')), [400, pc('2003')]);
+  assert.equal((await call('GET', '/doctor/patients/search?keyword=09&min_year=1990')).status, 200);
+});
+
+test('POST /medical_records is not offered (template_id has no storage)', async (t) => {
+  const server = setup().app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/medical_records`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(response.status, 404);
+});
+
+test('accept: pending only, one winner, completed/cancelled and already-accepted use 4004/4005', async (t) => {
+  const ok = setup();
+  const call = await serve(t, ok.app);
+  const accepted = await call('POST', '/medical_records/5/accept');
+  assert.deepEqual([accepted.status, accepted.body.data], [200, { medical_record_id: '5', assigned_doctor_id: '2', status: 'in_progress' }]);
+  assert.ok(ok.calls.some(({ sql }) => /^INSERT INTO public\.phienkham\s/.test(sql ?? '')));
+  assert.ok(ok.calls.some(({ sql }) => sql?.includes("SET trang_thai = 'in_progress'")));
+  for (const [row, expected] of [[{ status: 'completed' }, [409, pc('4004')]], [{ status: 'cancelled' }, [409, pc('4004')]], [{ status: 'in_progress' }, [409, pc('4005')]], [{ status: 'draft', has_visit: true }, [409, pc('4005')]]]) {
+    const other = await serve(t, setup({ lockRow: { id: '5', patient_id: '3', kind: 'MAN', has_visit: false, ...row } }).app);
+    assert.deepEqual(pair(await other('POST', '/medical_records/5/accept')), expected, JSON.stringify(row));
+  }
+  const gone = await serve(t, setup({ lockRow: null }).app);
+  assert.deepEqual(pair(await gone('POST', '/medical_records/5/accept')), [404, pc('4001')]);
+});
+
+test('finalize: only the assigned doctor (3105), status required, completed records locked (4003)', async (t) => {
+  const inProgress = { id: '5', patient_id: '3', kind: 'MAN', status: 'in_progress', has_visit: true };
+  const good = setup({ lockRow: inProgress });
+  const call = await serve(t, good.app);
+  assert.deepEqual(pair(await call('PUT', '/medical_records/5', {})), [400, pc('2001')]);
+  assert.deepEqual(pair(await call('PUT', '/medical_records/5', { status: 'draft' })), [400, pc('4009')]);
+  assert.deepEqual(pair(await call('PUT', '/medical_records/5', { status: 'completed', extra: 1 })), [400, pc('2003')]);
+  assert.equal((await call('PUT', '/medical_records/5', { status: 'completed', instructions: 'Uong thuoc' })).status, 200);
+  assert.ok(good.calls.some(({ sql, values }) => sql?.startsWith('UPDATE public.phienkham SET dan_do') && values[2] === 'Uong thuoc'));
+  const stranger = await serve(t, setup({ lockRow: inProgress, mine: false }).app);
+  assert.deepEqual(pair(await stranger('PUT', '/medical_records/5', { status: 'completed' })), [403, pc('3105')]);
+  const done = await serve(t, setup({ lockRow: { ...inProgress, status: 'completed' } }).app);
+  assert.deepEqual(pair(await done('PUT', '/medical_records/5', { status: 'completed' })), [409, pc('4003')]);
+});
+
+test('PATCH status only cancels; owner may cancel a pending record, others get 3106', async (t) => {
+  const pending = { id: '5', patient_id: '3', kind: 'MAN', status: 'draft', has_visit: false };
+  const call = await serve(t, setup({ lockRow: pending }).app);
+  assert.deepEqual(pair(await call('PATCH', '/medical_records/5/status', { status: 'completed' }, 'patient')), [400, pc('4009')]);
+  assert.equal((await call('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'patient')).status, 200);
+  assert.deepEqual(pair(await call('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'other')), [403, pc('3106')]);
+  const taken = await serve(t, setup({ lockRow: { ...pending, status: 'in_progress', has_visit: true } }).app);
+  assert.deepEqual(pair(await taken('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'patient')), [403, pc('3101')]);
+  const cancelled = await serve(t, setup({ lockRow: { ...pending, status: 'cancelled' } }).app);
+  assert.deepEqual(pair(await cancelled('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'patient')), [409, pc('4009')]);
+});
+
+test('delete is admin-only, removes the subtype first and maps RESTRICT to 409', async (t) => {
+  const plain = setup();
+  const call = await serve(t, plain.app);
+  assert.deepEqual((await call('DELETE', '/medical_records/5')).body, { code: pc('1000'), message: 'OK', data: {} });
+  assert.deepEqual(plain.calls.filter(({ sql }) => sql?.startsWith('DELETE')).map(({ sql }) => sql.match(/public\.(\w+)/)[1]), ['benhanmaydayman', 'hosobenhan']);
+  assert.ok(plain.calls.some((entry) => entry.authorize === 'accounts.write'));
+  for (const code of ['23503', '23001']) {
+    const blocked = setup({ fail: { prefix: 'DELETE FROM public.hosobenhan', code } });
+    const response = await (await serve(t, blocked.app))('DELETE', '/medical_records/5');
+    assert.deepEqual(pair(response), [409, pc('2003')]);
+    assert.doesNotMatch(JSON.stringify(response.body), /synthetic/);
+  }
+  assert.deepEqual(pair(await (await serve(t, setup({ lockRow: null }).app))('DELETE', '/medical_records/5')), [404, pc('4001')]);
+});
+
+test('create patient: validates, refuses unsupported fields, maps duplicate phone to 3006', async (t) => {
+  const { app } = setup();
+  const call = await serve(t, app);
+  const body = { full_name: 'Walk In', phone: '0912345678', password: 'secret123' };
+  assert.deepEqual(pair(await call('POST', '/doctor/patients', { phone: body.phone, password: body.password })), [400, pc('2001')]);
+  assert.deepEqual(pair(await call('POST', '/doctor/patients', { ...body, work_place: 'x' })), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('POST', '/doctor/patients', { ...body, year_of_birth: 1990 })), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('POST', '/doctor/patients', { ...body, role_id: 1 })), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('POST', '/doctor/patients', { ...body, phone: '123' })), [400, pc('2004')]);
+  assert.deepEqual(pair(await call('POST', '/doctor/patients', body, 'patient')), [403, pc('3101')]);
+  const dup = await serve(t, setup({ fail: { prefix: 'INSERT INTO public.nguoi', code: '23505' } }).app);
+  assert.deepEqual(pair(await dup('POST', '/doctor/patients/create', body)), [409, pc('3006')]);
+});

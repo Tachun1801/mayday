@@ -19,7 +19,7 @@ function createClinicalService(pool) {
   }
   async function patient(principal, id) {
     const result = await available().patient(principal, id);
-    if (!result) throw new HttpError(404, null, 'Patient not found');
+    if (!result) throw new HttpError(404, '4001', 'Patient not found');
     return serialize(result);
   }
   async function record(principal, id) {

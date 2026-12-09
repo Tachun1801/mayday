@@ -8,10 +8,15 @@ export function parseRetryAfter(headers) {
   return null
 }
 
-function messageForError(status, code, retryAfterSeconds) {
-  if (code === '5002') return 'Điểm UAS hôm nay đã được ghi nhận.'
-  if (code === '4003') return 'Hồ sơ đã hoàn tất, chỉ được phép xem.'
-  if (code === '3009') {
+// The API uses the merged response-code table: 1010 covers "already done" (UAS saved today, record completed, ...)
+// and 9995 covers wrong/old password, so the request path tells these cases apart.
+function messageForError(status, code, retryAfterSeconds, path = '') {
+  if (code === '1010') {
+    return /(^|\/)uas(\/|$)/.test(path)
+      ? 'Điểm UAS hôm nay đã được ghi nhận.'
+      : 'Thao tác này đã được thực hiện trước đó hoặc hồ sơ đã hoàn tất, chỉ được phép xem.'
+  }
+  if (code === '9995' && /change-password/.test(path)) {
     return status === 409
       ? 'Mật khẩu vừa được thay đổi ở phiên khác. Vui lòng đăng nhập lại.'
       : 'Mật khẩu hiện tại không đúng.'
@@ -30,12 +35,12 @@ function messageForError(status, code, retryAfterSeconds) {
 }
 
 export class ApiError extends Error {
-  constructor(status, { code = null, retryAfterSeconds = null } = {}) {
+  constructor(status, { code = null, retryAfterSeconds = null, path = '' } = {}) {
     const safeCode = typeof code === 'string' && /^[0-9]{4}$/.test(code) ? code : null
     const safeRetry = typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0 && retryAfterSeconds <= 86400
       ? Math.ceil(retryAfterSeconds)
       : null
-    super(messageForError(status, safeCode, safeRetry))
+    super(messageForError(status, safeCode, safeRetry, typeof path === 'string' ? path : ''))
     this.status = status
     this.code = safeCode
     this.retryAfterSeconds = safeRetry
@@ -49,7 +54,7 @@ export async function performRequest(client, path, { token, signal, method = 'GE
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
     if (response.data?.code !== '1000') {
-      throw new ApiError(response.status || 500, { code: response.data?.code })
+      throw new ApiError(response.status || 500, { code: response.data?.code, path })
     }
     return response.data.data
   } catch (error) {
@@ -58,6 +63,7 @@ export async function performRequest(client, path, { token, signal, method = 'GE
     throw new ApiError(error.response?.status || 0, {
       code: error.response?.data?.code,
       retryAfterSeconds: parseRetryAfter(error.response?.headers),
+      path,
     })
   }
 }

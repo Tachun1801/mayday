@@ -1,3 +1,4 @@
+const { insertPatientAccount } = require('../auth/signup.repository');
 function createAdministrationWriteRepository(client) {
   return {
     async actor(accountId) {
@@ -22,9 +23,13 @@ function createAdministrationWriteRepository(client) {
       return rows;
     },
     async account(id, branchId) {
+      // Staff of the actor's branch, or a patient account (patients have no branch).
       const { rows } = await client.query(`SELECT a.ma_tai_khoan::text AS account_id, a.ma_nguoi::text AS person_id,
-        a.ma_vai_tro::text AS role_id FROM public.taikhoan a JOIN public.nhanvien nv ON nv.ma_nhan_vien = a.ma_nguoi
-        WHERE a.ma_tai_khoan = $1 AND nv.ma_chi_nhanh = $2 FOR UPDATE OF a`, [id, branchId]);
+        a.ma_vai_tro::text AS role_id, (nv.ma_nhan_vien IS NULL) AS is_patient
+        FROM public.taikhoan a LEFT JOIN public.nhanvien nv ON nv.ma_nhan_vien = a.ma_nguoi
+        LEFT JOIN public.benhnhan bn ON bn.ma_benh_nhan = a.ma_nguoi
+        WHERE a.ma_tai_khoan = $1 AND (nv.ma_chi_nhanh = $2 OR (nv.ma_nhan_vien IS NULL AND bn.ma_benh_nhan IS NOT NULL))
+        FOR UPDATE OF a`, [id, branchId]);
       return rows[0] || null;
     },
     async roleHasOtherScope(roleId, branchId) {
@@ -34,12 +39,16 @@ function createAdministrationWriteRepository(client) {
       return rows[0]?.outside_scope !== false;
     },
     async createStaff(input, actor, hash) {
-      const person = await client.query('INSERT INTO public.nguoi (ho_ten, so_dien_thoai) VALUES ($1, $2) RETURNING ma_nguoi::text AS id', [input.full_name, input.phone]);
+      const person = await client.query('INSERT INTO public.nguoi (ho_ten, so_dien_thoai, gioi_tinh) VALUES ($1, $2, $3) RETURNING ma_nguoi::text AS id', [input.full_name, input.phone, input.gender ?? null]);
       const personId = person.rows[0].id;
       await client.query('INSERT INTO public.nhanvien (ma_nhan_vien, ma_chi_nhanh) VALUES ($1, $2)', [personId, actor.branch_id]);
-      const { rows } = await client.query(`INSERT INTO public.taikhoan (ma_nguoi, ma_vai_tro, ten_dang_nhap, mat_khau_ma_hoa)
-        VALUES ($1, $2, $3, $4) RETURNING ma_tai_khoan::text AS account_id`, [personId, input.role_id, input.username, hash]);
+      const { rows } = await client.query(`INSERT INTO public.taikhoan (ma_nguoi, ma_vai_tro, ten_dang_nhap, mat_khau_ma_hoa, trang_thai_hoat_dong)
+        VALUES ($1, $2, $3, $4, $5) RETURNING ma_tai_khoan::text AS account_id`, [personId, input.role_id, input.username, hash, input.is_active !== false]);
       return { account_id: rows[0].account_id, person_id: personId };
+    },
+    async createPatient(input, hash) {
+      const created = await insertPatientAccount(client, input.role_id, { ...input, birth_date: null }, hash);
+      return { account_id: created.account_id, person_id: created.patient_id };
     },
     async updateAccount(target, changes) {
       if (Object.hasOwn(changes, 'full_name')) await client.query('UPDATE public.nguoi SET ho_ten = $2 WHERE ma_nguoi = $1', [target.person_id, changes.full_name]);
@@ -51,6 +60,46 @@ function createAdministrationWriteRepository(client) {
     async createRole(input) {
       const { rows } = await client.query('INSERT INTO public.vaitro (ten_vai_tro, ten_hien_thi, mo_ta_vai_tro) VALUES ($1, $2, $3) RETURNING ma_vai_tro::text AS role_id', [input.ten_vai_tro, input.ten_hien_thi, input.mo_ta_vai_tro]);
       return rows[0];
+    },
+    async deleteAccount(target) {
+      // Order matters: taikhoan -> nhanvien -> nguoi. Any remaining reference (RESTRICT) aborts the whole transaction.
+      await client.query('DELETE FROM public.taikhoan WHERE ma_tai_khoan = $1', [target.account_id]);
+      await client.query(target.is_patient ? 'DELETE FROM public.benhnhan WHERE ma_benh_nhan = $1' : 'DELETE FROM public.nhanvien WHERE ma_nhan_vien = $1', [target.person_id]);
+      await client.query('DELETE FROM public.nguoi WHERE ma_nguoi = $1', [target.person_id]);
+    },
+    async permission(id) {
+      const { rows } = await client.query(`SELECT ma_quyen_han::text AS id, ten_quyen_han AS name, mo_ta AS description
+        FROM public.quyenhan WHERE ma_quyen_han = $1 FOR UPDATE`, [id]);
+      return rows[0] || null;
+    },
+    async createPermission(input) {
+      const { rows } = await client.query(`INSERT INTO public.quyenhan (ten_quyen_han, mo_ta) VALUES ($1, $2)
+        RETURNING ma_quyen_han::text AS id, ten_quyen_han AS name, mo_ta AS description`, [input.name, input.description ?? null]);
+      return rows[0];
+    },
+    async updatePermission(id, changes) {
+      const sets = [], values = [];
+      if (Object.hasOwn(changes, 'name')) { values.push(changes.name); sets.push(`ten_quyen_han = $${values.length}`); }
+      if (Object.hasOwn(changes, 'description')) { values.push(changes.description); sets.push(`mo_ta = $${values.length}`); }
+      values.push(id);
+      const { rows } = await client.query(`UPDATE public.quyenhan SET ${sets.join(', ')} WHERE ma_quyen_han = $${values.length}
+        RETURNING ma_quyen_han::text AS id, ten_quyen_han AS name, mo_ta AS description,
+        thoi_diem_tao AS created_at, thoi_diem_cap_nhat AS updated_at`, values);
+      return rows[0];
+    },
+    async deletePermission(id) {
+      // fk_vtqh_quyen_han is ON DELETE CASCADE: every role loses this permission.
+      await client.query('DELETE FROM public.quyenhan WHERE ma_quyen_han = $1', [id]);
+    },
+    async grantPermissions(roleId, ids, personId) {
+      for (const id of ids) {
+        await client.query(`INSERT INTO public.vaitroquyenhan (ma_vai_tro, ma_quyen_han, ma_nguoi_gan) VALUES ($1, $2, $3)
+          ON CONFLICT ON CONSTRAINT pk_vai_tro_quyen_han DO NOTHING`, [roleId, id, personId]);
+      }
+    },
+    async revokePermission(roleId, permissionId) {
+      const { rowCount } = await client.query('DELETE FROM public.vaitroquyenhan WHERE ma_vai_tro = $1 AND ma_quyen_han = $2', [roleId, permissionId]);
+      return rowCount > 0;
     },
     async replacePermissions(roleId, ids, personId) {
       await client.query('DELETE FROM public.vaitroquyenhan WHERE ma_vai_tro = $1', [roleId]);

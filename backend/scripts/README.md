@@ -12,6 +12,6 @@ Chạy opt-in từ backend; không script nào tự chạy khi startup hoặc `n
 
 Verify so tên/thứ tự/type/nullability/generated/identity/default presence; không chứng minh expressions, full constraints/indexes/triggers hoặc runtime writes. Exit 0 khi đạt, 1 khi lỗi/readiness gap; audit không tự sửa grants.
 
-Patient-access kiểm tra schema 44/507, target role/permission/mapping, không staff membership và grant table PK/default/no RLS/custom enabled triggers/rewrite rules. Apply khóa role/permission, chỉ INSERT missing vaitroquyenhan với donor NULL và ON CONFLICT DO NOTHING; giữ link cũ/timestamp, không tạo user/role/permission hoặc clinical fixtures. Readback trước COMMIT; outcome không rõ không retry. Đã ghi nhận một INSERT được phép ngày 07/11, audit sau đó đạt; xem [báo cáo](../../doc/project-report.md).
+Patient-access kiểm tra schema 46/527, target role/permission/mapping, không staff membership và grant table PK/default/no RLS/custom enabled triggers/rewrite rules. Apply khóa role/permission, chỉ INSERT missing vaitroquyenhan với donor NULL và ON CONFLICT DO NOTHING; giữ link cũ/timestamp, không tạo user/role/permission hoặc clinical fixtures. Readback trước COMMIT; outcome không rõ không retry. Đã ghi nhận một INSERT được phép ngày 07/11, audit sau đó đạt; xem [báo cáo](../../doc/project-report.md).
 
 Tests db-check/db-verify/patient-access dùng doubles; không chạy apply để nghiệm thu. Cấu hình, giới hạn TLS và đối soát tại [runbook](../../doc/production-runbook.md).

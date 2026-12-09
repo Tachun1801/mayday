@@ -15,7 +15,7 @@ export function SignupPage() {
     if (request.current || uncertain) return
     const form = new FormData(event.currentTarget), password = String(form.get('password'))
     if (password !== form.get('confirm')) { setError('Xác nhận mật khẩu chưa khớp.'); return }
-    if (!isValidClientPassword(password)) { setError('Mật khẩu cần dài từ 12 đến 72 byte và có ký tự khác khoảng trắng.'); return }
+    if (!isValidClientPassword(password)) { setError('Mật khẩu cần dài từ 6 đến 72 byte và có ký tự khác khoảng trắng.'); return }
     const controller = new AbortController(); request.current = controller; setPending(true); setError('')
     try {
       const result = await requestApi('/auth/signup', { method: 'POST', signal: controller.signal, data: {
@@ -43,7 +43,7 @@ export function SignupPage() {
           <label htmlFor="signup-birth">Ngày sinh (không bắt buộc)<input id="signup-birth" name="birth_date" type="date" autoComplete="bday" /></label>
           <label htmlFor="signup-gender">Giới tính (không bắt buộc)<select id="signup-gender" name="gender"><option value="">Chưa nhập</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>
           <label htmlFor="signup-username">Tên đăng nhập<input id="signup-username" name="username" autoComplete="username" required maxLength={100} /></label>
-          <label htmlFor="signup-password">Mật khẩu (12–72 byte)<input id="signup-password" name="password" type="password" autoComplete="new-password" required /></label>
+          <label htmlFor="signup-password">Mật khẩu (6–72 byte)<input id="signup-password" name="password" type="password" autoComplete="new-password" required /></label>
           <label htmlFor="signup-confirm">Nhập lại mật khẩu<input id="signup-confirm" name="confirm" type="password" autoComplete="new-password" required /></label>
           <button disabled={pending} type="submit">{pending ? 'Đang đăng ký…' : 'Tạo tài khoản bệnh nhân'}</button>
         </fieldset>
