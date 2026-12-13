@@ -39,6 +39,7 @@ async function listEpisodesOfPatient(db, patientId, recordId) {
   if (recordId) values.push(recordId);
   return (await db.query(`${EPISODE} WHERE e.ma_benh_nhan = $1${recordId ? ' AND e.ma_ho_so_man = $2' : ''} ORDER BY e.ma_dot_ton_thuong_da DESC LIMIT 1000`, values)).rows;
 }
+const listEpisodesOfRecord = async (db, recordId) => (await db.query(`${EPISODE} WHERE e.ma_ho_so_man = $1 ORDER BY e.ma_dot_ton_thuong_da DESC LIMIT 1000`, [recordId])).rows;
 const listLocationsOfEpisode = async (db, episodeId) => (await db.query(`${LOCATION} WHERE l.ma_dot_ton_thuong_da = $1 ORDER BY l.ma_vi_tri_ton_thuong`, [episodeId])).rows;
 const listPhotosOfLocation = async (db, locationId) => (await db.query(`${PHOTO} WHERE a.ma_vi_tri_ton_thuong = $1 ORDER BY a.thoi_diem_chup DESC, a.ma_anh DESC LIMIT 1000`, [locationId])).rows;
 
@@ -57,5 +58,5 @@ async function remove(client, kind, id) {
 module.exports = {
   insert: legacy.insert, locationInEpisode: legacy.location, attachmentInRecord: legacy.attachment,
   recordForCreate, lockRecord, staffHasVisit, episodeContext, locationContext, photoContext,
-  readEpisode, readLocation, readPhoto, activeChronicRecord, listEpisodesOfPatient, listLocationsOfEpisode, listPhotosOfLocation, update, remove,
+  readEpisode, readLocation, readPhoto, activeChronicRecord, listEpisodesOfPatient, listEpisodesOfRecord, listLocationsOfEpisode, listPhotosOfLocation, update, remove,
 };

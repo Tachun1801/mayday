@@ -22,7 +22,7 @@ npm run dev
 
 Backend mặc định `http://127.0.0.1:3000`, frontend `http://127.0.0.1:5173`. Lấy cấu hình private từ người phụ trách nhóm; các file `.env.example` chỉ mô tả biến, không có credentials. Giữ `.env` hiện có riêng tư. Business API `/api/v1` cần bật DB và cấu hình JWT; `/health` chỉ xác nhận HTTP hoạt động.
 
-**Database:** bản riêng được thêm/sửa/xóa dữ liệu và test bình thường, không đổi cấu trúc. DB chung tuyệt đối cấm ghi và đổi cấu trúc. Không tự tạo DB, import dump, seed, migration hoặc thêm storage. `DATABASE_WRITE_ENABLED=false` mặc định; chỉ bật sau khi xác minh đúng bản riêng được guard cho phép.
+**Database:** theo xác nhận mới nhất của chủ dự án, backend kết nối trực tiếp PostgreSQL dùng chung; được phép thêm/sửa/xóa dữ liệu (khi bật `DATABASE_WRITE_ENABLED=true`) để phát triển và kiểm thử, nhưng **tuyệt đối cấm thay đổi cấu trúc/schema** (không tự tạo DB, import dump, seed, migration, DDL hay `GRANT/REVOKE`). `DATABASE_WRITE_ENABLED=false` mặc định ở `.env.example`.
 
 ## Đọc dự án
 

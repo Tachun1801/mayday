@@ -9,6 +9,7 @@ function createSheetLesionControllers(service) {
     episodes: {
       async create(req, res) { ok(res, episodeShape(await episodes.create(req.auth, req.body)), 201); },
       async mine(req, res) { ok(res, (await episodes.listMine(req.auth, req.query)).map(episodeListShape)); },
+      async byRecord(req, res) { ok(res, (await episodes.listByRecord(req.auth, req.params.medical_record_id)).map(episodeListShape)); },
       async get(req, res) { ok(res, episodeShape(await episodes.get(req.auth, req.params.id))); },
       async update(req, res) { ok(res, episodeShape(await episodes.update(req.auth, req.params.id, req.body))); },
       async remove(req, res) { ok(res, await episodes.remove(req.auth, req.params.id)); },

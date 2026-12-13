@@ -2,9 +2,9 @@
 
 ## Database và secrets
 
-DB riêng được thêm/sửa/xóa dữ liệu và test bình thường nhưng không đổi cấu trúc. DB chung tuyệt đối cấm ghi dữ liệu/đổi schema/grants. Không import `mayday.sql`, migration, seed/reset hoặc dựng DB mới trong các bước dưới đây. Lấy cấu hình private từ người phụ trách; không đưa `.env`, credentials, dữ liệu y tế hoặc private locators vào Git.
+Quyết định chủ dự án mới nhất (08/12 & 14/12): bản DB riêng đã gỡ khỏi dự án; backend kết nối trực tiếp DB chung và được phép ghi dữ liệu phục vụ phát triển/kiểm thử khi bật `DATABASE_WRITE_ENABLED=true`, nhưng **tuyệt đối cấm thay đổi cấu trúc/schema** (không DDL, migration, seed/reset, `GRANT`/`REVOKE` hay import `mayday.sql`). Lấy cấu hình private từ người phụ trách; không đưa `.env`, credentials, dữ liệu y tế hoặc private locators vào Git.
 
-Backend cần `DATABASE_ENABLED=true`, private `DATABASE_URL`, `JWT_SECRET` ≥32 byte và existing `PATIENT_SIGNUP_ROLE_ID` để bật business/signup/first-contact. Thiếu DB/JWT chỉ có health. `DATABASE_WRITE_ENABLED=false` mặc định; true chỉ cho đúng private database/role loopback đã xác minh trong `config/env.js`. Shared-readonly config không tự được nạp và không fallback. Restart backend đang chạy khi đổi env; `/health` không chứng minh DB/provider ready.
+Backend cần `DATABASE_ENABLED=true`, private `DATABASE_URL`, `JWT_SECRET` ≥32 byte và existing `PATIENT_SIGNUP_ROLE_ID` để bật business/signup/first-contact. Thiếu DB/JWT chỉ có health. `DATABASE_WRITE_ENABLED=false` mặc định (khi tắt, chỉ cho đọc và 3 route phiên `login`/`refresh-token`/`logout`). Restart backend đang chạy khi đổi env; `/health` không chứng minh DB/provider ready.
 
 `RBAC_ACTION_PERMISSIONS` override toàn mapping; action/grant thiếu phải deny. Admin thường dùng `manage_users_v2`, facilities/catalog `manage_clinical`, clinical/UAS/media `manage_medical_records`. Không tự cấp lại grants khi login/startup. Global catalog/role không phải dataset của riêng nhóm.
 

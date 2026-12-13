@@ -11,6 +11,7 @@ function createSheetLesionRouters({ pool, authenticate, authorize }) {
   const episodes = make();
   episodes.post('/', authorize('lesions.write'), controller.episodes.create);
   episodes.get('/my', authorize('records.read'), controller.episodes.mine);
+  episodes.get('/record/:medical_record_id', authorize('records.read'), controller.episodes.byRecord);
   episodes.get('/:id', authorize('records.read'), controller.episodes.get);
   episodes.patch('/:id', authorize('lesions.write'), controller.episodes.update);
   episodes.delete('/:id', authorize('lesions.write'), controller.episodes.remove);

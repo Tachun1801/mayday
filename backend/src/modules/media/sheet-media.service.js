@@ -3,6 +3,8 @@ const { withTransaction } = require('../../database/transaction');
 const { identifier: id } = require('../clinical/clinical.validation');
 const repository = require('./sheet-media.repository');
 const { createMediaService } = require('./media.service');
+const { image } = require('./media.validation');
+const { MAX_BATCH_FILES } = require('./sheet-media.upload');
 const { findRecordOwner } = require('../clinical/sheet-uas.repository');
 const { staffHasVisit } = require('../clinical/sheet-lesions.repository');
 
@@ -29,10 +31,51 @@ function createSheetMediaService(pool, storage, { warn = () => console.warn('Ima
       // Unlocked owner lookup first so the answer follows the Sheet's detailed codes; the legacy upload still re-checks scope and locks.
       const owner = await findRecordOwner(db(), recordId);
       if (!owner) throw new HttpError(404, '4001', 'Medical record not found');
-      if (auth.patient_id && String(auth.patient_id) !== owner.patient_id) throw foreign();
-      if (auth.staff_id && !await staffHasVisit(db(), recordId, String(auth.staff_id))) throw new HttpError(403, '3105', 'Doctor not assigned to this record');
+      const isOwner = auth.patient_id && String(auth.patient_id) === owner.patient_id;
+      const isAssigned = auth.staff_id && await staffHasVisit(db(), recordId, String(auth.staff_id));
+      if (!isOwner && !isAssigned) throw auth.staff_id ? new HttpError(403, '3105', 'Doctor not assigned to this record') : foreign();
       const created = await uploads.upload(auth, recordId, file.buffer, file.mimetype, encodedName);
       return repository.findUploaded(db(), created.id);
+    },
+    // Sheet `POST /api/image-attachments/upload-multiple`: validates all files upfront and persists the batch atomically via uploadBatch.
+    async uploadMultiple(auth, fields, files, encodeName) {
+      const account = principalOf(auth);
+      const refused = ['question_id', 'category', 'description'].find((key) => Object.hasOwn(fields, key));
+      if (refused) throw new HttpError(400, '2003', `${refused} is not supported`);
+      if (Object.hasOwn(fields, 'media_type') && fields.media_type !== 'image') throw new HttpError(400, '6002', 'Only image files are supported');
+      if (Object.keys(fields).some((key) => !['medical_record_id', 'user_id', 'media_type'].includes(key))) throw new HttpError(400, '2003', 'Invalid parameter value');
+      if (Object.hasOwn(fields, 'user_id') && fields.user_id !== '') {
+        if (id(fields.user_id) !== account) throw foreign();
+      }
+      if (!Array.isArray(files) || files.length === 0) throw new HttpError(400, '6001', 'Image file is required');
+      if (files.length > MAX_BATCH_FILES) throw new HttpError(400, '6004', 'Exceeded maximum batch upload count');
+      if (fields.medical_record_id === undefined || fields.medical_record_id === '') throw new HttpError(400, '2001', 'Missing required parameter');
+      const recordId = id(fields.medical_record_id);
+      for (const file of files) image(file.buffer, file.mimetype);
+      const owner = await findRecordOwner(db(), recordId);
+      if (!owner) throw new HttpError(404, '4001', 'Medical record not found');
+      const isOwner = auth.patient_id && String(auth.patient_id) === owner.patient_id;
+      const isAssigned = auth.staff_id && await staffHasVisit(db(), recordId, String(auth.staff_id));
+      if (!isOwner && !isAssigned) throw auth.staff_id ? new HttpError(403, '3105', 'Doctor not assigned to this record') : foreign();
+      if (!['draft', 'in_progress'].includes(owner.status)) throw new HttpError(409, owner.status === 'completed' ? '4003' : '4009', 'Medical record is not writable');
+      const created = await uploads.uploadBatch(auth, recordId, files.map((file) => ({
+        buffer: file.buffer, mime: file.mimetype, encodedName: encodeName(file.originalname),
+      })));
+      const results = [];
+      for (const item of created) results.push(await repository.findUploaded(db(), item.id));
+      return results;
+    },
+    // Sheet `GET /api/image-attachments/view/:id`: authorized binary stream for a private image attachment.
+    async view(auth, rawId) {
+      const attachmentId = id(rawId);
+      principalOf(auth);
+      const row = await repository.findAttachmentForView(db(), attachmentId);
+      if (!row) throw new HttpError(404, '6005', 'Image attachment not found');
+      const isOwner = auth.patient_id && String(auth.patient_id) === row.patient_id;
+      const isAssigned = auth.staff_id && await staffHasVisit(db(), row.record_id, String(auth.staff_id));
+      if (!isOwner && !isAssigned) throw auth.staff_id ? new HttpError(403, '3105', 'Doctor not assigned to this record') : foreign();
+      if (!storage) throw storageError();
+      try { return await storage.download(row.locator); } catch { throw storageError(); }
     },
     // img03: a patient only sees their own account (checked before existence, so it does not reveal which accounts exist); staff see
     // only the uploads attached to records they may read.

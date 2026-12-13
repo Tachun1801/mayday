@@ -4,7 +4,7 @@ const { identifier } = require('./clinical.validation');
 const { lockPatientRecord, insertDailyScore } = require('./uas.repository');
 const { scoreDate } = require('./uas.service');
 const repository = require('./sheet-uas.repository');
-const { createScoreInput } = require('./sheet-uas.validation');
+const { createScoreInput, weekRange } = require('./sheet-uas.validation');
 
 function createSheetUasService(pool, { today = scoreDate } = {}) {
   const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };
@@ -44,6 +44,15 @@ function createSheetUasService(pool, { today = scoreDate } = {}) {
       const patientId = identifier(rawPatientId);
       if (!auth?.staff_id && String(auth?.patient_id) !== patientId) throw new HttpError(403, '3106', "Cannot access another user's data");
       return repository.listScores(db(), patientId);
+    },
+    // Sheet `GET /api/uas7-scores/week/:patientId`: 7-day UAS7 sum and severity label.
+    async weekOf(auth, rawPatientId, query) {
+      const patientId = identifier(rawPatientId);
+      if (!auth?.staff_id && String(auth?.patient_id) !== patientId) throw new HttpError(403, '3106', "Cannot access another user's data");
+      const { startDate, endDate } = weekRange(query, today);
+      const rows = await repository.listScoresInRange(db(), patientId, startDate, endDate);
+      const weekScore = rows.reduce((sum, row) => sum + Number(row.diem_uas_ngay ?? 0), 0);
+      return { patientId, weekScore, completedDays: rows.length };
     },
   };
 }

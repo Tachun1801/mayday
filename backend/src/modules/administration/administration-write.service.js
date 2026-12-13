@@ -6,8 +6,8 @@ const validate = require('./administration-write.validation');
 const { createAdministrationWriteRepository } = require('./administration-write.repository');
 const denied = () => new HttpError(403, '3101', 'Permission denied');
 const { DEFAULT_ACTION_PERMISSIONS } = require('../../config/auth');
-// Not found for ids in the path/body of the Sheet admin APIs: the detailed code table has no resource-specific code.
-const missing = (message) => new HttpError(404, '2003', message);
+// Not found for ids in the path/body of the Sheet admin APIs: code null lets http.js map 404 to merged code 9992.
+const missing = (message) => new HttpError(404, null, message);
 function createAdministrationWriteService(pool, { hashPassword = (password) => bcrypt.hash(password, BCRYPT_COST), actionPermissions = DEFAULT_ACTION_PERMISSIONS, patientRoleId = null } = {}) {
   // Permission names that RBAC resolves actions by. Renaming/deleting them would lock admins out; renaming to them would escalate.
   const protectedNames = new Set(Object.values(actionPermissions).flat());
@@ -28,7 +28,8 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       });
     } catch (error) {
       if (referenced && ['23503', '23001'].includes(error.code)) throw new HttpError(409, '2003', 'Resource is still referenced by other data');
-      if (['23505', '40P01', '40001'].includes(error.code)) throw new HttpError(409, '2003', 'Administration data changed or conflicts');
+      if (error.code === '23505') throw new HttpError(409, '3006', 'Resource already exists');
+      if (['40P01', '40001'].includes(error.code)) throw new HttpError(409, '2003', 'Administration data changed or conflicts');
       if (['23503', '23514', '23502', '22001'].includes(error.code)) throw validate.invalid();
       throw error;
     }
@@ -52,7 +53,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
         await grantable(repository, input.role_id, names);
         return repository.createStaff(input, actor, hash);
       }).catch((error) => {
-        if (error?.status === 409 && error.code === '2003') throw new HttpError(409, '3006', 'User phone or email already exists');
+        if (error?.status === 409 && ['2003', '3006'].includes(error.code)) throw new HttpError(409, '3006', 'User phone or email already exists');
         throw error;
       });
     },

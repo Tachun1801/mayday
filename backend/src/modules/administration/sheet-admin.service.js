@@ -33,7 +33,7 @@ function createSheetAdminReadService(pool) {
     listPermissions: () => repository.permissionList(),
     async rolePermissionsOf(rawRoleId) {
       const roleId = identifier(rawRoleId);
-      if (!await repository.roleExists(roleId)) throw new HttpError(404, '2003', 'Role not found');
+      if (!await repository.roleExists(roleId)) throw new HttpError(404, null, 'Role not found');
       return repository.rolePermissionDetails(roleId);
     },
     // Read-back after the write service created the role.

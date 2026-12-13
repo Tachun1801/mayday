@@ -50,6 +50,61 @@ function createMediaService(pool, storage, { warn = () => console.warn('Image st
         throw error;
       }
     },
+    // All-or-nothing batch upload: uploads all assets first (cleaning up prior uploads on mid-batch failure), then persists
+    // all metadata in one locked transaction so a concurrent record completion rolls back DB rows and cleans up every asset.
+    async uploadBatch(principal, recordId, entries) {
+      id(recordId);
+      if (!principal?.account_id || (!principal.patient_id && !principal.staff_id)) throw new HttpError(403, '3101', 'Permission denied');
+      const accountId = id(String(principal.account_id));
+      const validated = entries.map(({ buffer, mime, encodedName }) => {
+        const info = image(buffer, mime);
+        return { buffer, info, original: filename(encodedName, info.format) };
+      });
+      available();
+      writable(await repository.uploadRecord(pool, recordId, principal));
+      if (!storage) throw storageError();
+      const uploaded = [];
+      for (const item of validated) {
+        const publicId = storage.newId();
+        try {
+          const asset = await storage.upload(item.buffer, item.info, publicId);
+          uploaded.push({ publicId, original: item.original, asset });
+        } catch {
+          warn();
+          await cleanup(publicId);
+          for (const prior of uploaded) await cleanup(prior.publicId);
+          throw storageError();
+        }
+      }
+      let metadataReady = false;
+      try {
+        return await withTransaction(pool, async (client) => {
+          writable(await repository.uploadRecord(client, recordId, principal, true));
+          const created = [];
+          for (const item of uploaded) {
+            created.push(await repository.insertAttachment(client, recordId, accountId, item.original, item.asset));
+          }
+          metadataReady = true;
+          return created;
+        });
+      } catch (error) {
+        if (metadataReady) {
+          try {
+            const confirmed = [];
+            for (const item of uploaded) {
+              const result = await repository.confirmAttachment(pool, recordId, accountId, item.asset.locator);
+              if (!result) break;
+              confirmed.push(result);
+            }
+            if (confirmed.length === uploaded.length) return confirmed;
+          } catch { /* Preserve private objects for reconciliation. */ }
+          warn(); throw storageError();
+        }
+        for (const item of uploaded) await cleanup(item.publicId);
+        if (['23503', '23514', '23502', '22001'].includes(error.code)) throw new HttpError(400, '2003', 'Invalid attachment metadata');
+        throw error;
+      }
+    },
     async list(principal, recordId, paging) {
       id(recordId); available();
       if (!await repository.uploadRecord(pool, recordId, principal)) throw new HttpError(404, '4001', 'Medical record not found');

@@ -24,4 +24,11 @@ async function listScores(db, patientId) {
     ORDER BY ngay_cham_diem DESC, ma_nhat_ky_uas DESC LIMIT 1000`, [patientId])).rows;
 }
 
-module.exports = { findActiveChronicRecord, findRecordOwner, findScore, listScores };
+async function listScoresInRange(db, patientId, startDate, endDate) {
+  return (await db.query(`SELECT ngay_cham_diem::text AS score_date, diem_uas_ngay
+    FROM public.nhatkyuashangngay
+    WHERE ma_benh_nhan = $1 AND ngay_cham_diem >= $2::date AND ngay_cham_diem <= $3::date
+    ORDER BY ngay_cham_diem ASC`, [patientId, startDate, endDate])).rows;
+}
+
+module.exports = { findActiveChronicRecord, findRecordOwner, findScore, listScores, listScoresInRange };

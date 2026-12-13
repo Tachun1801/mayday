@@ -28,7 +28,7 @@ export function PatientWorkspace() {
       <NavLink to="/portal/profile">Tài khoản của tôi</NavLink>
     </nav>
     {session.user.staff_id && <p><Link to="/patients">Chuyển sang khu vực nhân viên</Link></p>}
-    <button type="button" className="secondary" onClick={signOut}>Thoát trên thiết bị này</button><small>Phiên chỉ giữ trong bộ nhớ. Token server có thể còn hiệu lực tối đa 15 phút.</small>
+    <button type="button" className="secondary" onClick={signOut}>Đăng xuất</button><small>Phiên chỉ giữ trong bộ nhớ và sẽ bị thu hồi trên máy chủ khi đăng xuất.</small>
   </aside><main id="main-content"><Outlet /></main></div>
 }
 

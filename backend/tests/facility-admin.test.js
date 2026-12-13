@@ -54,13 +54,13 @@ test('branches: create validates, checks the name and returns the Sheet fields',
 test('branches: duplicate names, missing ids and empty updates use the documented codes', async (t) => {
   const duplicateName = await serve(t, setup({ clash: true }).app);
   const clash = await duplicateName('POST', '/branches', { name: 'Main', address: 'A', phone: '0123' });
-  assert.deepEqual([clash.status, clash.body.code], [409, pc('2003')]);
+  assert.deepEqual([clash.status, clash.body.code], [409, pc('3006')]);
   const clashOnUpdate = await duplicateName('PUT', '/branches/5', { name: 'Main' });
-  assert.deepEqual([clashOnUpdate.status, clashOnUpdate.body.code], [409, pc('2003')]);
+  assert.deepEqual([clashOnUpdate.status, clashOnUpdate.body.code], [409, pc('3006')]);
   const absent = await serve(t, setup({ rowCount: 0, rows: [] }).app);
   for (const [method, path, body] of [['PUT', '/branches/9', { name: 'x' }], ['DELETE', '/branches/9'], ['GET', '/branches/9']]) {
     const response = await absent(method, path, body);
-    assert.deepEqual([response.status, response.body.code], [404, pc('2003')]);
+    assert.deepEqual([response.status, response.body.code], [404, '9992']);
   }
   const empty = await absent('PUT', '/branches/9', {});
   assert.deepEqual([empty.status, empty.body.code], [400, pc('2001')]);
@@ -102,7 +102,7 @@ test('departments: unknown branch (FK) is 400 and a clash inside one branch is 4
   assert.deepEqual([bad.status, bad.body.code], [400, pc('2003')]);
   const unique = await serve(t, setup({ fail: { prefix: 'UPDATE', code: '23505' } }).app);
   const dup = await unique('PUT', '/departments/5', { name: 'x' });
-  assert.deepEqual([dup.status, dup.body.code], [409, pc('2003')]);
+  assert.deepEqual([dup.status, dup.body.code], [409, pc('3006')]);
 });
 
 test('rooms: refuse department_id/description (no columns), require a branch, and never move a room between branches', async (t) => {

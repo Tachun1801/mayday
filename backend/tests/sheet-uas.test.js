@@ -19,6 +19,7 @@ function setup({ eligible = [], owner = { patient_id: '3', kind: 'MAN', status: 
     if (sql.includes('FOR UPDATE OF h')) return { rows: record ? [record] : [] };
     if (sql.startsWith('INSERT INTO public.nhatkyuashangngay')) return { rows: [{ id: '55' }] };
     if (sql.includes('WHERE ma_nhat_ky_uas = $1')) return { rows: [stored] };
+    if (sql.includes('ngay_cham_diem >= $2::date')) return { rows: history };
     if (sql.includes('WHERE ma_benh_nhan = $1')) return { rows: history };
     return { rows: [], rowCount: 1 };
   };
@@ -112,4 +113,29 @@ test('uas704 history: staff any patient, patient own only (3106), newest first, 
   assert.deepEqual(pair(await call('GET', '/uas7-scores/patient/abc')), [400, pc('2003')]);
   const none = await (await serve(t, setup().app))('GET', '/uas7-scores/patient/9', undefined, 'staff');
   assert.deepEqual([none.status, none.body.data], [200, []]);
+});
+
+test('week/:patient_id sums 7-day UAS7 scores, classifies severity, handles start_date and access', async (t) => {
+  const cases = [
+    [[], '0', 'Không có', '0'],
+    [[{ diem_uas_ngay: 3 }, { diem_uas_ngay: 2 }], '5', 'Rất nhẹ', '2'],
+    [[{ diem_uas_ngay: 6 }, { diem_uas_ngay: 6 }], '12', 'Nhẹ', '2'],
+    [[{ diem_uas_ngay: 5 }, { diem_uas_ngay: 5 }, { diem_uas_ngay: 5 }, { diem_uas_ngay: 5 }], '20', 'Trung bình', '4'],
+    [[{ diem_uas_ngay: 6 }, { diem_uas_ngay: 6 }, { diem_uas_ngay: 6 }, { diem_uas_ngay: 6 }, { diem_uas_ngay: 6 }], '30', 'Nặng', '5'],
+  ];
+  for (const [rows, weekScore, severityLabel, completedDays] of cases) {
+    const { app, calls } = setup({ history: rows });
+    const call = await serve(t, app);
+    const r = await call('GET', '/uas7-scores/week/3?start_date=2026-12-01');
+    assert.deepEqual(pair(r), [200, pc('1000')]);
+    assert.deepEqual(r.body.data, { patient_id: '3', week_score: weekScore, severity_label: severityLabel, completed_days: completedDays });
+    assert.deepEqual(calls.find((c) => c.sql?.includes('ngay_cham_diem >= $2::date')).values, ['3', '2026-12-01', '2026-12-07']);
+  }
+  const call = await serve(t, setup().app);
+  assert.equal((await call('GET', '/uas7-scores/week/3', undefined, 'staff')).status, 200);
+  assert.deepEqual(pair(await call('GET', '/uas7-scores/week/3', undefined, 'other')), [403, pc('3106')]);
+  assert.deepEqual(pair(await call('GET', '/uas7-scores/week/3?start_date=2026-02-30')), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('GET', '/uas7-scores/week/3?start_date=9999-12-30')), [400, pc('2006')]);
+  assert.deepEqual(pair(await call('GET', '/uas7-scores/week/3?extra=1')), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('GET', '/uas7-scores/week/abc')), [400, pc('2003')]);
 });

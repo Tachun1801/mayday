@@ -9,7 +9,7 @@ Bảng: nguoi, nhanvien, taikhoan, chinhanh, vaitro, quyenhan, vaitroquyenhan. M
 Tests: administration.test.js và administration-write.test.js, chạy `npm test` từ backend với fake pool. Không suy quyền clinical từ khả năng quản trị.
 
 ### Cấu trúc file của adapter slide 3 và 4
-- `sheet-admin.routes.js` (route) → `sheet-admin.controller.js` → `sheet-admin.service.js` (dạng response, phân trang, chi tiết user) và `administration-write.service.js` (ghi).
+- `sheet-admin.routes.js` (route `/admin/users`, `/auth/admin/create-staff`, `/roles`, `/permissions`, `/role_permissions`) → `sheet-admin.controller.js` → `sheet-admin.service.js` (dạng response, phân trang, chi tiết user) và `administration-write.service.js` (ghi; 404 không thấy trả mã gộp `9992`, trùng tên 409/`3006` → `9996`).
 - `facility-admin.routes.js` (route `/branches`, `/departments`, `/rooms`) → `facility-admin.controller.js` → `facility.service.js` (transaction, ánh xạ lỗi) → `facility.repository.js` (SQL) với `facility.definitions.js` (bảng, cột, bộ chuyển đổi trường) và `facility.validation.js` (kiểm tra body, từ chối trường không có cột).
 - Ngoại lệ ghi chú: `sheet-admin.service.js` import `auth/profile.repository` và `auth/profile.service` để dựng chi tiết hồ sơ bệnh nhân (cùng ngoại lệ với clinical).
 - Phiên đăng nhập (`/admin/users/:id/sessions`): `sheet-sessions.service.js` (kiểm tra user nhìn thấy được, map lỗi P0001 → 403/3101) → `sheet-sessions.repository.js` (view `v_phiendangnhap_hieu_luc`, hàm `fn_thu_hoi_phien` / `fn_thu_hoi_moi_phien`). Quyền `sessions.revoke` = `THU_HOI_PHIEN_DANG_NHAP`.

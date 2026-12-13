@@ -30,7 +30,7 @@ Route theo Sheet cho bệnh nhân và hồ sơ bệnh án: `/api/v1/doctor/patie
 - `sheet-records.service.js`: nghiệp vụ (xem, nhận ca, đóng/hủy, xóa, tạo bệnh nhân), transaction và đổi SQLSTATE thành lỗi HTTP. Tạo bệnh nhân giữ hai bộ ánh xạ lỗi riêng (23505 → `3006`, còn ghi hồ sơ 23505 → `2003`).
 - `sheet-records.repository.js`: toàn bộ SQL trên hosobenhan/phienkham/nguoi/benhnhan, nhận pool hoặc client.
 - `sheet-records.validation.js` và `sheet-records.mapper.js`: kiểm tra đầu vào và dạng response theo Sheet.
-- `sheet-uas.routes.js`, `.controller.js`, `.service.js`, `.repository.js`, `.validation.js`, `.mapper.js`: `/uas7-scores` (`eligibility`, `POST`, `patient/:patient_id`). Ghi điểm dùng lại `lockPatientRecord` và `insertDailyScore` của `uas.repository.js`; ghép `iss7` → `diem_ngua_iss`, `hss7` → `diem_san_phu_hss`.
+- `sheet-uas.routes.js`, `.controller.js`, `.service.js`, `.repository.js`, `.validation.js`, `.mapper.js`: `/uas7-scores` (`eligibility`, `POST`, `patient/:patient_id`, `week/:patient_id`). Ghi điểm dùng lại `lockPatientRecord` và `insertDailyScore` của `uas.repository.js`; ghép `iss7` → `diem_ngua_iss`, `hss7` → `diem_san_phu_hss`.
 - Ngoại lệ ghi chú: `sheet-records.service.js` còn import repository và validation của `auth/` (signup, profile) vì service đăng ký của auth tự mở transaction riêng, không dùng chung transaction được. SQL của `accept`/đóng hồ sơ không trùng `record-workflow.repository.js` (cái đó chỉ khóa hồ sơ đã gán bác sĩ).
 
 ### Adapter slide 7 (`sheet-prescriptions.*`)
@@ -38,4 +38,4 @@ Route theo Sheet cho bệnh nhân và hồ sơ bệnh án: `/api/v1/doctor/patie
 
 ## Slide 9 (lesions)
 
-`sheet-lesions.{routes,controller,service,repository,validation,mapper}.js` mounted at `/api/v1/lesion-episodes`, `/lesion-locations`, `/lesion-photos`. The repository reuses `insert`, `location` and `attachment` from `lesion-write.repository.js`; the legacy routes stay. Photos are guarded by their attachment's record. See `doc/slide-gaps.md`.
+`sheet-lesions.{routes,controller,service,repository,validation,mapper}.js` mounted at `/api/v1/lesion-episodes` (`POST`, `/my`, `/record/:medical_record_id`, `/:id`, `PATCH`, `DELETE`), `/lesion-locations`, `/lesion-photos`. The repository reuses `insert`, `location` and `attachment` from `lesion-write.repository.js`; the legacy routes stay. Photos are guarded by their attachment's record. See `doc/slide-gaps.md`.

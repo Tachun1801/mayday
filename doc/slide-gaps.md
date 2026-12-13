@@ -106,7 +106,7 @@ Slide 5 là "Phần 4: Quản lý Bệnh nhân và Hồ sơ Bệnh án" (`docpat
 
 ## Slide 6: điểm UAS7
 
-Đã làm cả ba API: `uas701` (eligibility), `uas702` (`POST /uas7-scores`), `uas704` (`GET /uas7-scores/patient/:patient_id`). Mọi giá trị trả về là chuỗi.
+Đã làm đủ 4 API: `uas701` (eligibility), `uas702` (`POST /uas7-scores`), `uas704` (`GET /uas7-scores/patient/:patient_id`), và `GET /uas7-scores/week/:patient_id` (tổng 7 ngày + `severity_label`). Mọi giá trị trả về là chuỗi.
 
 **Quyết định ghép `iss7`/`hss7` (owner giao tự quyết, 2026-12-07):**
 - Slide mô tả "điểm sẩn - ISS7, điểm ngứa - HSS7", còn Sheet ghi `iss7` là "Itch/Wheal Severity Score" nhưng mô tả "mảng sẩn", và `hss7` là "Histamine/Itch Severity Score" nhưng mô tả "mức độ ngứa". Chính slide và Sheet đã tự mâu thuẫn.
@@ -152,7 +152,8 @@ Không làm:
 - `ansimg*` giữ nguyên ở trên. `img01` đã làm, xem mục "Đã làm" bên dưới.
 
 Đã làm:
-- `img01` `POST /api/v1/image-attachments/upload` (multipart, thư viện `multer@2.5.0`): dùng lại `media.service.upload` của route cũ (kiểm tra byte ảnh, hồ sơ còn ghi được, tải lên kho ngoài giao dịch, phục hồi khi mất COMMIT) và dùng chung bộ giới hạn đồng thời với route cũ (4 tổng, 1 mỗi tài khoản). Trường tệp là `file`, chỉ một tệp.
+- `img01` `POST /api/v1/image-attachments/upload` (1 ảnh `file`, dùng `media.service.upload` + `capacity.middleware`) và `POST /api/v1/image-attachments/upload-multiple` (1..10 ảnh `images`, quá 10 ảnh `400/6004` → `1008`, dùng `media.service.uploadBatch` nguyên tử toàn batch + `capacity.batchMiddleware` giới hạn 1 batch đồng thời trên tiến trình để kiểm soát RAM).
+- `GET /api/v1/image-attachments/view/:id`: luồng ảnh binary có kiểm quyền (`media.read` + `recordScope`), header `Cache-Control: private, no-store`.
   - `medical_record_id` bắt buộc (`2001`) vì `tepdinhkem.ma_ho_so` NOT NULL, Sheet ghi tùy chọn.
   - Từ chối `400/2003`: `question_id` (không có cột), `category`, `description` (không có cột), và `file_path` không bao giờ trả (AGENTS.md §8). `media_type` khác `image` trả `6002`.
   - Chỉ nhận ảnh JPEG/PNG/WebP tới 5 MiB (Sheet cho 10 MB, video, audio): sai loại `415/6002`, quá lớn `413/6003`, thiếu tệp `400/6001`, nhiều tệp `2003`.
@@ -170,7 +171,7 @@ Không làm:
 
 | Mục | Ghi chú |
 |---|---|
-| Mã lỗi "không tìm thấy", "đang được tham chiếu" của tài nguyên admin (vai trò, quyền, chi nhánh, khoa, phòng) | Bảng mã chi tiết không có mã tương ứng. Dùng `2003` kèm HTTP 404 hoặc 409 |
+| Mã lỗi "không tìm thấy" / "trùng tên" / "đang được tham chiếu" của tài nguyên admin (vai trò, quyền, chi nhánh, khoa, phòng, phiên) | Không tìm thấy (404) trả mã gộp `9992`; trùng tên (409, `23505`) dùng mã nội bộ `3006` → mã gộp `9996`; đang bị tham chiếu bởi khóa ngoại RESTRICT (409, `23503`/`23001`) trả `2003` → `1004` |
 | Mã lỗi hồ sơ bệnh án | Mã nội bộ của bảng chi tiết (trả ra bằng bảng gộp, xem ghi chú đầu file): `4001` không tìm thấy, `4003` đã hoàn thành, `4004` không ở trạng thái pending, `4005` đã có bác sĩ nhận, `4009` trạng thái không hợp lệ, `3105` bác sĩ không phụ trách, `3106` xem dữ liệu người khác |
 | Giới hạn đăng ký và đăng nhập | 5 lần đăng ký và 10 lần đăng nhập mỗi phút mỗi IP (bộ nhớ của tiến trình) |
 
@@ -193,7 +194,7 @@ Các API ghi của slide 2 đến 5 từng được gọi thật trên DB riêng
 
 ## Slide 9: theo dõi tổn thương da
 
-Đã làm 13 API (lesion01–04, 06, loc01, 03–05, lphoto01–04) ở `/api/v1/lesion-episodes`, `/lesion-locations`, `/lesion-photos`. Route cũ `/medical-records/:id/lesions...` giữ nguyên. Đã đối chiếu đủ 13 tab Sheet: các khóa trả về khớp; `DELETE` trả `data: {}`. Danh sách vị trí và chi tiết đợt chỉ thiếu `context_tags`/`context_other` (xem bên dưới).
+Đã làm đủ 14 API (lesion01–04, 06, `/record/:medical_record_id`, loc01, 03–05, lphoto01–04) ở `/api/v1/lesion-episodes`, `/lesion-locations`, `/lesion-photos`. Route cũ `/medical-records/:id/lesions...` giữ nguyên. Đã đối chiếu đủ 14 tab Sheet: các khóa trả về khớp; `DELETE` trả `data: {}`. Danh sách vị trí và chi tiết đợt chỉ thiếu `context_tags`/`context_other` (xem bên dưới).
 
 Không nhận, trả `400/2003` (không bỏ qua lặng lẽ):
 - `context_tags`, `context_other`: Sheet gửi mảng và ô "khác", DB chỉ có một cột `hoan_canh_xuat_hien` kèm ràng buộc 'Khac' ⇔ `_khac` không rỗng. Không đặt trường thay thế. Hai trường này cũng không có trong phản hồi.
@@ -245,5 +246,5 @@ Không làm API nào trong 11 API (tmpl01–tmpl05, sec01–sec03, ques01–ques
 Token cũ không có `sid` bị từ chối (`3001`). Hết hạn tuyệt đối của phiên và hạn trượt theo vai trò do DB quyết định (`vaitro`). Job dọn và API thu hồi phiên của người khác đã làm (xem dưới).
 
 **Mở rộng ngoài Sheet (owner yêu cầu 08/12):**
-- `GET /api/v1/admin/users/:id/sessions`, `DELETE /api/v1/admin/users/:id/sessions`, `DELETE /api/v1/admin/users/:id/sessions/:session_id`: xem phiên đang hiệu lực, thu hồi tất cả hoặc một phiên (lý do `QUAN_TRI`). Cần action `sessions.revoke` = quyền `THU_HOI_PHIEN_DANG_NHAP` (hiện chỉ vai trò admin có), và DB kiểm lại quyền. Chỉ thấy tài khoản trong phạm vi như các route `/admin/users`. Tài khoản không thấy: `404/3007`; phiên không có hoặc đã thu hồi: `404/2003` (bảng mã không có mã riêng); thiếu quyền ở DB: `403/3101`. Sheet không mô tả các route này nên đường dẫn do tôi đặt.
+- `GET /api/v1/admin/users/:id/sessions`, `DELETE /api/v1/admin/users/:id/sessions`, `DELETE /api/v1/admin/users/:id/sessions/:session_id`: xem phiên đang hiệu lực, thu hồi tất cả hoặc một phiên (lý do `QUAN_TRI`). Cần action `sessions.revoke` = quyền `THU_HOI_PHIEN_DANG_NHAP` (hiện chỉ vai trò admin có), và DB kiểm lại quyền. Chỉ thấy tài khoản trong phạm vi như các route `/admin/users`. Tài khoản không thấy: `404/3007` (`9992`); phiên không có hoặc đã thu hồi: `404` → `9992`; thiếu quyền ở DB: `403/3101` (`1009`). Sheet không mô tả các route này nên đường dẫn do tôi đặt.
 - Job dọn token chết: `SESSION_CLEANUP_INTERVAL_MINUTES` (mặc định `0` = tắt, tối đa 1440) và `SESSION_CLEANUP_RETAIN_DAYS` (mặc định 7). Chạy trong tiến trình backend, gọi `fn_don_dep_refresh_token`, bỏ qua lần chạy chồng nhau, chỉ ghi số dòng đã xóa. Nhiều bản backend chạy cùng lúc không gây lỗi (hàm idempotent). Đây là thao tác xóa dòng trên DB chung nên mặc định tắt; bật có chủ đích trên môi trường chạy thật.

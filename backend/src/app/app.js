@@ -31,7 +31,8 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, database
     const dependencies = { capacity: createCapacity(), pool, mediaStorage, patientSignupRoleId: authConfig.patientSignupRoleId, authenticate: auth.authenticate, authorize: auth.authorize };
     const { createSheetAdminRouters } = require('../modules/administration/sheet-admin.routes');
     const sheetAdmin = createSheetAdminRouters({ ...dependencies, actionPermissions: authConfig.actionPermissions });
-    // Slide 3 routes first so they win over the legacy /admin router for the same paths.
+    // Slide 2 create-staff alias (auth.router does not match /admin/create-staff); Slide 3 routes precede the legacy /admin router.
+    app.use('/api/v1/auth/admin/create-staff', sheetAdmin.createStaff);
     app.use('/api/v1/admin/users', sheetAdmin.users);
     app.use('/api/v1/roles', sheetAdmin.roles);
     app.use('/api/v1/permissions', sheetAdmin.permissions);

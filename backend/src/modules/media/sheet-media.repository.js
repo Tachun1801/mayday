@@ -28,4 +28,12 @@ async function findUploaded(db, attachmentId) {
   return rows[0] || null;
 }
 
-module.exports = { findUploaded, accountExists, listUserAttachments, lockAttachment, deleteAttachment };
+async function findAttachmentForView(db, attachmentId) {
+  const { rows } = await db.query(`SELECT t.ma_tep_dinh_kem::text AS id, t.ma_ho_so::text AS record_id,
+    h.ma_benh_nhan::text AS patient_id, t.duong_dan_luu_tru AS locator
+    FROM public.tepdinhkem t JOIN public.hosobenhan h ON h.ma_ho_so = t.ma_ho_so
+    WHERE t.ma_tep_dinh_kem = $1`, [attachmentId]);
+  return rows[0] || null;
+}
+
+module.exports = { findUploaded, findAttachmentForView, accountExists, listUserAttachments, lockAttachment, deleteAttachment };

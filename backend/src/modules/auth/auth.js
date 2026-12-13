@@ -101,14 +101,17 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
       next(error);
     }
   });
-  router.post('/change-password', authenticate, createLoginLimiter({ message: 'Too many password change attempts' }), async (req, res, next) => {
+  const changePasswordLimit = createLoginLimiter({ message: 'Too many password change attempts' });
+  const handleChangePassword = async (req, res, next) => {
     try {
       const data = await service.changePassword(req.auth.account_id, req.body);
       res.json({ code: '1000', message: 'OK', data });
     } catch (error) {
       next(error);
     }
-  });
+  };
+  router.post('/change-password', authenticate, changePasswordLimit, handleChangePassword);
+  router.put('/change-password', authenticate, changePasswordLimit, handleChangePassword);
 
   // Sheet `GET/PUT /api/profile`: mounted separately at /api/v1/profile (see app.js).
   const profile = createProfileService(pool);

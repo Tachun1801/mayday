@@ -38,7 +38,10 @@ function setup(o = {}) {
   const pool = { query: run, async connect() { return client; } };
   const authenticate = (req, _res, next) => {
     const who = req.get('x-who');
-    req.auth = who === 'staff' ? { staff_id: '2', account_id: '20' } : who === 'other' ? { patient_id: '4', account_id: '40' } : { patient_id: '3', account_id: '30' };
+    req.auth = who === 'staff' ? { staff_id: '2', account_id: '20' }
+      : who === 'dual' ? { staff_id: '2', patient_id: '3', account_id: '30' }
+        : who === 'other' ? { patient_id: '4', account_id: '40' }
+          : { patient_id: '3', account_id: '30' };
     next();
   };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
@@ -165,4 +168,22 @@ test('episodes without a record: owner reads, every write is refused 4002', asyn
   assert.deepEqual(pair(await call('DELETE', '/lesion-episodes/11')), [409, pc('4002')]);
   assert.deepEqual(pair(await call('POST', '/lesion-locations', { episode_id: '11', body_part: 'a' })), [409, pc('4002')]);
   assert.deepEqual(pair(await call('GET', '/lesion-episodes/11', undefined, 'staff')), [403, pc('3105')]);
+});
+
+test('episodes by record: returns record episodes for owner or assigned doctor, enforces 4001/3105/3106/2003', async (t) => {
+  const { app, calls } = setup();
+  const call = await serve(t, app);
+  const own = await call('GET', '/lesion-episodes/record/5');
+  assert.deepEqual(pair(own), [200, pc('1000')]);
+  assert.equal(own.body.data.length, 1);
+  assert.equal(own.body.data[0].medical_record_id, '5');
+  assert.match(calls.find((c) => c.sql?.includes('WHERE e.ma_ho_so_man = $1')).sql, /ORDER BY e\.ma_dot_ton_thuong_da DESC/);
+  assert.deepEqual(pair(await call('GET', '/lesion-episodes/record/5', undefined, 'staff')), [200, pc('1000')]);
+  assert.deepEqual(pair(await call('GET', '/lesion-episodes/record/5', undefined, 'other')), [403, pc('3106')]);
+  assert.deepEqual(pair(await (await serve(t, setup({ visit: false }).app))('GET', '/lesion-episodes/record/5', undefined, 'staff')), [403, pc('3105')]);
+  assert.deepEqual(pair(await (await serve(t, setup({ record: null }).app))('GET', '/lesion-episodes/record/5')), [404, pc('4001')]);
+  assert.deepEqual(pair(await call('GET', '/lesion-episodes/record/abc')), [400, pc('2003')]);
+  // Dual-identity user reading own patient record without a doctor visit succeeds; foreign record without visit still 403/3105.
+  assert.deepEqual(pair(await (await serve(t, setup({ visit: false }).app))('GET', '/lesion-episodes/record/5', undefined, 'dual')), [200, pc('1000')]);
+  assert.deepEqual(pair(await (await serve(t, setup({ visit: false, recordOwner: '9' }).app))('GET', '/lesion-episodes/record/5', undefined, 'dual')), [403, pc('3105')]);
 });

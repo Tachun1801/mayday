@@ -6,8 +6,8 @@ Cập nhật 30/11/2026, dựa trên code, routes, DDL và kiểm thử thực c
 
 - Backend Express 5/CommonJS, frontend React 19/Vite/JSX, React Router/Axios; Node 24+, REST `/api/v1` và envelope `code/message/data`.
 - Modular monolith, feature-first; controller → service → repository; một pg.Pool. Frontend chỉ gọi HTTP.
-- DDL baseline 46 bảng (cập nhật 08/12: thêm `phiendangnhap`, `refreshtoken`) và view `v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`, không có COPY data. Bản riêng là bản sao cấu trúc + fixture tổng hợp, không chứa toàn bộ dữ liệu DB chung.
-- DB riêng được ghi dữ liệu/test, không đổi cấu trúc. DB chung cấm ghi/đổi cấu trúc. HTTP write barrier mặc định false, guard chỉ cho bật trên bản riêng đã xác minh, không fallback.
+- DDL baseline 46 bảng (cập nhật 08/12: thêm `phiendangnhap`, `refreshtoken`) và view `v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`, không có COPY data.
+- Quyết định chủ dự án mới nhất (08/12 & 14/12): DB riêng đã được gỡ, backend trỏ trực tiếp DB chung; được phép ghi dữ liệu test (`INSERT`/`UPDATE`/`DELETE`) khi bật `DATABASE_WRITE_ENABLED=true`, nhưng **tuyệt đối cấm thay đổi cấu trúc/schema** (không DDL, migration, seed, `GRANT`/`REVOKE`). `DATABASE_WRITE_ENABLED=false` vẫn là mặc định trong source và `.env.example`.
 
 ## Chức năng đã triển khai
 

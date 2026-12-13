@@ -9,19 +9,25 @@ const { publicCode: pc } = require('../src/shared/response-codes');
 
 // Fake pool and fake storage only: no test here touches a real database or provider.
 const LOCATOR = 'cloudinary://synthetic/image/authenticated/mayday/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.jpg';
-function setup({ account = true, row = { id: '8', uploader_id: '30', locator: LOCATOR, record_status: 'in_progress' }, list = [], fail = null, storage = 'ok' } = {}) {
+function setup({ account = true, row = { id: '8', uploader_id: '30', locator: LOCATOR, record_status: 'in_progress' }, viewRow = { id: '8', record_id: '5', patient_id: '3', locator: LOCATOR }, visit = true, list = [], fail = null, storage = 'ok' } = {}) {
   const calls = [], destroyed = [];
   const run = async (sql, values) => {
     calls.push({ sql, values });
     if (fail && sql.startsWith(fail.prefix)) throw Object.assign(new Error('synthetic private SQL'), { code: fail.code });
     if (sql.includes('FROM public.taikhoan')) return { rows: account ? [{}] : [] };
+    if (sql.includes('FROM public.phienkham WHERE ma_ho_so')) return { rows: visit ? [{}] : [] };
     if (sql.includes('FOR UPDATE OF t')) return { rows: row ? [row] : [] };
+    if (sql.includes('t.duong_dan_luu_tru AS locator')) return { rows: viewRow ? [viewRow] : [] };
     if (sql.includes('JOIN public.hosobenhan h ON h.ma_ho_so = t.ma_ho_so')) return { rows: list };
     return { rows: [], rowCount: 1 };
   };
   const client = { query: run, release() {} };
   const pool = { query: run, async connect() { return client; } };
-  const mediaStorage = storage === null ? null : { owns: () => storage !== 'foreign', async destroyLocator(value) { if (storage === 'fail') throw new Error('private provider detail'); destroyed.push(value); } };
+  const mediaStorage = storage === null ? null : {
+    owns: () => storage !== 'foreign',
+    async download() { if (storage === 'fail') throw new Error('private download failure'); return { mime: 'image/png', buffer: Buffer.from('PNGDATA') }; },
+    async destroyLocator(value) { if (storage === 'fail') throw new Error('private provider detail'); destroyed.push(value); },
+  };
   const authenticate = (req, _res, next) => {
     const who = req.get('x-who');
     req.auth = who === 'staff' ? { staff_id: '2', account_id: '20' } : who === 'other' ? { patient_id: '4', account_id: '40' } : { patient_id: '3', account_id: '30' };
@@ -107,4 +113,25 @@ test('storage client destroyLocator signs a destroy for the locator\'s public id
   await assert.rejects(storage.destroyLocator('not-a-locator'));
   assert.deepEqual([storage.owns(LOCATOR), storage.owns('test://fixture/1')], [true, false]);
   assert.equal(posts.length, 1);
+});
+
+test('view/:id streams private binary with security headers and enforces scope and storage errors', async (t) => {
+  const { app } = setup();
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const own = await fetch(`${base}/image-attachments/view/8`);
+  assert.equal(own.status, 200);
+  assert.equal(own.headers.get('content-type'), 'image/png');
+  assert.equal(own.headers.get('cache-control'), 'private, no-store');
+  assert.equal(own.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(own.headers.get('content-security-policy'), "default-src 'none'; sandbox");
+  assert.equal(Buffer.from(await own.arrayBuffer()).toString(), 'PNGDATA');
+  assert.equal((await fetch(`${base}/image-attachments/view/8`, { headers: { 'x-who': 'staff' } })).status, 200);
+  assert.deepEqual(pair(await (await serve(t, app))('GET', '/image-attachments/view/8', 'other')), [403, pc('3106')]);
+  assert.deepEqual(pair(await (await serve(t, setup({ visit: false }).app))('GET', '/image-attachments/view/8', 'staff')), [403, pc('3105')]);
+  assert.deepEqual(pair(await (await serve(t, setup({ viewRow: null }).app))('GET', '/image-attachments/view/8')), [404, pc('6005')]);
+  assert.deepEqual(pair(await (await serve(t, setup({ storage: null }).app))('GET', '/image-attachments/view/8')), [503, pc('9903')]);
+  assert.deepEqual(pair(await (await serve(t, setup({ storage: 'fail' }).app))('GET', '/image-attachments/view/8')), [503, pc('9903')]);
 });

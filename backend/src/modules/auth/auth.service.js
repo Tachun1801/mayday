@@ -170,7 +170,7 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       let sessionId;
       try {
         sessionId = await repository.createSession(account.account_id, hashRefreshToken(refreshToken), input.platform ?? 'WEB',
-          input.device_name?.trim() ?? null, clientIp(ip));
+          input.device_name?.trim() ?? null, clientIp(ip), account.person_id);
       } catch (error) {
         // The DB function raises a plain exception (P0001) when the account is missing or locked.
         if (error?.code === 'P0001') throw authError(401, '3007', 'User account not found');

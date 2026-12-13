@@ -28,4 +28,24 @@ function createScoreInput(body, today) {
   return { recordId: identifier(body.medical_record_id), day, iss7, hss7 };
 }
 
-module.exports = { createScoreInput };
+function addDays(isoDate, delta) {
+  const parsed = new Date(`${isoDate}T00:00:00Z`);
+  parsed.setUTCDate(parsed.getUTCDate() + delta);
+  const result = parsed.toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(result) || result.startsWith('0000')) throw fail('2006', 'Invalid date format');
+  return result;
+}
+
+// Sheet `GET /api/uas7-scores/week/:patientId`: optional start_date (YYYY-MM-DD), defaults to the 7 days ending today (Asia/Ho_Chi_Minh).
+function weekRange(query, today) {
+  if (!query || typeof query !== 'object' || Array.isArray(query)) return { startDate: addDays(today(), -6), endDate: today() };
+  if (Object.keys(query).some((key) => key !== 'start_date')) throw fail('2003', 'Invalid parameter value');
+  if (query.start_date === undefined || query.start_date === '') {
+    const endDate = today();
+    return { startDate: addDays(endDate, -6), endDate };
+  }
+  const startDate = date(query.start_date);
+  return { startDate, endDate: addDays(startDate, 6) };
+}
+
+module.exports = { createScoreInput, weekRange };

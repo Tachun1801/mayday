@@ -12,6 +12,7 @@ function createSheetUasRouter({ pool, authenticate, authorize }) {
   router.use(authenticate);
   router.get('/eligibility', authorize('uas.read'), controller.eligibility);
   router.get('/patient/:patient_id', authorize('uas.read'), controller.history);
+  router.get('/week/:patient_id', authorize('uas.read'), controller.week);
   router.post('/', authorize('uas.write'), controller.create);
   return router;
 }

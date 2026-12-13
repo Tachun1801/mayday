@@ -8,13 +8,16 @@ const NOT_FOUND = { episode: () => fail(404, '7001', 'Lesion episode not found')
 
 function createSheetLesionService(pool) {
   const db = () => { if (!pool) throw fail(503, '9902', 'Database connection unavailable'); return pool; };
-  // The caller must be the owning patient (3106 otherwise) or a doctor with a visit on the guarding record (3105 otherwise).
+  // The caller must be the owning patient (checked first so dual-identity staff/patients can access their own record)
+  // or a doctor with a visit on the guarding record (3105 for unassigned staff, 3106 for foreign patient).
   async function access(auth, context) {
-    if (auth?.staff_id) {
-      if (!context.record_id || !await repository.staffHasVisit(db(), context.record_id, String(auth.staff_id))) throw fail(403, '3105', 'Doctor not assigned to this record');
-    } else if (auth?.patient_id) {
-      if (String(auth.patient_id) !== context.patient_id) throw fail(403, '3106', "Cannot access another user's data");
-    } else throw fail(403, '3101', 'Permission denied');
+    if (!auth?.staff_id && !auth?.patient_id) throw fail(403, '3101', 'Permission denied');
+    if (auth.patient_id && String(auth.patient_id) === context.patient_id) return;
+    if (auth.staff_id) {
+      if (context.record_id && await repository.staffHasVisit(db(), context.record_id, String(auth.staff_id))) return;
+      throw fail(403, '3105', 'Doctor not assigned to this record');
+    }
+    throw fail(403, '3106', "Cannot access another user's data");
   }
   async function guarded(auth, loader, kind, id) {
     const context = await loader(db(), id);
@@ -63,6 +66,14 @@ function createSheetLesionService(pool) {
         const recordId = query.medical_record_id === undefined ? null : validate.identifier(query.medical_record_id);
         if (!await repository.activeChronicRecord(db(), String(auth.patient_id))) throw fail(409, '4002', 'Active medical record required');
         return repository.listEpisodesOfPatient(db(), String(auth.patient_id), recordId);
+      },
+      // Sheet `GET /api/lesion-episodes/record/:medical_record_id`: episodes linked to a specific medical record.
+      async listByRecord(auth, rawRecordId) {
+        const recordId = validate.identifier(rawRecordId);
+        const record = await repository.recordForCreate(db(), recordId);
+        if (!record) throw fail(404, '4001', 'Medical record not found');
+        await access(auth, { patient_id: record.patient_id, record_id: record.id });
+        return repository.listEpisodesOfRecord(db(), recordId);
       },
       async get(auth, rawId) {
         const id = validate.identifier(rawId);

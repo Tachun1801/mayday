@@ -88,8 +88,8 @@ test('custom permissions can be created, renamed and deleted by an admin (Sheet:
   assert.deepEqual(await unheld.service.deletePermission(actor, '21'), {});
   assert.equal((await unheld.service.updatePermission(actor, '21', { description: 'x' })).id, '21');
   const absent = fixture({ permission: null });
-  await assert.rejects(absent.service.deletePermission(actor, '99'), { status: 404, code: '2003' });
-  await assert.rejects(fixture({ fail: { sql: 'INSERT INTO public.quyenhan', code: '23505' } }).service.createPermission(actor, { name: 'dup' }), { status: 409, code: '2003' });
+  await assert.rejects(absent.service.deletePermission(actor, '99'), { status: 404, code: null });
+  await assert.rejects(fixture({ fail: { sql: 'INSERT INTO public.quyenhan', code: '23505' } }).service.createPermission(actor, { name: 'dup' }), { status: 409, code: '3006' });
 });
 
 test('additive grant keeps every replace guard and ignores duplicates', async () => {
@@ -101,7 +101,7 @@ test('additive grant keeps every replace guard and ignores duplicates', async ()
   const own = fixture(); await assert.rejects(own.service.grantPermissions(actor, { role_id: '3', permissions: [20] }), { status: 403 });
   const outside = fixture({ outside: true }); await assert.rejects(outside.service.grantPermissions(actor, { role_id: '6', permissions: [20] }), { status: 403 });
   const unheld = fixture({ selected: [{ id: '21', name: 'unheld' }] }); assert.deepEqual(await unheld.service.grantPermissions(actor, { role_id: '6', permissions: [21] }), {});
-  const unknown = fixture({ selected: [] }); await assert.rejects(unknown.service.grantPermissions(actor, { role_id: '6', permissions: [21] }), { status: 404, code: '2003' });
+  const unknown = fixture({ selected: [] }); await assert.rejects(unknown.service.grantPermissions(actor, { role_id: '6', permissions: [21] }), { status: 404, code: null });
   for (const blocked of [own, outside, unknown]) assert.equal(changed(blocked).length, 0);
 });
 
@@ -112,7 +112,7 @@ test('revoke needs the same guards, refuses own role and reports a missing link'
   await assert.rejects(fixture().service.revokePermission(actor, '3', '20'), { status: 403 });
   await assert.rejects(fixture({ outside: true }).service.revokePermission(actor, '6', '20'), { status: 403 });
   assert.deepEqual(await fixture({ selected: [{ id: '21', name: 'unheld' }] }).service.revokePermission(actor, '6', '21'), {});
-  await assert.rejects(fixture({ linked: false }).service.revokePermission(actor, '6', '20'), { status: 404, code: '2003' });
+  await assert.rejects(fixture({ linked: false }).service.revokePermission(actor, '6', '20'), { status: 404, code: null });
 });
 
 test('the RBAC override mapping, not the defaults, decides which permission names are protected', async () => {
@@ -192,4 +192,46 @@ test('admin can update, delete and create patient accounts but never re-role a p
   const staffPath = patientFixture({ patientRoleId: null });
   await staffPath.service.createStaff(actor, { full_name: 'S', phone: '0912345678', password: 'secret123', role_id: 4 }).catch(() => {});
   assert.ok(staffPath.calls.some(({ sql }) => sql.startsWith('INSERT INTO public.nhanvien')) || !staffPath.calls.some(({ sql }) => sql.startsWith('INSERT INTO public.benhnhan')));
+});
+
+test('Slide 2 alias POST /api/v1/auth/admin/create-staff creates a staff account and returns Sheet detail shape', async (t) => {
+  const { createApp } = require('../src/app/app');
+  const jwt = require('jsonwebtoken');
+  const { createHmac } = require('node:crypto');
+  const { withSessions } = require('./session-fake');
+  const secret = 'synthetic-create-staff-secret-at-least-32-bytes';
+  const hash = '$2b$04$invalidbutignoredforjwtversioncheck0000000000000000000';
+  const adminAccount = {
+    account_id: '1', person_id: '2', username: 'admin', full_name: 'Admin User', phone: '0912345670',
+    role_id: '3', branch_id: '9', staff_id: '2', patient_id: null, password_hash: hash, is_active: true, permissions: ['manage_users_v2'],
+  };
+  const calls = [];
+  const run = async (sql, values) => {
+    calls.push({ sql, values });
+    if (sql.includes('WHERE a.ma_tai_khoan = $1 LIMIT 1')) return { rows: [adminAccount] };
+    if (sql.includes('FOR SHARE OF a, nv')) return { rows: [{ account_id: '1', person_id: '2', role_id: '3', branch_id: '9' }] };
+    if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
+    if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: [{ id: '1', name: 'manage_users_v2' }] };
+    if (sql.startsWith('INSERT INTO public.nguoi')) return { rows: [{ id: '60' }] };
+    if (sql.startsWith('INSERT INTO public.taikhoan')) return { rows: [{ id: '61', created_at: null }] };
+    if (sql.includes('n.gioi_tinh AS gender')) return { rows: [{ user_id: '61', username: '0987654321', full_name: 'Doctor Two', phone: '0987654321', gender: 'Nam', birth_date: null, role_id: '2', branch_id: '9', is_active: true, is_patient: false }] };
+    return { rows: [] };
+  };
+  const client = { query: run, release() {} };
+  const pool = withSessions({ query: run, async connect() { return client; } });
+  const app = createApp({ pool, databaseWriteEnabled: true, authConfig: { jwtSecret: secret, actionPermissions: { 'accounts.write': ['manage_users_v2'] }, patientSignupRoleId: '4' } });
+  const server = app.listen(0, '127.0.0.1'); t.after(() => new Promise((resolve) => server.close(resolve))); await once(server, 'listening');
+  const cred = createHmac('sha256', secret).update(`1:${hash}`).digest('hex');
+  const token = jwt.sign({ credential_version: cred, sid: '501' }, secret, { algorithm: 'HS256', issuer: 'mayday', audience: 'mayday-clients', subject: '1', expiresIn: 60 });
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/auth/admin/create-staff`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ full_name: 'Doctor Two', phone: '0987654321', password: 'secret123', role_id: 2, branch_id: 9 }),
+  });
+  const body = await res.json();
+  assert.equal(res.status, 201);
+  assert.equal(body.code, '1000');
+  assert.equal(body.data.user_id, '61');
+  assert.equal(body.data.branch_id, '9');
+  assert.ok(calls.some(({ sql }) => sql.startsWith('INSERT INTO public.nhanvien')));
 });

@@ -15,34 +15,37 @@ function fixture({ rotate = 'OK', active = true, revokeThrows = null, createThro
     account_id: '12', person_id: '34', username: 'fixture', full_name: 'Synthetic Fixture Person', phone: '0912345678', role_id: '4',
     branch_id: null, staff_id: null, patient_id: '34', password_hash: HASH, is_active: true, permissions: [],
   };
-  const state = { created: [], rotated: [], revoked: [], tokens: new Map(), status: rotate, active };
-  const pool = {
-    async query(sql, params) {
-      if (/fn_tao_phien_dang_nhap/.test(sql)) {
-        if (createThrows) throw createThrows;
-        state.created.push(params);
-        state.tokens.set(params[1].toString('hex'), '77');
-        return { rows: [{ session_id: '77' }] };
-      }
-      if (/fn_lam_moi_refresh_token/.test(sql)) {
-        state.rotated.push(params);
-        if (state.status === 'OK') state.tokens.set(params[1].toString('hex'), '77');
-        return { rows: [{ status: state.status }] };
-      }
-      if (/FROM public.refreshtoken r JOIN/.test(sql)) {
-        const session = state.tokens.get(params[0].toString('hex'));
-        return { rows: session ? [{ session_id: session, account_id: account.account_id }] : [] };
-      }
-      if (/fn_phien_con_hieu_luc/.test(sql)) return { rows: [{ active: state.active }] };
-      if (/fn_thu_hoi_phien/.test(sql)) {
-        if (revokeThrows) throw revokeThrows;
-        state.revoked.push(params);
-        return { rows: [{ revoked: true }] };
-      }
-      const found = sql.includes('lower(a.ten_dang_nhap)') ? params[0].toLowerCase() === account.username : params[0] === account.account_id;
-      return { rows: found ? [{ ...account, permissions: [] }] : [] };
-    },
+  const state = { created: [], rotated: [], revoked: [], sqls: [], tokens: new Map(), status: rotate, active };
+  const query = async (sql, params) => {
+    state.sqls.push(sql);
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+    if (/SELECT 1 FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) return { rows: [{}] };
+    if (/fn_tao_phien_dang_nhap/.test(sql)) {
+      if (createThrows) throw createThrows;
+      state.created.push({ sql, params });
+      state.tokens.set(params[1].toString('hex'), '77');
+      return { rows: [{ session_id: '77', revoked_others: 1 }] };
+    }
+    if (/fn_lam_moi_refresh_token/.test(sql)) {
+      state.rotated.push(params);
+      if (state.status === 'OK') state.tokens.set(params[1].toString('hex'), '77');
+      return { rows: [{ status: state.status }] };
+    }
+    if (/FROM public.refreshtoken r JOIN/.test(sql)) {
+      const session = state.tokens.get(params[0].toString('hex'));
+      return { rows: session ? [{ session_id: session, account_id: account.account_id }] : [] };
+    }
+    if (/fn_phien_con_hieu_luc/.test(sql)) return { rows: [{ active: state.active }] };
+    if (/fn_thu_hoi_phien/.test(sql)) {
+      if (revokeThrows) throw revokeThrows;
+      state.revoked.push(params);
+      return { rows: [{ revoked: true }] };
+    }
+    const found = sql.includes('lower(a.ten_dang_nhap)') ? params[0].toLowerCase() === account.username : params[0] === account.account_id;
+    return { rows: found ? [{ ...account, permissions: [] }] : [] };
   };
+  const client = { query, release() {} };
+  const pool = { query, async connect() { return client; } };
   return { state, account, pool, auth: createAuthModule({ pool, jwtSecret: SECRET }) };
 }
 
@@ -52,12 +55,19 @@ test('login opens a session: stores only the sha256 of a random refresh token, d
   assert.match(result.refresh_token, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(result.expired, '900');
   assert.equal(result.expires_in, 900);
-  const [accountId, tokenHash, platform, device, ip] = state.created[0];
+  const [accountId, tokenHash, platform, device, ip, personId] = state.created[0].params;
   assert.equal(accountId, '12');
   assert.equal(tokenHash.toString('hex'), sha(result.refresh_token));
   assert.equal(platform, 'WEB');
   assert.equal(device, null);
   assert.equal(ip, '203.0.113.9');
+  assert.equal(personId, '34');
+  assert.match(state.created[0].sql, /fn_thu_hoi_moi_phien\(/);
+  const beginIdx = state.sqls.indexOf('BEGIN');
+  const lockIdx = state.sqls.findIndex((s) => /SELECT 1 FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(s));
+  const createIdx = state.sqls.findIndex((s) => /fn_tao_phien_dang_nhap/.test(s));
+  const commitIdx = state.sqls.indexOf('COMMIT');
+  assert.ok(beginIdx >= 0 && lockIdx > beginIdx && createIdx > lockIdx && commitIdx > createIdx, 'login must serialize on FOR UPDATE inside a transaction');
   assert.equal(jwt.verify(result.token, SECRET).sid, '77');
   assert.ok(!JSON.stringify(state.created).includes(result.refresh_token));
 });
@@ -65,7 +75,7 @@ test('login opens a session: stores only the sha256 of a random refresh token, d
 test('login accepts platform/device_name, rejects others, and ignores a non-IP client address', async () => {
   const { auth, state } = fixture();
   await auth.service.login({ username: 'fixture', password: PASSWORD, platform: 'ANDROID', device_name: '  Pixel 8 ' }, { ip: 'not-an-ip' });
-  assert.deepEqual(state.created[0].slice(2), ['ANDROID', 'Pixel 8', null]);
+  assert.deepEqual(state.created[0].params.slice(2, 5), ['ANDROID', 'Pixel 8', null]);
   for (const bad of [{ platform: 'android' }, { platform: 'LINUX' }, { platform: 5 }, { device_name: '  ' }, { device_name: 'x'.repeat(151) }, { device_name: [] }]) {
     await assert.rejects(auth.service.login({ username: 'fixture', password: PASSWORD, ...bad }), { status: 400, code: '2003' });
   }
@@ -155,4 +165,12 @@ test('HTTP: refresh-token needs no Authorization header, logout does, and both a
   assert.equal((await post('/logout', {})).status, 401);
   const out = await (await post('/logout', {}, { Authorization: `Bearer ${refreshed.data.token}` })).json();
   assert.deepEqual(out, { code: '1000', message: 'Đăng xuất thành công', data: {} });
+  // Slide 2 PUT /auth/change-password works alongside legacy POST.
+  const putChange = await fetch(`${base}/change-password`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${refreshed.data.token}` },
+    body: JSON.stringify({ old_password: 'wrong-password', new_password: 'new-password-123', confirm_password: 'new-password-123' }),
+  });
+  assert.equal(putChange.status, 400);
+  assert.equal((await putChange.json()).code, '9995');
 });

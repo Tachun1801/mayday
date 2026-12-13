@@ -7,4 +7,20 @@ const scoreShape = (row) => ({
   updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : text(row.updated_at),
 });
 
-module.exports = { scoreShape };
+// Standard EAACI/GA2LEN UAS7 7-day severity bands (0..42) aligned with Sheet `GET /api/uas7-scores/week/:patientId`.
+function severityLabel(score) {
+  if (score <= 0) return 'Không có';
+  if (score <= 6) return 'Rất nhẹ';
+  if (score <= 15) return 'Nhẹ';
+  if (score <= 27) return 'Trung bình';
+  return 'Nặng';
+}
+
+const weekShape = ({ patientId, weekScore, completedDays }) => ({
+  patient_id: String(patientId),
+  week_score: String(weekScore),
+  severity_label: severityLabel(weekScore),
+  completed_days: String(completedDays),
+});
+
+module.exports = { scoreShape, weekShape, severityLabel };

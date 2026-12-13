@@ -5,8 +5,8 @@ const { FACILITY_KINDS } = require('./facility.definitions');
 const { parseFacilityBody } = require('./facility.validation');
 const repository = require('./facility.repository');
 
-const notFound = (what) => new HttpError(404, '2003', `${what} not found`);
-const duplicate = () => new HttpError(409, '2003', 'A resource with the same name already exists');
+const notFound = (what) => new HttpError(404, null, `${what} not found`);
+const duplicate = () => new HttpError(409, '3006', 'A resource with the same name already exists');
 
 function createFacilityService(pool) {
   const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };

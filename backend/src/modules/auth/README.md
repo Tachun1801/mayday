@@ -1,6 +1,6 @@
 # Auth và tài khoản cá nhân
 
-Mount `/api/v1/auth`: POST login/signup/change-password, GET/PUT me. Signup chỉ bật khi cấu hình patient role đã có; tạo mới nguoi → benhnhan → taikhoan trong transaction, không link theo phone hoặc xác minh OTP. Payload/response tại [current-api](../../../../doc/current-api.md).
+Mount `/api/v1/auth`: POST login/signup/refresh-token/logout, POST & PUT change-password, GET/PUT me (kèm alias `POST /api/v1/auth/admin/create-staff` trỏ sang module `administration`). Signup chỉ bật khi cấu hình patient role đã có; tạo mới nguoi → benhnhan → taikhoan trong transaction, không link theo phone hoặc xác minh OTP. Payload/response tại [current-api](../../../../doc/current-api.md).
 
 - `auth.js`: router, authentication, action authorization (dùng `isActionAllowed` chung từ `config/auth.js`) và IP limiter có thông báo riêng cho login/signup/change-password.
 - `auth.service.js`: bcrypt (dùng chung `BCRYPT_COST = 12` và dummy hash cost 12 từ `shared/password-policy.js`), JWT, profile/password allowlists (cấm NUL byte) và principal an toàn (`user_info` giữ `permissions` và bổ sung `allowed_actions` tính từ `actionPermissions`).

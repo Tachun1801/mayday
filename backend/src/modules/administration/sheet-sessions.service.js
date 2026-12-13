@@ -37,7 +37,7 @@ function createSessionAdminService(pool) {
       const id = await visibleAccount(auth, rawId);
       const sessionId = identifier(rawSessionId);
       return guard(async () => {
-        if (!await sessions.revokeOne(sessionId, id, REASON, auth.person_id)) throw new HttpError(404, '2003', 'Session not found or already revoked');
+        if (!await sessions.revokeOne(sessionId, id, REASON, auth.person_id)) throw new HttpError(404, null, 'Session not found or already revoked');
         return { revoked: 1 };
       });
     },

@@ -39,7 +39,7 @@ export function Workspace() {
     <NavLink to="/profile">Tài khoản</NavLink>
     {canAdmin && <NavLink to="/admin">Quản trị</NavLink>}
     <NavLink to="/system">Trạng thái hệ thống</NavLink>
-  </nav>{session.user.patient_id && <p><Link to="/portal">Chuyển sang khu vực bệnh nhân</Link></p>}<button className="secondary" type="button" onClick={signOut}>Thoát trên thiết bị này</button><small>Token phía server có thể còn hiệu lực tối đa 15 phút.</small></aside><main id="main-content"><Outlet /></main></div>
+  </nav>{session.user.patient_id && <p><Link to="/portal">Chuyển sang khu vực bệnh nhân</Link></p>}<button className="secondary" type="button" onClick={signOut}>Đăng xuất</button><small>Đăng xuất sẽ thu hồi phiên trên máy chủ và xóa token trong bộ nhớ.</small></aside><main id="main-content"><Outlet /></main></div>
 }
 
 export default function App() {

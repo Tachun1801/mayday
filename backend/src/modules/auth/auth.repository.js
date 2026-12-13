@@ -1,3 +1,5 @@
+const { withTransaction } = require('../../database/transaction');
+
 const ACCOUNT_COLUMNS = `
   a.ma_tai_khoan::text AS account_id,
   a.ma_nguoi::text AS person_id,
@@ -42,11 +44,18 @@ function createAuthRepository(pool) {
       return rows[0] || null;
     },
     // Session objects live in the shared DB (phiendangnhap/refreshtoken); all state changes go through its fn_* functions.
-    async createSession(accountId, tokenHash, platform, deviceName, ip) {
-      const { rows } = await pool.query(
-        'SELECT public.fn_tao_phien_dang_nhap($1::bigint, $2::bytea, $3::text, $4::text, $5::inet)::text AS session_id',
-        [accountId, tokenHash, platform, deviceName, ip]);
-      return rows[0].session_id;
+    // Single-device policy (Slide 2): locks the account row FOR UPDATE inside a transaction so concurrent logins
+    // serialize under READ COMMITTED and cannot leave two active sessions simultaneously.
+    async createSession(accountId, tokenHash, platform, deviceName, ip, personId) {
+      return withTransaction(pool, async (client) => {
+        await client.query('SELECT 1 FROM public.taikhoan WHERE ma_tai_khoan = $1 FOR UPDATE', [accountId]);
+        const { rows } = await client.query(
+          `SELECT s.session_id::text AS session_id,
+            public.fn_thu_hoi_moi_phien($1::bigint, 'DANG_XUAT', $6::bigint, s.session_id) AS revoked_others
+          FROM public.fn_tao_phien_dang_nhap($1::bigint, $2::bytea, $3::text, $4::text, $5::inet) AS s(session_id)`,
+          [accountId, tokenHash, platform, deviceName, ip, personId]);
+        return rows[0].session_id;
+      });
     },
     // Single autocommit statement: a reuse revocation (TAI_SU_DUNG) is committed even though the caller then rejects the request.
     async rotateRefreshToken(oldHash, newHash, ip) {

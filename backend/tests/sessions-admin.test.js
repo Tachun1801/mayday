@@ -38,7 +38,7 @@ test('session admin refuses invisible accounts (404/3007), bad ids, unknown sess
   await assert.rejects(createSessionAdminService(fakePool({ visible: false })).revokeAll(admin, '12'), { status: 404, code: '3007' });
   const service = createSessionAdminService(fakePool());
   await assert.rejects(service.revokeOne(admin, '12', 'abc'), { status: 400 });
-  await assert.rejects(createSessionAdminService(fakePool({ oneRevoked: false })).revokeOne(admin, '12', '5'), { status: 404, code: '2003' });
+  await assert.rejects(createSessionAdminService(fakePool({ oneRevoked: false })).revokeOne(admin, '12', '5'), { status: 404, code: null });
   const denied = fakePool({ revokeThrows: Object.assign(new Error('no right'), { code: 'P0001' }) });
   await assert.rejects(createSessionAdminService(denied).revokeAll(admin, '12'), { status: 403, code: '3101' });
   const broken = fakePool({ revokeThrows: Object.assign(new Error('down'), { code: '08006' }) });
