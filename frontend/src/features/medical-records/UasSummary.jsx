@@ -92,14 +92,14 @@ export function UasCycleRecordPreview({ recordPath, cycleId }) {
   }
   const medicationRows = summary.theo_nhom_thuoc && typeof summary.theo_nhom_thuoc === 'object'
     ? medicationGroupLabels.map(([key, label]) => {
-        const group = summary.theo_nhom_thuoc[key] || { so_ngay_hop_le: 0, tong_hss: 0, tong_iss: 0, tong_uas: 0 }
+        const group = summary.theo_nhom_thuoc[key] || { so_ngay_hop_le: 0, tong_hss: null, tong_iss: null, tong_uas: null }
         return {
           nhom_key: key,
           nhom_thuoc: label,
           so_ngay_hop_le: group.so_ngay_hop_le ?? 0,
-          tong_hss: group.tong_hss ?? 0,
-          tong_iss: group.tong_iss ?? 0,
-          tong_uas: group.tong_uas ?? 0,
+          tong_hss: group.tong_hss ?? null,
+          tong_iss: group.tong_iss ?? null,
+          tong_uas: group.tong_uas ?? null,
         }
       })
     : []
@@ -264,11 +264,20 @@ export function UasWeeklySeverityCard({ patientId, refreshKey = 0 }) {
   const query = startDate ? `?start_date=${encodeURIComponent(startDate)}` : ''
   const state = useResource(`/uas7-scores/week/${encodeURIComponent(patientId || '')}${query}`, { enabled: canRead, refreshKey })
   if (!canRead) return null
+  const completedDays = Number(state.data?.completed_days ?? 0)
+  const weekScoreNum = Number(state.data?.week_score ?? 0)
+  const severityClass = weekScoreNum >= 16 ? 'badge badge-severity-high' : weekScoreNum >= 7 ? 'badge badge-severity-mid' : 'badge badge-severity-low'
   return <section aria-label="Tổng hợp mức độ UAS7 7 ngày">
-    <h2>Tổng hợp mức độ UAS7 7 ngày</h2>
+    <h2>Tổng hợp mức độ UAS7 7 ngày {state.data?.severity_label && <span className={severityClass}>{state.data.severity_label}</span>}</h2>
+    <p><small>Phạm vi toàn viện theo Google Sheet (chỉ tính các ngày có trạng thái <code>HOP_LE</code>).</small></p>
     <label htmlFor={`${id}-start`}>Từ ngày (bỏ trống = 7 ngày gần nhất)<input id={`${id}-start`} name="uas_week_start_date" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
     {startDate && <button type="button" className="secondary" onClick={() => setStartDate('')}>Về 7 ngày gần nhất</button>}
     <ResourceState {...state} />
-    {!state.loading && !state.error && state.data && typeof state.data === 'object' && <FieldDetails record={state.data} fields={weeklySeverityFields} />}
+    {!state.loading && !state.error && state.data && typeof state.data === 'object' && <>
+      <FieldDetails record={state.data} fields={weeklySeverityFields} />
+      {Number.isFinite(completedDays) && completedDays < 7 && (
+        <p role="status"><small>{completedDays === 0 ? 'Chưa có ngày chấm điểm hợp lệ nào trong cửa sổ 7 ngày này.' : `Mới có ${completedDays}/7 ngày hợp lệ trong cửa sổ tuần này; chỉ số mang tính tham khảo tạm thời.`}</small></p>
+      )}
+    </>}
   </section>
 }

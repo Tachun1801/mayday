@@ -44,6 +44,7 @@ function createClinicalRouter({ pool, authenticate, authorize, patientSignupRole
   get('/patients', 'patients.read', (req) => service.patients(req.auth, pagination(req.query), keyword(req.query.keyword)));
   get('/patients/:id', 'patients.read', (req) => service.patient(req.auth, identifier(req.params.id)));
   get('/patients/:id/medical-records', 'records.read', (req) => service.patientRecords(req.auth, identifier(req.params.id), pagination(req.query)));
+  get('/patients/:id/red-flag-screenings', 'records.read', (req) => service.patientRedFlagScreenings(req.auth, identifier(req.params.id), pagination(req.query)));
   get('/patients/:id/uas', 'uas.read', (req) => service.uas(req.auth, identifier(req.params.id), pagination(req.query)));
   get('/patients/:id/uas-cycles', 'uas.read', (req) => service.uasCycles(req.auth, identifier(req.params.id), pagination(req.query)));
   for (const kind of ['branches', 'departments', 'rooms']) {

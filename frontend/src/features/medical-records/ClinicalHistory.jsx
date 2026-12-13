@@ -54,7 +54,13 @@ export function VisitPage() {
             </>}
           </>}
           {record.trang_thai === 'completed' && <p role="status">Hồ sơ đã hoàn tất. Nội dung chỉ được xem.</p>}
-          <Prescriptions recordPath={recordPath} refreshKey={rxRevision} /><LabResults recordPath={recordPath} refreshKey={labRevision} />
+          {record.trang_thai === 'cancelled' && <p role="status">Hồ sơ đã hủy. Nội dung chỉ được xem.</p>}
+          <Prescriptions
+            recordPath={recordPath}
+            refreshKey={rxRevision}
+            canCancel={Boolean(hasAllowedAction(session?.user, 'records.write') && record.assigned_to_current_doctor && String(visit.ma_bac_si) === String(session?.user.staff_id) && ['draft', 'in_progress'].includes(record.trang_thai))}
+            recovery={recovery}
+          /><LabResults recordPath={recordPath} refreshKey={labRevision} />
           {visit.loai_benh_an === 'MAN' && <ChronicScalesSummary recordPath={recordPath} refreshKey={chronicRevision} />}
         </>}
       </DetailView>}

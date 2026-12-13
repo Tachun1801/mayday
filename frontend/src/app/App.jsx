@@ -36,10 +36,10 @@ export function Workspace() {
   const canPatients = hasAllowedAction(user, 'patients.read')
   const canQueue = hasAllAllowedActions(user, ['patients.write', 'records.write'])
   const canRecords = hasAllowedAction(user, 'records.read')
-  const canFacilities = hasAllowedAction(user, 'facilities.read')
+  const canFacilities = hasAllowedAction(user, 'facilities.read') || hasAllowedAction(user, 'accounts.read')
   const canCatalogs = hasAllowedAction(user, 'catalogs.read')
   const canAdmin = hasAllowedAction(user, 'accounts.read') || hasAllowedAction(user, 'permissions.read')
-  const brandTarget = canPatients ? '/patients' : canRecords ? '/medical-records' : '/profile'
+  const brandTarget = sessionHome(user)
   return <div className="workspace"><aside><Link className="brand" to={brandTarget}>DrMayDay</Link><p>{session.user.full_name}</p><nav aria-label="Điều hướng chính">
     {canPatients && <NavLink to="/patients">Bệnh nhân</NavLink>}
     {canQueue && <NavLink to="/consultations/queue">Hàng đợi tiếp nhận</NavLink>}
@@ -49,7 +49,12 @@ export function Workspace() {
     <NavLink to="/profile">Tài khoản</NavLink>
     {canAdmin && <NavLink to="/admin">Quản trị</NavLink>}
     <NavLink to="/system">Trạng thái hệ thống</NavLink>
-  </nav>{session.user.patient_id && <p><Link to="/portal">Chuyển sang khu vực bệnh nhân</Link></p>}<button className="secondary" type="button" onClick={signOut}>Đăng xuất</button><small>Đăng xuất sẽ thu hồi phiên trên máy chủ và xóa token trong bộ nhớ.</small></aside><main id="main-content"><Outlet /></main></div>
+  </nav>{session.user.patient_id && <p><Link to="/portal">Chuyển sang khu vực bệnh nhân</Link></p>}<button className="secondary" type="button" onClick={signOut}>Đăng xuất</button><small>Đăng xuất xóa token trong bộ nhớ và gửi yêu cầu thu hồi phiên trên máy chủ.</small></aside><main id="main-content"><Outlet /></main></div>
+}
+
+function StaffIndexRedirect() {
+  const { session } = useSession()
+  return <Navigate to={sessionHome(session?.user)} replace />
 }
 
 export default function App() {
@@ -64,7 +69,7 @@ export default function App() {
       <Route path="*" element={<section><h1>Không tìm thấy trang</h1><Link to="/portal">Về tổng quan</Link></section>} />
     </Route>
     <Route element={<Workspace />}>
-      <Route index element={<Navigate to="/patients" replace />} />
+      <Route index element={<StaffIndexRedirect />} />
       <Route path="/patients" element={<PatientsPage />} /><Route path="/patients/new" element={<NewIntakePage />} /><Route path="/patients/:id" element={<PatientPage />} />
       <Route path="/patients/first-contact" element={<FirstContactPage />} />
       <Route path="/consultations/queue" element={<ConsultationQueuePage />} />

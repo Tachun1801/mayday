@@ -38,6 +38,10 @@ function createClinicalService(pool) {
       await patient(principal, id);
       return serialize(await available().patientRecords(principal, id, paging));
     },
+    patientRedFlagScreenings: async (principal, id, paging) => {
+      await patient(principal, id);
+      return serialize(await available().patientRedFlagScreenings(principal, id, paging));
+    },
     facilities: async (principal, kind, paging) => serialize(await available().facilities(principal, kind, paging)),
     records: async (principal, paging) => serialize(await available().records(principal, paging)),
     visits: (principal, id, paging) => recordList('visits', principal, id, paging),

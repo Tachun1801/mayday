@@ -66,6 +66,9 @@ export function ReadbackPanel({ recovery, config = null, reload = null }) {
         recovery.reportReadback(token, 'aborted')
         return
       }
+      if (typeof config?.normalize === 'function') {
+        data = config.normalize(data)
+      }
       const isCurrent = () => !controller.signal.aborted && activeTokenRef.current === token && recovery.isReadbackCurrent(token)
       const found = await resolveReadbackTarget(data, config, isCurrent)
       if (typeof config?.findTarget === 'function') {

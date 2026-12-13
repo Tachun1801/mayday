@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { requestApi } from '../../shared/api/business.js'
 import { DataTable, ResourceState } from '../../shared/ui/DataView.jsx'
 import { useResource } from '../../shared/use-resource.js'
@@ -14,28 +14,41 @@ export function AccountSessionsPanel({ accountId }) {
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const controllerRef = useRef(null)
+  const sessionRef = useRef(session)
+  useEffect(() => {
+    sessionRef.current = session
+  }, [session])
+  useEffect(() => () => {
+    controllerRef.current?.abort()
+  }, [])
 
   if (!canRevoke) return null
 
   async function executeRevoke(targetPath) {
     if (pending || !session?.token) return
     const expectedSessionId = session.id
+    const controller = new AbortController()
+    controllerRef.current = controller
     setPending(true)
     setError('')
     setNotice('')
     try {
-      const data = await requestApi(targetPath, { method: 'DELETE', token: session.token })
+      const data = await requestApi(targetPath, { method: 'DELETE', token: session.token, signal: controller.signal })
+      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
       setConfirmTarget(null)
       setNotice(`Đã thu hồi ${data?.revoked ?? 0} phiên đăng nhập.`)
       state.retry()
     } catch (failure) {
+      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
       if (failure.status === 401) {
         signOut(expectedSessionId)
         return
       }
       setError(failure.message)
     } finally {
-      setPending(false)
+      if (controllerRef.current === controller) controllerRef.current = null
+      if (!controller.signal.aborted && sessionRef.current?.id === expectedSessionId) setPending(false)
     }
   }
 

@@ -3,10 +3,11 @@ import { RecoveryContext } from '../../shared/recovery/context.js'
 import { createRecoveryStore } from '../../shared/recovery/store.js'
 import { SessionContext } from './context.js'
 import { requestApi } from '../../shared/api/business.js'
-import { applyRefreshedTokens, applySessionUserUpdate, createSession, REFRESH_MARGIN_MS, shouldSignOutSession } from './session.js'
+import { applyRefreshedTokens, applySessionUserUpdate, createSession, REFRESH_MARGIN_MS, resolveLogoutNotice, shouldSignOutSession } from './session.js'
 
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null)
+  const [logoutNotice, setLogoutNotice] = useState('')
   const [recoveryStore, setRecoveryStore] = useState(() => createRecoveryStore({ accountId: 'public' }))
   const activeStoreRef = useRef(null)
   const activeSessionRef = useRef(null)
@@ -29,6 +30,7 @@ export function SessionProvider({ children }) {
   const signIn = useCallback((data) => {
     const nextSession = createSession(data)
     activeSessionRef.current = nextSession
+    setLogoutNotice('')
     replaceStore(nextSession.user.account_id || 'authenticated', nextSession.id)
     setSession(nextSession)
   }, [replaceStore])
@@ -48,40 +50,53 @@ export function SessionProvider({ children }) {
     // A user-initiated sign-out (no session id) also revokes the server session; automatic sign-outs
     // (401, expiry, password change) already mean the session is gone, so no request is sent.
     const current = activeSessionRef.current
-    if (typeof expectedSessionId !== 'string' && current?.token) {
-      requestApi('/auth/logout', { method: 'POST', token: current.token, data: {} }).catch(() => {})
-    }
+    const userInitiated = typeof expectedSessionId !== 'string'
     activeSessionRef.current = null
     replaceStore('public')
     setSession(null)
+    if (userInitiated && current?.token) {
+      setLogoutNotice('Đã đăng xuất trên thiết bị này; đang gửi yêu cầu thu hồi phiên trên máy chủ…')
+      requestApi('/auth/logout', { method: 'POST', token: current.token, data: {} })
+        .then(() => {
+          if (!activeSessionRef.current) setLogoutNotice(resolveLogoutNotice(true))
+        })
+        .catch(() => {
+          if (!activeSessionRef.current) setLogoutNotice(resolveLogoutNotice(false))
+        })
+    } else {
+      setLogoutNotice('')
+    }
     return true
   }, [replaceStore])
 
+  const sessionId = session?.id || null
+  const refreshToken = session?.refreshToken || null
+  const expiresAt = session?.expiresAt || 0
+
   useEffect(() => {
-    if (!session) return undefined
-    const currentId = session.id
-    if (!session.refreshToken) {
-      const timer = setTimeout(() => signOut(currentId), Math.max(0, session.expiresAt - Date.now()))
+    if (!sessionId) return undefined
+    if (!refreshToken) {
+      const timer = setTimeout(() => signOut(sessionId), Math.max(0, expiresAt - Date.now()))
       return () => clearTimeout(timer)
     }
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
-        const data = await requestApi('/auth/refresh-token', { method: 'POST', data: { refresh_token: session.refreshToken } })
+        const data = await requestApi('/auth/refresh-token', { method: 'POST', data: { refresh_token: refreshToken } })
         if (cancelled) return
         setSession((current) => {
-          const next = applyRefreshedTokens(current, data, currentId)
+          const next = applyRefreshedTokens(current, data, sessionId)
           activeSessionRef.current = next
           return next
         })
       } catch {
-        if (!cancelled) signOut(currentId)
+        if (!cancelled) signOut(sessionId)
       }
-    }, Math.max(0, session.expiresAt - REFRESH_MARGIN_MS - Date.now()))
+    }, Math.max(0, expiresAt - REFRESH_MARGIN_MS - Date.now()))
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [session, signOut])
+  }, [sessionId, refreshToken, expiresAt, signOut])
 
-  const value = useMemo(() => ({ session, signIn, signOut, updateUser }), [session, signIn, signOut, updateUser])
+  const value = useMemo(() => ({ session, logoutNotice, signIn, signOut, updateUser }), [session, logoutNotice, signIn, signOut, updateUser])
   return <SessionContext.Provider value={value}>
     <RecoveryContext.Provider value={recoveryStore}>{children}</RecoveryContext.Provider>
   </SessionContext.Provider>

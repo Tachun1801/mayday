@@ -38,6 +38,12 @@ export function shouldSignOutSession(currentSession, expectedSessionId) {
   return Boolean(expectedSessionId && currentSession.id === expectedSessionId)
 }
 
+export function resolveLogoutNotice(revokedOnServer) {
+  return revokedOnServer
+    ? 'Đã đăng xuất và thu hồi phiên trên máy chủ.'
+    : 'Đã đăng xuất trên thiết bị này; chưa xác nhận được việc thu hồi phiên trên máy chủ.'
+}
+
 export function isValidClientPassword(password) {
   if (typeof password !== 'string' || password.includes('\0') || !password.trim()) return false
   const bytes = new TextEncoder().encode(password).length
@@ -45,7 +51,17 @@ export function isValidClientPassword(password) {
 }
 
 export function sessionHome(user) {
-  return user?.staff_id ? '/patients' : user?.patient_id ? '/portal' : '/login'
+  if (user?.staff_id) {
+    if (!Array.isArray(user.allowed_actions)) return '/patients'
+    const allowed = allowedActions(user)
+    if (allowed.includes('patients.read')) return '/patients'
+    if (allowed.includes('records.read')) return '/medical-records'
+    if (allowed.includes('accounts.read') || allowed.includes('permissions.read')) return '/admin'
+    if (allowed.includes('facilities.read')) return '/facilities'
+    if (allowed.includes('catalogs.read')) return '/drugs'
+    return '/profile'
+  }
+  return user?.patient_id ? '/portal' : '/login'
 }
 
 export function isSessionActive(session, now = Date.now()) {

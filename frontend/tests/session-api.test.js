@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { allowedActions, applyRefreshedTokens, applySessionUserUpdate, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isValidClientPassword, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
+import { allowedActions, applyRefreshedTokens, applySessionUserUpdate, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isValidClientPassword, resolveLogoutNotice, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
 import { businessPath } from '../src/shared/api/business-path.js'
 import { ApiError, performRequest } from '../src/shared/api/request.js'
 import { shouldRequireReadback } from '../src/shared/use-mutation.js'
@@ -135,4 +135,20 @@ test('refresh-token rotation keeps the client session id and user, ignores stale
   assert.equal(applyRefreshedTokens(session, { token: 't2', refresh_token: 'r2', expires_in: 900 }, 'other-session'), session)
   assert.equal(applyRefreshedTokens(session, { token: 't2', expires_in: 900 }, 'session-x'), session)
   assert.equal(applyRefreshedTokens(null, { token: 't2', refresh_token: 'r2', expires_in: 900 }, 'session-x'), null)
+})
+
+
+test('sessionHome routes staff to an authorized landing page based on allowed_actions', () => {
+  assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['accounts.read', 'accounts.write'] }), '/admin')
+  assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['catalogs.read'] }), '/drugs')
+  assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['facilities.read'] }), '/facilities')
+  assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['records.read'] }), '/medical-records')
+  assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['patients.read'] }), '/patients')
+  assert.equal(sessionHome({ staff_id: '1', allowed_actions: [] }), '/profile')
+})
+
+
+test('resolveLogoutNotice distinguishes confirmed server revocation from unverified offline logout', () => {
+  assert.match(resolveLogoutNotice(true), /thu hồi phiên trên máy chủ/)
+  assert.match(resolveLogoutNotice(false), /chưa xác nhận được việc thu hồi phiên trên máy chủ/)
 })

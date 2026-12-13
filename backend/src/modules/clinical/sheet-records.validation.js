@@ -10,15 +10,16 @@ function object(body, allowed) {
 function year(value) {
   if (value === undefined || value === '' || value === '0') return null;
   if (typeof value !== 'string' || !/^\d{4}$/.test(value)) throw invalid();
-  return Number(value);
+  const parsed = Number(value);
+  if (parsed < 1900 || parsed > 2100) throw invalid();
+  return parsed;
 }
-// docpat01 query: gender, min_year/max_year (a single year means that exact year).
+// docpat01 query: gender, min_year and/or max_year (each bound is applied independently).
 function patientSearchFilters(query) {
   const { gender } = query;
   if (gender !== undefined && !['male', 'female', 'other'].includes(gender)) throw invalid();
-  let [min, max] = [year(query.min_year), year(query.max_year)];
+  const min = year(query.min_year), max = year(query.max_year);
   if (min && max && min > max) throw invalid();
-  if (!min || !max || min === max) { min = min || max; max = min; }
   return { gender, minYear: min, maxYear: max };
 }
 function listStatus(value) {

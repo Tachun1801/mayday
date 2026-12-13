@@ -274,3 +274,9 @@ test('K02 & N03 payload builders enforce clinical bounds and DDL invariants', ()
     xacNhanGoi: '',
   }))
 })
+
+
+test('buildConsultationPayload rejects thoi_gian_khoi_phat_tuan exceeding 10 integer digits', () => {
+  assert.throws(() => buildConsultationPayload({ loai_benh_an: 'MAN', thoi_gian_khoi_phat_tuan: '10000000000' }))
+  assert.equal(buildConsultationPayload({ loai_benh_an: 'MAN', thoi_gian_khoi_phat_tuan: '9999999999.99' }).record.thoi_gian_khoi_phat_tuan, '9999999999.99')
+})

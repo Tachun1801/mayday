@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
 import { useSession } from '../auth/context.js'
-import { isSessionActive, sessionHome } from '../auth/session.js'
+import { isSessionActive, hasAllowedAction, sessionHome } from '../auth/session.js'
 import { useResource } from '../../shared/use-resource.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { FieldDetails, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
@@ -29,7 +29,7 @@ export function PatientWorkspace() {
       <NavLink to="/portal/profile">Tài khoản của tôi</NavLink>
     </nav>
     {session.user.staff_id && <p><Link to="/patients">Chuyển sang khu vực nhân viên</Link></p>}
-    <button type="button" className="secondary" onClick={signOut}>Đăng xuất</button><small>Phiên chỉ giữ trong bộ nhớ và sẽ bị thu hồi trên máy chủ khi đăng xuất.</small>
+    <button type="button" className="secondary" onClick={signOut}>Đăng xuất</button><small>Đăng xuất xóa token trong bộ nhớ và gửi yêu cầu thu hồi phiên trên máy chủ.</small>
   </aside><main id="main-content"><Outlet /></main></div>
 }
 
@@ -75,7 +75,11 @@ function PatientRecord({ id }) {
   return <PatientRecordContent record={state.data} recordPath={recordPath} reloadRecord={state.refetch} />
 }
 export function PatientRecordContent({ record, recordPath, reloadRecord = null }) {
-  const writable = activeRecord(record)
+  const { session } = useSession()
+  const active = activeRecord(record)
+  const hasActions = Array.isArray(session?.user?.allowed_actions)
+  const mediaWritable = active && (!hasActions || hasAllowedAction(session.user, 'media.write'))
+  const lesionsWritable = active && (!hasActions || hasAllowedAction(session.user, 'lesions.write'))
   const [attachmentRevision, setAttachmentRevision] = useState(0)
   const recovery = useMutationRecovery(recordPath)
   return <>
@@ -92,10 +96,10 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
       ['tom_tat_buoi_kham', 'Tóm tắt buổi khám'], ['dan_do', 'Lời dặn của bác sĩ'], ['huong_xu_tri_lan_sau', 'Hướng xử trí lần sau đã ghi nhận'],
     ]} />} />
     <Prescriptions recordPath={recordPath} /><LabResults recordPath={recordPath} />
-    <MediaPanel key={recordPath} recordPath={recordPath} writable={writable} recovery={recovery.forKey('media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
+    <MediaPanel key={recordPath} recordPath={recordPath} writable={mediaWritable} recovery={recovery.forKey('media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
     {record.loai_benh_an === 'MAN' && <>
       <UasRecordSummary recordPath={recordPath} />
-      <PatientLesions recordPath={recordPath} writable={writable} attachmentRevision={attachmentRevision} recovery={recovery} />
+      <PatientLesions recordPath={recordPath} writable={lesionsWritable} attachmentRevision={attachmentRevision} recovery={recovery} />
     </>}
   </>
 }

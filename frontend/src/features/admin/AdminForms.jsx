@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useMutation } from '../../shared/use-mutation.js'
+import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { RolePicker } from '../../shared/ui/CatalogPickers.jsx'
 import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
@@ -91,7 +92,7 @@ export function AccountEditor({ account, reload }) {
     <ConfirmDeleteButton
       path={`/admin/users/${encodeURIComponent(account.account_id)}`}
       label="Xóa tài khoản"
-      confirmLabel={`Xác nhận xóa tài khoản #${account.account_id} (chỉ xóa được khi chưa phát sinh hồ sơ/phiên khám)?`}
+      confirmLabel={`Xác nhận xóa tài khoản #${account.account_id} (chỉ xóa được khi chưa từng đăng nhập và chưa phát sinh hồ sơ/phiên khám; nếu không hãy Khóa tài khoản)?`}
       onDeleted={reload}
     />
   )}</>
@@ -123,8 +124,14 @@ export function RolePermissionEditor({ roleId }) {
 }
 function PermissionForm({ roleId, items, reload, ownRole }) {
   const { session } = useSession()
-  const id = useId(), mutation = useMutation(`/admin/roles/${encodeURIComponent(roleId)}/permissions`, 'PUT', reload, { kind: 'update' })
-  const grantMutation = useMutation('/role_permissions', 'POST', reload, { kind: 'update' })
+  const rolePermissionsPath = `/admin/roles/${encodeURIComponent(roleId)}/permissions`
+  const grantRecovery = useMutationRecovery(rolePermissionsPath).forKey('grant-permission')
+  const id = useId(), mutation = useMutation(rolePermissionsPath, 'PUT', reload, { kind: 'update' })
+  const grantMutation = useMutation('/role_permissions', 'POST', reload, {
+    recovery: grantRecovery,
+    kind: 'update',
+    validateResponse: (data) => Boolean(data && typeof data === 'object' && !Array.isArray(data)),
+  })
   const canWrite = !ownRole && hasAllowedAction(session?.user, 'permissions.write')
   function submit(event) {
     event.preventDefault()
@@ -154,14 +161,20 @@ function PermissionForm({ roleId, items, reload, ownRole }) {
         <fieldset disabled={grantMutation.pending || grantMutation.requiresReadback}><legend>Cấp thêm một quyền (POST /role_permissions)</legend>
           <label htmlFor={`${id}-single`}>Mã quyền cần thêm<input id={`${id}-single`} name="permission_id" required inputMode="numeric" pattern="[1-9][0-9]*" /></label>
           <button type="submit">Cấp quyền</button>
-        </fieldset><MutationStatus mutation={grantMutation} reload={reload} readback={{ path: `/admin/roles/${encodeURIComponent(roleId)}/permissions`, mode: 'update', requireItemsArray: true, apply: reload }} />
+        </fieldset><MutationStatus mutation={grantMutation} reload={reload} readback={{
+          path: rolePermissionsPath,
+          mode: 'update',
+          requireItemsArray: true,
+          idField: 'ma_quyen_han',
+          columns: [['ma_quyen_han', 'Mã quyền'], ['ten_quyen_han', 'Tên quyền']],
+        }} />
       </form>}
-      <form key={JSON.stringify(items)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+      {canWrite && <form key={JSON.stringify(items)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
         <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Thay toàn bộ tập quyền</legend>
           <label htmlFor={id}>Mã quyền, cách nhau bởi dấu phẩy<input id={id} name="ids" defaultValue={items.map((item) => item.ma_quyen_han).join(', ')} maxLength={20000} /></label>
-          <p>Để trống sẽ gỡ toàn bộ quyền của vai trò này. Chỉ cấp quyền bạn có; không thay vai trò đang dùng hoặc vai trò ảnh hưởng tài khoản ngoài chi nhánh.</p><button type="submit">Lưu tập quyền</button>
+          <p>Để trống sẽ gỡ toàn bộ quyền của vai trò này. Chỉ cấp/gỡ quyền bạn đang nắm giữ; không thay vai trò đang dùng hoặc vai trò ảnh hưởng tài khoản ngoài chi nhánh.</p><button type="submit">Lưu tập quyền</button>
         </fieldset><MutationStatus mutation={mutation} reload={reload} readback={{ mode: 'update', requireItemsArray: true }} />
-      </form>
+      </form>}
     </>}
   </>
 }

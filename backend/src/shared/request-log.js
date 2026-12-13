@@ -7,15 +7,17 @@ const ALLOWED_ERROR_NAMES = new Set([
 ]);
 const SAFE_CODE = /^(?:[0-9]{4}|[0-9A-Z]{5}|E[A-Z0-9_]{1,24})$/;
 const STATIC_SEGMENTS = new Set([
-  'api', 'v1', 'auth', 'login', 'signup', 'me', 'change-password',
-  'admin', 'staff', 'accounts', 'roles', 'permissions',
-  'patients', 'first-contact', 'lookup', 'intakes',
-  'medical-records', 'visits', 'content', 'status', 'clinical', 'details',
+  'api', 'v1', 'auth', 'login', 'signup', 'me', 'change-password', 'refresh-token', 'logout', 'profile',
+  'admin', 'staff', 'accounts', 'users', 'sessions', 'roles', 'permissions', 'role_permissions', 'create-staff',
+  'patients', 'doctor', 'search', 'first-contact', 'lookup', 'intakes', 'patient-consultations', 'queue', 'accept',
+  'medical-records', 'medical_records', 'all', 'summary', 'history', 'visits', 'content', 'status', 'clinical', 'details',
   'personal-history', 'previous-episodes', 'allergy-context', 'infections',
   'vitals', 'acute-lesions', 'chronic-lesions',
-  'labs', 'prescriptions', 'lesions', 'locations', 'photos', 'attachments',
-  'uas', 'daily', 'facilities', 'branches', 'departments', 'rooms',
-  'catalogs', 'drugs', 'wheal-characteristics', 'health',
+  'labs', 'prescriptions', 'record', 'cancel', 'lesions', 'locations', 'photos', 'attachments', 'image-attachments', 'upload', 'upload-multiple', 'view', 'user',
+  'lesion-episodes', 'my', 'lesion-locations', 'lesion-photos', 'episode', 'location', 'milestone',
+  'uas', 'uas-cycles', 'uas-assessments', 'uas7-scores', 'eligibility', 'patient', 'week', 'aas', 'proms', 'provocation-tests', 'red-flag-screenings', 'daily',
+  'facilities', 'branches', 'departments', 'rooms',
+  'catalogs', 'drugs', 'wheal-characteristics', 'provocation-types', 'health', 'db',
 ]);
 
 function maskSegment(segment) {

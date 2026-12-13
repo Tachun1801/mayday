@@ -223,31 +223,22 @@ export function PatientSelfReportSection({ record, recordPath, reloadRecord }) {
     {canEdit && !historyState.loading && !historyState.error ? (
       <details>
         <summary>Sửa khai báo</summary>
-        <form key={JSON.stringify({ r: record, h: currentHistory })} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+        <form className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
           <fieldset disabled={mutation.pending || mutation.requiresReadback}>
             <legend>Cập nhật khai báo ban đầu (trước khi bác sĩ tiếp nhận)</legend>
-            <SelfReportFields id={id} initialRecord={record} initialHistory={currentHistory} />
+            <SelfReportFields key={JSON.stringify({ r: record, h: currentHistory })} id={id} initialRecord={record} initialHistory={currentHistory} />
             <button type="submit">{mutation.pending ? 'Đang lưu…' : 'Lưu thay đổi khai báo'}</button>
           </fieldset>
           {localError && <p role="alert" className="error">{localError}</p>}
-          <MutationStatus
-            mutation={mutation}
-            reload={handleReload}
-            readback={{ mode: 'update', expectedIdField: 'ma_ho_so', expectedId: record.ma_ho_so }}
-          />
         </form>
       </details>
     ) : (
-      <>
-        {record.has_visit && <p role="status">Bác sĩ đã tiếp nhận hồ sơ; phần khai báo ban đầu đã chuyển sang chỉ đọc.</p>}
-        {mutation.requiresReadback && (
-          <MutationStatus
-            mutation={mutation}
-            reload={handleReload}
-            readback={{ mode: 'update', expectedIdField: 'ma_ho_so', expectedId: record.ma_ho_so }}
-          />
-        )}
-      </>
+      record.has_visit && <p role="status">Bác sĩ đã tiếp nhận hồ sơ; phần khai báo ban đầu đã chuyển sang chỉ đọc.</p>
     )}
+    <MutationStatus
+      mutation={mutation}
+      reload={handleReload}
+      readback={{ mode: 'update', expectedIdField: 'ma_ho_so', expectedId: record.ma_ho_so, fields: summaryFields }}
+    />
   </section>
 }

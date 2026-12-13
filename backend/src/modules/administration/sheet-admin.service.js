@@ -26,7 +26,9 @@ function createSheetAdminReadService(pool) {
     async listUsers(auth, query) {
       const { page: number, limit } = page(query);
       const roleId = query.role_id === undefined ? null : identifier(query.role_id);
-      const result = await repository.users(auth.staff_id, number, limit, roleId);
+      const userType = query.user_type === undefined || query.user_type === '' ? null : query.user_type;
+      if (userType !== null && !['patient', 'staff'].includes(userType)) throw new HttpError(400, '2003', 'Invalid user_type filter');
+      const result = await repository.users(auth.staff_id, number, limit, roleId, userType);
       return { items: result.items.map(basic), total: result.total };
     },
     listRoles: () => repository.roleList(),

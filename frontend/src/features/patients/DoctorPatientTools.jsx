@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { DataTable, ResourceState } from '../../shared/ui/DataView.jsx'
+import { DataTable, Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useResource } from '../../shared/use-resource.js'
@@ -8,13 +8,22 @@ import { hasAllowedAction } from '../auth/session.js'
 import { CAREER_OPTIONS } from '../auth/profile-payload.js'
 import { buildDoctorCreatePatientPayload, buildDoctorSearchPath } from './doctor-patient-tools.js'
 
+function normalizeSearchRows(rows) {
+  if (!Array.isArray(rows)) return rows
+  const total = rows.length ? Number(rows[0]?.total_records || rows.length) : 0
+  return { items: rows, total: Number.isFinite(total) ? total : rows.length }
+}
+
 export function DoctorPatientSearchPanel() {
   const { session } = useSession()
   const id = useId()
   const canRead = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'patients.read'))
-  const [queryPath, setQueryPath] = useState('')
+  const [filters, setFilters] = useState(null)
+  const [page, setPage] = useState(1)
+  const [searchRevision, setSearchRevision] = useState(0)
   const [error, setError] = useState('')
-  const state = useResource(queryPath, { enabled: Boolean(canRead && queryPath) })
+  const queryPath = filters ? buildDoctorSearchPath(filters, page, 20).path : ''
+  const state = useResource(queryPath, { enabled: Boolean(canRead && queryPath), refreshKey: searchRevision })
   if (!canRead) return null
 
   function submit(event) {
@@ -26,8 +35,13 @@ export function DoctorPatientSearchPanel() {
       return
     }
     setError('')
-    setQueryPath(built.path)
+    setFilters(raw)
+    setPage(1)
+    setSearchRevision((value) => value + 1)
   }
+
+  const items = Array.isArray(state.data) ? state.data : []
+  const total = items.length ? Number(items[0]?.total_records || items.length) : 0
 
   return <details><summary>Tìm kiếm bệnh nhân toàn viện theo giới tính / năm sinh</summary>
     <form onSubmit={submit} className="intake-form">
@@ -38,6 +52,7 @@ export function DoctorPatientSearchPanel() {
             <option value="">Tất cả</option>
             <option value="male">Nam</option>
             <option value="female">Nữ</option>
+            <option value="other">Khác / chưa rõ</option>
           </select>
         </label>
         <label htmlFor={`${id}-min`}>Năm sinh từ<input id={`${id}-min`} name="min_year" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} placeholder="VD: 1980" /></label>
@@ -48,21 +63,22 @@ export function DoctorPatientSearchPanel() {
     </form>
     {queryPath && <>
       <ResourceState {...state} />
-      {!state.loading && !state.error && (
+      {!state.loading && !state.error && <>
+        <p role="status">Tổng số bệnh nhân khớp bộ lọc: {Number.isFinite(total) ? total : items.length}</p>
         <DataTable
           title="Kết quả tìm kiếm bệnh nhân"
-          items={Array.isArray(state.data) ? state.data : []}
+          items={items}
           idField="user_id"
           columns={[
-            ['user_id', 'Mã tài khoản'],
+            ['user_id', 'Mã bệnh nhân'],
             ['full_name', 'Họ tên'],
             ['phone', 'Số điện thoại'],
             ['gender', 'Giới tính'],
             ['year_of_birth', 'Năm sinh'],
-            ['total_records', 'Số hồ sơ'],
           ]}
         />
-      )}
+        {(items.length > 0 || page > 1) && <Pagination page={page} total={total} onChange={setPage} title="kết quả tìm kiếm bệnh nhân" />}
+      </>}
     </>}
   </details>
 }
@@ -72,11 +88,21 @@ export function DoctorCreatePatientForm({ onCreated }) {
   const id = useId()
   const canWrite = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'patients.write'))
   const [validationError, setValidationError] = useState('')
-  const mutation = useMutation('/doctor/patients', 'POST', onCreated, {
+  const [createdNotice, setCreatedNotice] = useState('')
+  const mutation = useMutation('/doctor/patients', 'POST', (data) => {
+    setCreatedNotice(`Đã tạo bệnh nhân #${data?.patient_id} (${data?.phone || ''}). Bạn có thể tra cứu ở khung Tìm kiếm bệnh nhân toàn viện.`)
+    return onCreated?.(data)
+  }, {
     kind: 'create',
+    context: (payload) => ({ full_name: payload.full_name, phone: payload.phone }),
     validateResponse: (data) => Boolean(data && typeof data === 'object' && typeof data.patient_id === 'string' && data.patient_id),
   })
   if (!canWrite) return null
+
+  const contextPhone = mutation.recovery.context?.phone
+  const readbackPath = contextPhone
+    ? `/doctor/patients/search?keyword=${encodeURIComponent(contextPhone)}`
+    : '/doctor/patients/search'
 
   function submit(event) {
     event.preventDefault()
@@ -116,13 +142,15 @@ export function DoctorCreatePatientForm({ onCreated }) {
         <label htmlFor={`${id}-bhyt`}>Số thẻ BHYT<input id={`${id}-bhyt`} name="health_insurance_number" maxLength={30} /></label>
         <button type="submit">{mutation.pending ? 'Đang tạo…' : 'Tạo tài khoản bệnh nhân'}</button>
       </fieldset>
+      {createdNotice && <p role="status">{createdNotice}</p>}
       {validationError && <p role="alert" className="error">{validationError}</p>}
       <MutationStatus mutation={mutation} reload={onCreated} readback={{
-        path: '/patients',
+        path: readbackPath,
         paginated: true,
         mode: 'create',
-        idField: 'ma_benh_nhan',
-        columns: [['ma_benh_nhan', 'Mã bệnh nhân'], ['ho_ten', 'Họ tên'], ['so_dien_thoai', 'Số điện thoại']],
+        idField: 'user_id',
+        columns: [['user_id', 'Mã bệnh nhân'], ['full_name', 'Họ tên'], ['phone', 'Số điện thoại']],
+        normalize: normalizeSearchRows,
       }} />
     </form>
   </details>

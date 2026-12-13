@@ -1,5 +1,5 @@
 const { HttpError } = require('./errors');
-function createPrincipalLimiter({ max = 10, windowMs = 60000, maxEntries = 1000, now = Date.now } = {}) {
+function createPrincipalLimiter({ max = 10, windowMs = 60000, maxEntries = 1000, now = Date.now, message = 'Too many first-contact attempts' } = {}) {
   const attempts = new Map();
   return (req, res, next) => {
     const key = req.auth?.account_id;
@@ -10,7 +10,7 @@ function createPrincipalLimiter({ max = 10, windowMs = 60000, maxEntries = 1000,
     if (!entry && attempts.size < maxEntries) { entry = { count: 0, expires: timestamp + windowMs }; attempts.set(key, entry); }
     if (!entry || entry.count >= max) {
       res.set('Retry-After', String(Math.max(1, Math.ceil(((entry?.expires || timestamp + windowMs) - timestamp) / 1000))));
-      return next(new HttpError(429, null, 'Too many first-contact attempts'));
+      return next(new HttpError(429, null, message));
     }
     entry.count++; next();
   };

@@ -19,7 +19,8 @@ async function searchPatients(db, { word, gender, minYear, maxYear, limit, offse
   if (word) { values.push(`%${word.replace(/[\\%_]/g, '\\$&')}%`); where.push(`(n.ho_ten ILIKE $${values.length} ESCAPE '\\' OR n.so_dien_thoai ILIKE $${values.length} ESCAPE '\\')`); }
   if (gender === 'other') where.push('n.gioi_tinh IS NULL');
   else if (gender !== undefined) { values.push(gender === 'male' ? 'Nam' : 'Nu'); where.push(`n.gioi_tinh = $${values.length}`); }
-  if (minYear) { values.push(minYear, maxYear); where.push(`n.ngay_sinh >= make_date($${values.length - 1}::int, 1, 1) AND n.ngay_sinh < make_date($${values.length}::int + 1, 1, 1)`); }
+  if (minYear) { values.push(minYear); where.push(`n.ngay_sinh >= make_date($${values.length}::int, 1, 1)`); }
+  if (maxYear) { values.push(maxYear); where.push(`n.ngay_sinh < make_date($${values.length}::int + 1, 1, 1)`); }
   values.push(limit, offset);
   return (await db.query(`SELECT n.ma_nguoi::text AS user_id, n.ho_ten AS full_name, n.so_dien_thoai AS phone, n.gioi_tinh AS gender,
     EXTRACT(year FROM n.ngay_sinh)::int AS year_of_birth, count(*) OVER()::text AS total_records

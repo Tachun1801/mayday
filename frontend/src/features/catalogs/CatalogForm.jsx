@@ -36,10 +36,10 @@ export function CatalogForm({ kind, initial, id: resourceId, reload, recovery })
     event.preventDefault()
     const form = new FormData(event.currentTarget), data = {}
     for (const [key, , type] of definitions[kind]) {
-      const raw = String(form.get(key) || ''), value = type === 'boolean' ? raw === 'true' : raw || null
+      const raw = String(form.get(key) || '').trim(), value = type === 'boolean' ? raw === 'true' : raw || null
       if (creating || value !== (currentInitial?.[key] ?? null)) data[key] = value
     }
-    if (creating && kind === 'drugs') data.ma_thuoc = form.get('ma_thuoc')
+    if (creating && kind === 'drugs') data.ma_thuoc = String(form.get('ma_thuoc') || '').trim()
     if (!Object.keys(data).length) { setError('Chưa có thay đổi để lưu.'); return }
     setError(''); mutation.save(data)
   }

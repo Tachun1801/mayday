@@ -10,7 +10,7 @@ const { errorHandler } = require('../src/shared/http');
 const actor = { account_id: '1', staff_id: '2', role_id: '3', permissions: ['manage_users_v2'] };
 const ACTOR_PERMISSIONS = ['manage_users_v2', 'manage_clinical', 'custom_power'];
 
-function fixture({ target = true, outside = false, permission = { id: '20', name: 'custom_power' }, selected, actorPermissions = ACTOR_PERMISSIONS, fail = '', linked = true } = {}) {
+function fixture({ target = true, outside = false, permission = { id: '20', name: 'custom_power' }, selected, actorPermissions = ACTOR_PERMISSIONS, targetPermissions = ['custom_power'], fail = '', linked = true } = {}) {
   const calls = [];
   const client = {
     async query(sql, values) {
@@ -18,7 +18,7 @@ function fixture({ target = true, outside = false, permission = { id: '20', name
       if (fail && sql.includes(fail.sql)) throw Object.assign(new Error('synthetic private SQL'), { code: fail.code });
       if (sql.includes('FOR SHARE OF a, nv')) return { rows: [{ account_id: '1', person_id: '2', role_id: '3', branch_id: '9' }] };
       if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
-      if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: (values[0] === '3' ? actorPermissions : ['custom_power']).map((name, i) => ({ id: String(i + 10), name })) };
+      if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: (values[0] === '3' ? actorPermissions : targetPermissions).map((name, i) => ({ id: String(i + 10), name })) };
       if (sql.includes('FOR UPDATE OF a')) return { rows: target ? [{ account_id: '4', person_id: '5', role_id: '6' }] : [] };
       if (sql.includes('AS outside_scope')) return { rows: [{ outside_scope: outside }] };
       if (sql.includes('FROM public.quyenhan WHERE ma_quyen_han = $1 FOR UPDATE')) return { rows: permission ? [permission] : [] };
@@ -92,7 +92,7 @@ test('custom permissions can be created, renamed and deleted by an admin (Sheet:
   await assert.rejects(fixture({ fail: { sql: 'INSERT INTO public.quyenhan', code: '23505' } }).service.createPermission(actor, { name: 'dup' }), { status: 409, code: '3006' });
 });
 
-test('additive grant keeps every replace guard and ignores duplicates', async () => {
+test('additive grant keeps every replace guard including subset-privilege checks and ignores duplicates', async () => {
   const db = fixture();
   assert.deepEqual(await db.service.grantPermissions(actor, { role_id: 6, permissions: [20] }), {});
   const insert = changed(db).find(({ sql }) => sql.startsWith('INSERT INTO public.vaitroquyenhan'));
@@ -100,18 +100,20 @@ test('additive grant keeps every replace guard and ignores duplicates', async ()
   assert.deepEqual(insert.values, ['6', '20', '2']);
   const own = fixture(); await assert.rejects(own.service.grantPermissions(actor, { role_id: '3', permissions: [20] }), { status: 403 });
   const outside = fixture({ outside: true }); await assert.rejects(outside.service.grantPermissions(actor, { role_id: '6', permissions: [20] }), { status: 403 });
-  const unheld = fixture({ selected: [{ id: '21', name: 'unheld' }] }); assert.deepEqual(await unheld.service.grantPermissions(actor, { role_id: '6', permissions: [21] }), {});
+  const unheld = fixture({ selected: [{ id: '21', name: 'unheld' }] }); await assert.rejects(unheld.service.grantPermissions(actor, { role_id: '6', permissions: [21] }), { status: 403, code: '3101' });
+  const superior = fixture({ targetPermissions: ['superior_power'] }); await assert.rejects(superior.service.grantPermissions(actor, { role_id: '6', permissions: [20] }), { status: 403, code: '3101' });
   const unknown = fixture({ selected: [] }); await assert.rejects(unknown.service.grantPermissions(actor, { role_id: '6', permissions: [21] }), { status: 404, code: null });
-  for (const blocked of [own, outside, unknown]) assert.equal(changed(blocked).length, 0);
+  for (const blocked of [own, outside, unheld, superior, unknown]) assert.equal(changed(blocked).length, 0);
 });
 
-test('revoke needs the same guards, refuses own role and reports a missing link', async () => {
+test('revoke enforces subset-privilege guards, refuses own role and reports a missing link', async () => {
   const db = fixture();
   assert.deepEqual(await db.service.revokePermission(actor, '6', '20'), {});
   assert.deepEqual(changed(db)[0].values, ['6', '20']);
   await assert.rejects(fixture().service.revokePermission(actor, '3', '20'), { status: 403 });
   await assert.rejects(fixture({ outside: true }).service.revokePermission(actor, '6', '20'), { status: 403 });
-  assert.deepEqual(await fixture({ selected: [{ id: '21', name: 'unheld' }] }).service.revokePermission(actor, '6', '21'), {});
+  await assert.rejects(fixture({ selected: [{ id: '21', name: 'unheld' }] }).service.revokePermission(actor, '6', '21'), { status: 403, code: '3101' });
+  await assert.rejects(fixture({ targetPermissions: ['superior_power'] }).service.revokePermission(actor, '6', '20'), { status: 403, code: '3101' });
   await assert.rejects(fixture({ linked: false }).service.revokePermission(actor, '6', '20'), { status: 404, code: null });
 });
 
@@ -234,4 +236,25 @@ test('Slide 2 alias POST /api/v1/auth/admin/create-staff creates a staff account
   assert.equal(body.data.user_id, '61');
   assert.equal(body.data.branch_id, '9');
   assert.ok(calls.some(({ sql }) => sql.startsWith('INSERT INTO public.nhanvien')));
+});
+
+
+test('GET /admin/users supports server-side user_type=patient|staff filter before pagination', async () => {
+  const { createSheetAdminReadService } = require('../src/modules/administration/sheet-admin.service');
+  const calls = [];
+  const pool = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes('count(*)')) return { rows: [{ total: '1' }] };
+      return { rows: [{ user_id: '15', full_name: 'Patient A', phone: '0912345678', role_id: '4', is_active: true, user_type: 'patient' }] };
+    },
+  };
+  const reads = createSheetAdminReadService(pool);
+  const res = await reads.listUsers({ staff_id: '2' }, { page: '1', limit: '20', user_type: 'patient' });
+  assert.equal(res.items[0].user_id, '15');
+  assert.match(calls[0].sql, /s\.ma_nhan_vien IS NULL/);
+  assert.match(calls[1].sql, /s\.ma_nhan_vien IS NULL/);
+  await reads.listUsers({ staff_id: '2' }, { page: '1', limit: '20', user_type: 'staff' });
+  assert.match(calls[3].sql, /s\.ma_nhan_vien IS NOT NULL/);
+  await assert.rejects(reads.listUsers({ staff_id: '2' }, { user_type: 'bogus' }), { status: 400, code: '2003' });
 });

@@ -263,8 +263,9 @@ export function buildConsultationPayload(raw, { requireType = true } = {}) {
   }
   const duration = String(raw.thoi_gian_khoi_phat_tuan ?? '').trim()
   if (duration !== '') {
-    if (!/^\d+(?:\.\d{1,2})?$/.test(duration)) {
-      throw new Error('Thời gian khởi phát (tuần) phải là số không âm, tối đa 2 chữ số thập phân.')
+    const [whole] = duration.split('.')
+    if (!/^\d+(?:\.\d{1,2})?$/.test(duration) || whole.replace(/^0+/, '').length > 10) {
+      throw new Error('Thời gian khởi phát (tuần) phải là số không âm tối đa 10 chữ số nguyên và 2 chữ số thập phân.')
     }
     record.thoi_gian_khoi_phat_tuan = duration
   } else if (!requireType) {

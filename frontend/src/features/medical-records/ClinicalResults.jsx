@@ -2,13 +2,18 @@ import { useState } from 'react'
 import { DataTable, FieldDetails, RemoteTable } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
+import { useSession } from '../auth/context.js'
 import { labFields, medicationColumns, prescriptionFields } from './clinical-details.js'
 
 export function PrescriptionCancelAction({ recordPath, item, onCancelled = null, recovery = null }) {
   const rxId = String(item?.ma_don_thuoc ?? '')
   const visitId = String(item?.ma_phien_kham ?? '')
+  const [confirming, setConfirming] = useState(false)
   const actionPath = `${recordPath}/visits/${encodeURIComponent(visitId)}/prescriptions/${encodeURIComponent(rxId)}/cancel`
-  const mutation = useMutation(actionPath, 'PATCH', () => onCancelled?.(), {
+  const mutation = useMutation(actionPath, 'PATCH', () => {
+    setConfirming(false)
+    return onCancelled?.()
+  }, {
     recovery,
     kind: 'update',
     validateResponse: (res) => Boolean(res && String(res.prescription_id) === rxId && res.status === 'HUY'),
@@ -24,20 +29,37 @@ export function PrescriptionCancelAction({ recordPath, item, onCancelled = null,
   }
   return <div className="prescription-cancel">
     <p><small>Chỉ bác sĩ phụ trách đúng phiên khám mới được hủy đơn đang ở trạng thái DANG_DIEU_TRI trên hồ sơ còn đang theo dõi (schema hiện chỉ cập nhật cột trang_thai_don = HUY, không lưu lý do hoặc lịch sử phiên bản).</small></p>
-    <button
-      type="button"
-      className="secondary"
-      disabled={mutation.pending || mutation.requiresReadback}
-      onClick={() => mutation.save({})}
-    >
-      {mutation.pending ? 'Đang hủy đơn…' : `Hủy đơn thuốc #${rxId}`}
-    </button>
+    {confirming ? (
+      <div role="status">
+        <span>Xác nhận hủy đơn thuốc #{rxId}? Thao tác này không thể hoàn tác. </span>
+        <button
+          type="button"
+          className="danger"
+          disabled={mutation.pending || mutation.requiresReadback}
+          onClick={() => mutation.save({})}
+        >
+          {mutation.pending ? 'Đang hủy đơn…' : `Xác nhận hủy đơn #${rxId}`}
+        </button>
+        <button type="button" className="secondary" disabled={mutation.pending} onClick={() => setConfirming(false)}>Không hủy</button>
+      </div>
+    ) : (
+      <button
+        type="button"
+        className="secondary"
+        disabled={mutation.pending || mutation.requiresReadback}
+        onClick={() => setConfirming(true)}
+      >
+        {mutation.pending ? 'Đang hủy đơn…' : `Hủy đơn thuốc #${rxId}`}
+      </button>
+    )}
     <MutationStatus mutation={mutation} reload={onCancelled} readback={readback} />
   </div>
 }
 
 export function PrescriptionDetails({ item, recordPath = '', canCancel = false, onCancelled = null, recovery = null }) {
-  const cancellable = Boolean(canCancel && recordPath && item?.ma_don_thuoc && item?.ma_phien_kham && item?.trang_thai_don === 'DANG_DIEU_TRI')
+  const { session } = useSession()
+  const sameDoctor = !item?.ma_bac_si || !session?.user?.staff_id || String(item.ma_bac_si) === String(session.user.staff_id)
+  const cancellable = Boolean(canCancel && sameDoctor && recordPath && item?.ma_don_thuoc && item?.ma_phien_kham && item?.trang_thai_don === 'DANG_DIEU_TRI')
   return <div className="clinical-detail">
     <FieldDetails record={item} fields={prescriptionFields} />
     {cancellable && (

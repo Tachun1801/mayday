@@ -21,9 +21,12 @@ const USER_SCOPE = `((s.ma_nhan_vien IS NOT NULL AND s.ma_chi_nhanh = (SELECT ac
 function createAdministrationRepository(pool) {
   return {
     // Sheet `GET /api/admin/users`: staff of the caller's branch and all patients.
-    async users(staffId, page, limit, roleId) {
-      const values = [staffId], filter = roleId ? ' AND a.ma_vai_tro = $2' : '';
-      if (roleId) values.push(roleId);
+    async users(staffId, page, limit, roleId, userType = null) {
+      const values = [staffId];
+      let filter = '';
+      if (roleId) { values.push(roleId); filter += ` AND a.ma_vai_tro = $${values.length}`; }
+      if (userType === 'patient') filter += ' AND s.ma_nhan_vien IS NULL';
+      else if (userType === 'staff') filter += ' AND s.ma_nhan_vien IS NOT NULL';
       const [count, items] = await Promise.all([
         pool.query(`SELECT count(*)::text AS total FROM ${USER_FROM} WHERE ${USER_SCOPE}${filter}`, values),
         pool.query(`SELECT a.ma_tai_khoan::text AS user_id, n.ho_ten AS full_name, n.so_dien_thoai AS phone,

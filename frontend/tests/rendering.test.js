@@ -149,7 +149,10 @@ test('workflow renders only forward actions for staff and a terminal completed s
   const completed = render('RecordWorkflow', { record: { ma_ho_so: '1', trang_thai: 'completed' } })
   assert.match(completed, /Hồ sơ đã hoàn tất/)
   assert.doesNotMatch(completed, /<button/)
-  for (const status of ['pending', 'cancelled', 'unknown']) {
+  const cancelled = render('RecordWorkflow', { record: { ma_ho_so: '1', trang_thai: 'cancelled' } })
+  assert.match(cancelled, /Hồ sơ đã hủy/)
+  assert.doesNotMatch(cancelled, /<button/)
+  for (const status of ['pending', 'unknown']) {
     assert.equal(render('RecordWorkflow', { record: { trang_thai: status } }), '')
   }
   assert.equal(render('RecordWorkflow', { record: { trang_thai: 'draft' } }, { user: { patient_id: '1' } }), '')
@@ -411,6 +414,8 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
 
   const emptyChart = render('ScoreSvgChart', { title: 'Biểu đồ UAS', dates: [], series: [], maxY: 6 })
   assert.match(emptyChart, /Chưa có dữ liệu điểm hợp lệ/)
+  const zeroMaxChart = render('ScoreSvgChart', { title: 'Biểu đồ UAS', dates: ['2026-12-14'], series: [{ key: 'uas', label: 'UAS', color: '#0969da', values: [3] }], maxY: 0 })
+  assert.match(zeroMaxChart, /Chưa có dữ liệu điểm hợp lệ/)
   const svgChart = render('ScoreSvgChart', {
     title: 'Biểu đồ UAS',
     dates: ['2026-12-14'],
@@ -418,6 +423,7 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
     series: [{ key: 'uas', label: 'UAS ngày', color: '#0969da', values: [3] }],
   })
   assert.match(svgChart, /<svg[^>]*role="img"/)
+  assert.match(svgChart, /background-color:#0969da/)
   assert.doesNotMatch(svgChart, /NaN/)
 
   assert.equal(render('DoctorPatientSearchPanel', {}, { token: 't', user: { patient_id: '11', allowed_actions: ['patients.read'] } }), '')
@@ -432,7 +438,7 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
   assert.match(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'draft', has_visit: false } }, { token: 't', user: { patient_id: '11', allowed_actions: ['records.write'] } }), /Hủy hồ sơ/)
   assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'draft', has_visit: true } }, { token: 't', user: { patient_id: '11', allowed_actions: ['records.write'] } }), '')
   assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'completed', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } }), '')
-  assert.match(render('RecordCancelAction', { record: { ma_ho_so: '21', trang_thai: 'cancelled', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } }), /Hồ sơ đã hủy/)
+  assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', trang_thai: 'cancelled', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } }), '')
 
   const mediaWritable = render('UploadForm', { path: '/medical-records/21/attachments', latch: { locked: false }, onFinished() {} })
   assert.match(mediaWritable, /name="batch_upload"/)
@@ -442,4 +448,15 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
   assert.doesNotMatch(render('AccountEditor', { account: { ...otherAccount, account_id: '1' }, reload() {} }, { token: 't', user: { account_id: '1', staff_id: '7', branch_id: '9', allowed_actions: ['accounts.write'] } }), /Xóa tài khoản/)
   assert.equal(render('FacilityDeleteAction', { kind: 'rooms', id: '101', label: 'Phòng 1', onDeleted() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['facilities.write'] } }), '')
   assert.match(render('FacilityDeleteAction', { kind: 'rooms', id: '101', label: 'Phòng 1', onDeleted() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } }), /Xóa/)
+  assert.match(render('RolePermissionEditor', { roleId: '2' }, { token: 't', user: { staff_id: '7', role_id: '1', allowed_actions: ['permissions.read', 'permissions.write'] } }), /Đang tải dữ liệu/)
+  const adminAccountsOnly = render('AdminPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.read'] } })
+  assert.match(adminAccountsOnly, /Tài khoản bệnh nhân/)
+  assert.doesNotMatch(adminAccountsOnly, /Vai trò/)
+  const adminPermsOnly = render('AdminPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['permissions.read'] } })
+  assert.doesNotMatch(adminPermsOnly, /Tài khoản bệnh nhân/)
+  const adminFac = render('FacilitiesPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.read', 'accounts.write'] } })
+  assert.match(adminFac, /Chi nhánh toàn hệ thống/)
+  assert.match(adminFac, /Khoa\/phòng toàn hệ thống/)
+  assert.match(adminFac, /Phòng khám toàn hệ thống/)
+  assert.doesNotMatch(render('FacilitiesPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['facilities.read'] } }), /Chi nhánh toàn hệ thống/)
 })

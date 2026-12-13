@@ -27,7 +27,7 @@ async function listScores(db, patientId) {
 async function listScoresInRange(db, patientId, startDate, endDate) {
   return (await db.query(`SELECT ngay_cham_diem::text AS score_date, diem_uas_ngay
     FROM public.nhatkyuashangngay
-    WHERE ma_benh_nhan = $1 AND ngay_cham_diem >= $2::date AND ngay_cham_diem <= $3::date
+    WHERE ma_benh_nhan = $1 AND ngay_cham_diem >= $2::date AND ngay_cham_diem <= $3::date AND trang_thai_ngay = 'HOP_LE'
     ORDER BY ngay_cham_diem ASC`, [patientId, startDate, endDate])).rows;
 }
 

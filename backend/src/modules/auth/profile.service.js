@@ -29,7 +29,7 @@ function validatePatch(input) {
     else if (key === 'career') { if (!CAREERS.includes(text)) throw bad(); changes[key] = text; }
     else if (key === 'next_of_kin_phone') { if (!/^\d{10}$/.test(text)) throw bad('Invalid phone number format', '2004'); changes[key] = text; }
     else if (key === 'health_insurance_validate') {
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(text) && !text.startsWith('0000') ? new Date(`${text}T00:00:00Z`) : null;
       if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) throw bad('Invalid date format', '2006');
       changes[key] = text;
     } else { if ([...text].length > LIMITS[key]) throw bad(); changes[key] = text; }

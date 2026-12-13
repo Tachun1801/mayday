@@ -5,7 +5,7 @@ import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 import { nextRecordAction, validateStatusResponse } from './record-workflow.js'
 
-const VALID_RECORD_STATUSES = new Set(['draft', 'in_progress', 'completed'])
+const VALID_RECORD_STATUSES = new Set(['draft', 'in_progress', 'completed', 'cancelled'])
 
 function isValidReloadedRecord(data, expectedRecordId) {
   return Boolean(
@@ -42,6 +42,7 @@ export function RecordWorkflow({ record, onChanged }) {
 
   const action = nextRecordAction(record.trang_thai)
   if (record.trang_thai === 'completed') return <p role="status">Hồ sơ đã hoàn tất.</p>
+  if (record.trang_thai === 'cancelled') return <p role="status">Hồ sơ đã hủy.</p>
   if (!action || !session?.user.staff_id || !hasAllowedAction(session.user, 'records.write') || record.assigned_to_current_doctor === false) return null
   const isBusy = pending || latch.inFlight
   const requiresReload = latch.locked
@@ -49,6 +50,8 @@ export function RecordWorkflow({ record, onChanged }) {
   async function submit(event) {
     event.preventDefault()
     if (request.current || isBusy || requiresReload) return
+    const form = new FormData(event.currentTarget)
+    const instructions = action.status === 'completed' ? String(form.get('instructions') || '').trim() : ''
     const writeToken = latch.reserveWrite({ target: action.status })
     if (!writeToken) return
     const expectedSessionId = session?.id
@@ -58,11 +61,20 @@ export function RecordWorkflow({ record, onChanged }) {
     setPending(true)
     setError('')
     try {
-      const data = await requestApi(`/medical-records/${encodeURIComponent(record.ma_ho_so)}/status`, {
-        method: 'PATCH', token: requestToken, data: { status: action.status }, signal: controller.signal,
-      })
-      if (controller.signal.aborted) return
-      validateStatusResponse(data, record.ma_ho_so, action.status)
+      let data
+      if (action.status === 'completed' && instructions) {
+        data = await requestApi(`/medical_records/${encodeURIComponent(record.ma_ho_so)}`, {
+          method: 'PUT', token: requestToken, data: { status: 'completed', instructions }, signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        validateStatusResponse({ id: data?.medical_record_id, status: data?.status }, record.ma_ho_so, 'completed')
+      } else {
+        data = await requestApi(`/medical-records/${encodeURIComponent(record.ma_ho_so)}/status`, {
+          method: 'PATCH', token: requestToken, data: { status: action.status }, signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        validateStatusResponse(data, record.ma_ho_so, action.status)
+      }
       request.current = null
       latch.finishSaved(writeToken, { resetForm: false })
       try {
@@ -133,6 +145,12 @@ export function RecordWorkflow({ record, onChanged }) {
           ? 'Kết quả chuyển trạng thái trước chưa xác định rõ trên máy chủ. Hãy tải lại trạng thái hồ sơ để đối soát trước khi thao tác tiếp.'
           : 'Trạng thái hồ sơ trên máy chủ đã thay đổi. Cần tải lại trạng thái thành công trước khi tiếp tục.'}
       </p>
+    )}
+    {action.status === 'completed' && (
+      <label htmlFor={`wf-instructions-${record.ma_ho_so}`}>
+        Lời dặn kết luận khi chốt hồ sơ (tùy chọn — lưu qua PUT /medical_records/:id)
+        <textarea id={`wf-instructions-${record.ma_ho_so}`} name="instructions" maxLength={8000} disabled={isBusy || requiresReload} placeholder="Nhập dặn dò điều trị / tái khám trước khi chốt…" />
+      </label>
     )}
     <button type="submit" disabled={isBusy || requiresReload}>{isBusy ? 'Đang cập nhật…' : action.label}</button>
     {requiresReload && (

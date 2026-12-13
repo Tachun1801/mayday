@@ -2437,6 +2437,41 @@
               "raw": "{\n  \"full_name\": \"Nguyễn Thị C\",\n  \"phone\": \"0912345679\",\n  \"password\": \"<password>\"\n}"
             }
           }
+        },
+        {
+          "name": "GET /api/v1/patients/{{patient_id}}/red-flag-screenings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/patients/{{patient_id}}/red-flag-screenings?page=1&limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                "{{patient_id}}",
+                "red-flag-screenings"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -3788,6 +3823,14 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "image/jpeg"
+              },
+              {
+                "key": "X-File-Name",
+                "value": "lesion.jpg"
               }
             ],
             "url": {
@@ -3803,7 +3846,13 @@
                 "attachments"
               ]
             },
-            "description": "Upload raw private image (<=5 MiB)"
+            "description": "Upload raw private image (<=5 MiB)",
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": ""
+              }
+            }
           }
         },
         {
@@ -3856,7 +3905,23 @@
                 "upload"
               ]
             },
-            "description": "Sheet: multipart single image upload"
+            "description": "Sheet: multipart single image upload",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Select JPEG/PNG/WebP image (max 5 MiB)"
+                },
+                {
+                  "key": "medical_record_id",
+                  "value": "{{record_id}}",
+                  "type": "text"
+                }
+              ]
+            }
           }
         },
         {
@@ -3881,7 +3946,23 @@
                 "upload-multiple"
               ]
             },
-            "description": "Sheet: multipart batch image upload (1..10 images)"
+            "description": "Sheet: multipart batch image upload (1..10 images)",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": "",
+                  "description": "Select 1–10 JPEG/PNG/WebP images (max 5 MiB each)"
+                },
+                {
+                  "key": "medical_record_id",
+                  "value": "{{record_id}}",
+                  "type": "text"
+                }
+              ]
+            }
           }
         },
         {
@@ -4496,7 +4577,7 @@
             "description": "Sheet: create lesion photo",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"attachment_id\": \"1\",\n  \"location_id\": \"1\",\n  \"taken_at\": \"2026-12-14T08:00:00Z\",\n  \"milestone\": \"start\"\n}"
+              "raw": "{\n  \"episode_id\": \"1\",\n  \"attachment_id\": \"1\",\n  \"location_id\": \"1\",\n  \"taken_at\": \"2026-12-14T08:00:00Z\",\n  \"milestone\": \"start\"\n}"
             }
           }
         },

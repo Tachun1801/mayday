@@ -63,3 +63,9 @@ test('staff may edit person fields but not patient-only fields (3104)', async ()
   await service.update(staff, { full_name: 'Staff Name' });
   assert.ok(!calls.some(({ sql }) => sql.includes('public.benhnhan SET')));
 });
+
+test('profile patch rejects year 0000 health_insurance_validate before SQL', async () => {
+  const { service, calls } = fixture();
+  await assert.rejects(service.update(patient, { health_insurance_validate: '0000-01-01' }), { status: 400, code: '2006' });
+  assert.equal(calls.length, 0);
+});

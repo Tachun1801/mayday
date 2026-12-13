@@ -1,11 +1,12 @@
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { DetailView, RemoteTable } from '../../shared/ui/DataView.jsx'
+import { DetailView, FieldDetails, RemoteTable } from '../../shared/ui/DataView.jsx'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { ContentEditor, VisitCreateForm } from '../medical-records/ClinicalEditor.jsx'
 import { UasWeeklySeverityCard } from '../medical-records/UasSummary.jsx'
 import { UasTrendChart } from '../medical-records/ScoreTrendChart.jsx'
 import { DoctorCreatePatientForm, DoctorPatientSearchPanel } from './DoctorPatientTools.jsx'
 import { useSession } from '../auth/context.js'
+import { hasAllAllowedActions, hasAllowedAction } from '../auth/session.js'
 import { useState } from 'react'
 
 const columns = [['ma_benh_nhan', 'Mã bệnh nhân'], ['ho_ten', 'Họ tên'], ['so_dien_thoai', 'Số điện thoại'], ['ngay_sinh', 'Ngày sinh'], ['gioi_tinh', 'Giới tính']]
@@ -21,20 +22,40 @@ export function PatientPage() {
   const patientPath = `/patients/${encodeURIComponent(id)}`
   const recovery = useMutationRecovery(patientPath)
   const intakeLatch = recovery.forKey('patient:existing-intake')
+  const canEditPatient = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'patients.write'))
+  const canCreateIntake = Boolean(session?.user?.staff_id && hasAllAllowedActions(session?.user, ['patients.write', 'records.write']))
+  const canReadRecords = hasAllowedAction(session?.user, 'records.read')
   return <section><Link to="/patients">← Danh sách bệnh nhân</Link><h1>Thông tin bệnh nhân</h1>
     <DetailView key={id} path={patientPath} fields={[...columns, ['ma_his', 'Mã HIS'], ['nghe_nghiep', 'Nghề nghiệp'], ['dan_toc', 'Dân tộc'], ['dia_chi_tinh_tp', 'Tỉnh/thành phố'], ['dia_chi_xa_phuong', 'Xã/phường']]}>
       {(patient, reload) => <>
-      {session?.user.staff_id && <>
-        <ContentEditor title="Cập nhật thông tin hành chính" path={patientPath} reload={reload} expectedIdField="ma_benh_nhan" expectedId={patient.ma_benh_nhan} groups={[
+      {canEditPatient && (
+        <ContentEditor title="Cập nhật thông tin hành chính (yêu cầu còn hồ sơ đang mở)" path={patientPath} reload={reload} expectedIdField="ma_benh_nhan" expectedId={patient.ma_benh_nhan} groups={[
           { key: 'person', table: 'nguoi', label: 'Thông tin cá nhân', initial: patient },
           { key: 'patient', table: 'benhnhan', label: 'Thông tin bệnh nhân', initial: patient },
         ]} />
+      )}
+      {canCreateIntake && (
         <VisitCreateForm patientPath={patientPath} reload={() => setRecordsRevision((value) => value + 1)} onCreated={(data) => navigate(`/medical-records/${encodeURIComponent(data.record_id)}`)} recovery={intakeLatch} />
+      )}
+      {canReadRecords && <>
+        <RemoteTable path={`${patientPath}/red-flag-screenings`} title="Lịch sử sàng lọc báo động đỏ (phản vệ)" idField="ma_luot_sang_loc" columns={[
+          ['thoi_diem_hoan_tat', 'Thời điểm sàng lọc'],
+          ['co_nguy_co_phan_ve', 'Nguy cơ phản vệ', { type: 'boolean' }],
+          ['ket_qua_dieu_huong', 'Điều hướng'],
+          ['da_nhan_nut_goi_cap_cuu', 'Đã bấm gọi cấp cứu', { type: 'boolean' }],
+        ]} renderDetails={(row) => <FieldDetails record={row} fields={[
+          ['co_kho_tho_kho_khe_nghen_hong', 'Khó thở / khò khè / nghẹn họng', { type: 'boolean' }],
+          ['co_chong_mat_tuc_nguc_sap_ngat', 'Chóng mặt / tức ngực / sắp ngất', { type: 'boolean' }],
+          ['co_sung_moi_luoi_co_hong', 'Sưng môi / lưỡi / cổ họng', { type: 'boolean' }],
+          ['co_dau_bung_non_lien_tuc', 'Đau bụng / nôn liên tục', { type: 'boolean' }],
+          ['so_dien_thoai_cap_cuu', 'Số điện thoại cấp cứu'],
+          ['thoi_diem_nhan_nut_goi', 'Thời điểm bấm gọi'],
+        ]} />} />
+        <RemoteTable path={`${patientPath}/medical-records`} refreshKey={recordsRevision} title="Lịch sử hồ sơ bệnh án" idField="ma_ho_so" detailBase="/medical-records" columns={[
+          ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
+        ]} />
       </>}
-      <RemoteTable path={`${patientPath}/medical-records`} refreshKey={recordsRevision} title="Lịch sử hồ sơ bệnh án" idField="ma_ho_so" detailBase="/medical-records" columns={[
-        ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
-      ]} />
-      <RemoteTable path={`${patientPath}/uas`} title="Nhật ký UAS" idField="ma_nhat_ky_uas" columns={[
+      <RemoteTable path={`${patientPath}/uas`} title="Nhật ký UAS (theo hồ sơ bác sĩ phụ trách)" idField="ma_nhat_ky_uas" columns={[
         ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'],
       ]} />
       <UasWeeklySeverityCard patientId={patient.ma_benh_nhan} />

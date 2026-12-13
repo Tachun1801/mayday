@@ -1,6 +1,6 @@
-import { useId, useState } from 'react'
-import { requestApi } from '../../shared/api/business.js'
+import { useId } from 'react'
 import { useMutation } from '../../shared/use-mutation.js'
+import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
@@ -40,13 +40,10 @@ export function PermissionCreateForm({ reload, recovery }) {
 }
 
 export function PermissionEditor({ permission, reload }) {
-  const { session, signOut } = useSession()
+  const { session } = useSession()
   const id = useId()
   const permId = permission.ma_quyen_han
   const mutation = useMutation(`/permissions/${encodeURIComponent(permId)}`, 'PUT', reload, { kind: 'update' })
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState('')
 
   if (!hasAllowedAction(session?.user, 'permissions.write')) return null
 
@@ -60,33 +57,13 @@ export function PermissionEditor({ permission, reload }) {
     mutation.save(payload)
   }
 
-  async function removePermission() {
-    if (deleting || !session?.token) return
-    const expectedSessionId = session.id
-    setDeleting(true)
-    setDeleteError('')
-    try {
-      await requestApi(`/permissions/${encodeURIComponent(permId)}`, { method: 'DELETE', token: session.token })
-      setConfirmDelete(false)
-      reload?.()
-    } catch (failure) {
-      if (failure.status === 401) {
-        signOut(expectedSessionId)
-        return
-      }
-      setDeleteError(failure.message)
-    } finally {
-      setDeleting(false)
-    }
-  }
-
   return <div>
     <form key={permission.ten_quyen_han} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
-      <fieldset disabled={mutation.pending || mutation.requiresReadback || deleting}>
+      <fieldset disabled={mutation.pending || mutation.requiresReadback}>
         <legend>Sửa quyền #{permId}</legend>
         <label htmlFor={`${id}-name`}>Tên quyền<input id={`${id}-name`} name="name" required maxLength={100} defaultValue={permission.ten_quyen_han || ''} /></label>
-        <label htmlFor={`${id}-description`}>Mô tả<textarea id={`${id}-description`} name="description" maxLength={8000} /></label>
-        <p>Các quyền lõi dùng cho RBAC (`manage_medical_records`, `manage_clinical`, `manage_users_v2`) được máy chủ bảo vệ không cho đổi tên hoặc xóa.</p>
+        <label htmlFor={`${id}-description`}>Mô tả mới (để trống nếu giữ nguyên mô tả hiện tại)<textarea id={`${id}-description`} name="description" maxLength={8000} placeholder="Để trống sẽ giữ nguyên mô tả hiện tại" /></label>
+        <p>Các quyền lõi dùng cho RBAC (`manage_medical_records`, `manage_clinical`, `manage_users_v2`, `THU_HOI_PHIEN_DANG_NHAP`) được máy chủ bảo vệ không cho đổi tên hoặc xóa.</p>
         <button type="submit">Lưu thay đổi quyền</button>
       </fieldset>
       <MutationStatus mutation={mutation} reload={reload} readback={{
@@ -99,15 +76,11 @@ export function PermissionEditor({ permission, reload }) {
         apply: () => reload?.(),
       }} />
     </form>
-    {confirmDelete ? (
-      <div role="status">
-        <span>Xác nhận xóa quyền #{permId} ({permission.ten_quyen_han})? </span>
-        <button type="button" disabled={deleting} onClick={removePermission}>{deleting ? 'Đang xóa…' : 'Xác nhận xóa quyền'}</button>
-        <button type="button" className="secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>Hủy</button>
-      </div>
-    ) : (
-      <button type="button" className="secondary" disabled={deleting} onClick={() => setConfirmDelete(true)}>Xóa quyền</button>
-    )}
-    {deleteError && <p role="alert" className="error">{deleteError}</p>}
+    <ConfirmDeleteButton
+      path={`/permissions/${encodeURIComponent(permId)}`}
+      label="Xóa quyền"
+      confirmLabel={`Xác nhận xóa quyền #${permId} (${permission.ten_quyen_han})?`}
+      onDeleted={reload}
+    />
   </div>
 }

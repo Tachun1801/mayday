@@ -27,6 +27,7 @@ function createSheetPrescriptionService(pool, { today = scoreDate } = {}) {
           return repository.readPrescription(client, id);
         });
       } catch (error) {
+        if (['40001', '40P01'].includes(error.code)) throw new HttpError(409, '2003', 'Conflicting clinical data');
         if (['23503', '23514', '23502', '22001'].includes(error.code)) throw new HttpError(400, '2003', 'Invalid parameter value');
         throw error;
       }

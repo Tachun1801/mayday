@@ -722,32 +722,32 @@ export const editorFields = {
     },
     "nhiet_do": {
       "type": "decimal",
-      "label": "Đơn vị: độ C."
+      "label": "Nhiệt độ (°C)"
     },
     "spo2": {
       "type": "decimal",
-      "label": "Độ bão hòa oxy ngoại vi, đơn vị: %.",
+      "label": "Độ bão hòa oxy ngoại vi SpO2 (%)",
       "minimum": "0",
       "maximum": "100"
     },
     "mach": {
       "type": "decimal",
-      "label": "Đơn vị: lần/phút.",
+      "label": "Mạch (lần/phút)",
       "minimum": "0"
     },
     "huyet_ap_tam_thu": {
       "type": "decimal",
-      "label": "Đơn vị: mmHg.",
+      "label": "Huyết áp tâm thu (mmHg)",
       "minimum": "0"
     },
     "huyet_ap_tam_truong": {
       "type": "decimal",
-      "label": "Đơn vị: mmHg.",
+      "label": "Huyết áp tâm trương (mmHg)",
       "minimum": "0"
     },
     "nhip_tho": {
       "type": "decimal",
-      "label": "Đơn vị: lần/phút.",
+      "label": "Nhịp thở (lần/phút)",
       "minimum": "0"
     },
     "bat_thuong_co_quan_khac": {
@@ -770,17 +770,17 @@ export const editorFields = {
     },
     "kich_thuoc_max_mm": {
       "type": "decimal",
-      "label": "Đơn vị: mm.",
+      "label": "Kích thước sẩn phù tối đa (mm)",
       "minimum": "0"
     },
     "kich_thuoc_min_mm": {
       "type": "decimal",
-      "label": "Đơn vị: mm.",
+      "label": "Kích thước sẩn phù tối thiểu (mm)",
       "minimum": "0"
     },
     "kich_thuoc_dong_deu_mm": {
       "type": "decimal",
-      "label": "Đơn vị: mm.",
+      "label": "Kích thước sẩn phù đồng đều (mm)",
       "minimum": "0"
     },
     "loai_kich_thuoc": {
@@ -966,63 +966,63 @@ export const editorFields = {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: mm",
+      "label": "Đường kính sẩn test ASST (mm)",
       "minimum": "0"
     },
     "eo": {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: G/L",
+      "label": "Bạch cầu ưa acid · EO (G/L)",
       "minimum": "0"
     },
     "ba_bach_cau": {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: G/L",
+      "label": "Bạch cầu ưa bazơ · BA (G/L)",
       "minimum": "0"
     },
     "anti_tpo": {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: IU/mL",
+      "label": "Kháng thể Anti-TPO (IU/mL)",
       "minimum": "0"
     },
     "tsh": {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: micro-IU/mL",
+      "label": "Hormone TSH (micro-IU/mL)",
       "minimum": "0"
     },
     "ft4": {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: pmol/L",
+      "label": "Hormone tuyến giáp FT4 (pmol/L)",
       "minimum": "0"
     },
     "ft3": {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: pmol/L",
+      "label": "Hormone tuyến giáp FT3 (pmol/L)",
       "minimum": "0"
     },
     "mau_lang_2h": {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: mm",
+      "label": "Tốc độ máu lắng 2 giờ (mm)",
       "minimum": "0"
     },
     "mau_lang_1h": {
       "type": "decimal",
       "precision": 12,
       "scale": 4,
-      "label": "Đơn vị: mm",
+      "label": "Tốc độ máu lắng 1 giờ (mm)",
       "minimum": "0"
     },
     "ana_hep2": {

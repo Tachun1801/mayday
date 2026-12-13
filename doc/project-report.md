@@ -43,15 +43,15 @@ Slide 1–9 đã làm thành adapter mỏng bọc service cũ (admin, cơ sở, 
 | U05/E01/E05 | Thiếu assessment gắn nguồn cycle, durable idempotency và business audit; memory recovery/timestamps/ghi chú không thay thế. |
 | Vòng đời mở rộng | Chuyển bác sĩ/chi nhánh, đổi CAP↔MAN, hủy/mở lại, version/ký kết quả và media retention cần chốt policy/mapping/khả năng lưu lịch sử; không tự kết luận mọi mục đều cần schema mới. |
 | Phê duyệt lâm sàng | P05–P08 và policy mở rộng chưa có bằng chứng phê duyệt chuyên môn riêng, dù code đọc/ghi trên schema đã có và được kiểm thử. Không thêm ngưỡng hoặc quyết định điều trị tự động. |
-| Group isolation | Owner/doctor/branch scope không chứng minh nhóm khác không đọc được cùng DB. Queue/catalog/roles và quyền SQL cần manager xác nhận; DB chung vẫn cấm ghi. |
+| Group isolation | Owner/doctor/branch scope không chứng minh nhóm khác không đọc được cùng DB. Queue/catalog/roles và quyền SQL cần manager xác nhận; DB chung cho phép ghi dữ liệu test/tổng hợp khi bật `DATABASE_WRITE_ENABLED=true`, tuyệt đối cấm thay đổi cấu trúc/DDL. |
 | AI/mobile/live | AI ngoài phạm vi hiện tại, mobile là workstream riêng; bản live Render/Vercel chưa đối chiếu trong đợt nghiệm thu này. |
 
 Xem [ranh giới DB](database-boundaries.md), [quy tắc nghiệp vụ](clinical-policy.md), [đối chiếu yêu cầu](requirements-traceability.md). Đây không phải danh sách chức năng chính làm được ngay mà đã bỏ sót; mỗi gap có dependency riêng và không được tự đổi schema để đóng.
 
 ## Bằng chứng nghiệm thu
 
-- Backend unit/integration với doubles: **280/280** pass (`npm test`), `npm run lint` sạch.
-- Frontend unit/render/build: **76/76** pass (`npm test`), `npm run lint` sạch, `npm run build` đạt và đã tách chunk theo route bằng `React.lazy` (không còn cảnh báo chunk `> 500 kB`); 5 luồng browser synthetic (`CAP`, `MAN`, `PATIENT`, `RECOVERY`, `CONSULTATION`) đều PASS; có đặc tả [OpenAPI 3.0](openapi.json) và [Postman Collection](postman-collection.json).
+- Backend unit/integration với doubles: **284/284** pass (`npm test`), `npm run lint` sạch.
+- Frontend unit/render/build: **83/83** pass (`npm test`), `npm run lint` sạch, `npm run build` đạt và đã tách chunk theo route bằng `React.lazy` (không còn cảnh báo chunk `> 500 kB`); 5 luồng browser synthetic (`CAP`, `MAN`, `PATIENT`, `RECOVERY`, `CONSULTATION`) đều PASS; có đặc tả [OpenAPI 3.0](openapi.json) (`117` paths) và [Postman Collection](postman-collection.json).
 - PostgreSQL dùng chung (`npm run db:check`, `npm run db:verify`, strictly READ ONLY): `ok: true`, PostgreSQL `17.10`, **46 bảng / 527 cột** khớp [mayday.sql](mayday.sql), đủ mapping quyền/role.
 - Bằng chứng lịch sử trên DB riêng (đã gỡ ngày `08/12`): `173/173` case bộ lõi (`30/11`) và `223/0` script kiểm sống adapter Sheet (`08/12`). Chưa chạy lại bộ HTTP→PG mới và chưa test live Cloudinary/admin revoke thật trên DB chung; test PASS không tự chứng minh clinical approval hoặc production-ready.
 

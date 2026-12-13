@@ -8,7 +8,7 @@
 
 | Nguồn | Vai trò |
 |---|---|
-| Google Sheet `api` (103 tab: 100 tab API và 3 tab tổng hợp) | Hợp đồng API đề xuất. Tab `3. response code` là bảng mã chuẩn. Tab `2. API đã có_ĐATN` và `1. Weekly API` cho biết 91 API gốc lấy từ một đồ án có sẵn |
+| Google Sheet `api` (bản xuất hiện tại 104 tab gồm các tab API và 3 tab tổng hợp; mốc đối chiếu ban đầu 103 tab) | Hợp đồng API đề xuất. Tab `3. response code` là bảng mã chuẩn. Tab `2. API đã có_ĐATN` và `1. Weekly API` cho biết 91 API gốc lấy từ một đồ án có sẵn |
 | 11 slide `SLIDE1..11_DrMayDay` | Yêu cầu chức năng, phi chức năng, mô tả từng nhóm API |
 | Repo (`backend/src`, `frontend/src`, `doc/mayday.sql`, `doc/current-api.md`) | Hiện trạng |
 

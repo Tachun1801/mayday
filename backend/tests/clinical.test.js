@@ -113,12 +113,26 @@ test('nested prescription items retain record scope and bigint identity', async 
     return { rows: [{ ma_don_thuoc: '9', ma_ho_so: '2' }] };
   } });
   const result = await repository.prescriptions({ staff_id: '3' }, '2', pagination({}));
+  assert.match(calls[1].text, /v\.ma_bac_si::text AS ma_bac_si/);
   assert.equal(result.items[0].items[0].ma_chi_tiet_don_thuoc, '9007199254740993');
   assert.equal(result.items[0].items[0].ten_thuoc, 'Synthetic catalog medicine');
   const child = calls.at(-1);
   assert.match(child.text, /scope_v\.ma_ho_so = h\.ma_ho_so/);
   assert.match(child.text, /ANY\(\$4::bigint\[\]\)/);
   assert.deepEqual(child.values, ['2', null, '3', ['9']]);
+});
+
+test('patientRedFlagScreenings enforces patient/assigned-doctor scope on sanglocbaodongdo', async () => {
+  const calls = [];
+  const repository = createClinicalRepository({ async query(text, values) {
+    calls.push({ text, values });
+    return text.includes('count(*)') ? { rows: [{ total: '1' }] } : { rows: [{ ma_luot_sang_loc: '7', co_nguy_co_phan_ve: true }] };
+  } });
+  const result = await repository.patientRedFlagScreenings({ staff_id: '3' }, '11', pagination({}));
+  assert.equal(result.items[0].co_nguy_co_phan_ve, true);
+  assert.match(calls[1].text, /FROM public\.sanglocbaodongdo s/);
+  assert.match(calls[1].text, /scope_v\.ma_bac_si = \$3::bigint/);
+  assert.deepEqual(calls[1].values, ['11', null, '3', 20, 0]);
 });
 
 test('clinical HTTP rejects missing auth/permissions and validates inputs before DB', async (t) => {

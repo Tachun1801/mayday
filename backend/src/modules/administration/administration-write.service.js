@@ -118,27 +118,33 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
         return {};
       });
     },
-    // Additive grant (Sheet `POST /api/role_permissions`): same guards as replacePermissions, duplicates are ignored.
+    // Additive grant (Sheet `POST /api/role_permissions`): same subset-privilege guards as replacePermissions, duplicates are ignored.
     async grantPermissions(principal, body) {
       const input = validate.grantInput(body);
-      return run(principal, async (repository, actor) => {
+      return run(principal, async (repository, actor, names) => {
         if (input.role_id === actor.role_id) throw denied();
         if (!await repository.role(input.role_id, true)) throw missing('Role not found');
         if (await repository.roleHasOtherScope(input.role_id, actor.branch_id)) throw denied();
+        const previous = await repository.permissions(input.role_id);
+        if (!previous.every((permission) => names.has(permission.name))) throw denied();
         const requested = await repository.permissionIds(input.permission_ids);
         if (requested.length !== input.permission_ids.length) throw missing('Permission not found');
+        if (!requested.every((permission) => names.has(permission.name))) throw denied();
         await repository.grantPermissions(input.role_id, input.permission_ids, actor.person_id);
         return {};
       });
     },
     async revokePermission(principal, roleIdText, permissionIdText) {
       const roleId = validate.identifier(roleIdText), permissionId = validate.identifier(permissionIdText);
-      return run(principal, async (repository, actor) => {
+      return run(principal, async (repository, actor, names) => {
         if (roleId === actor.role_id) throw denied();
         if (!await repository.role(roleId, true)) throw missing('Role not found');
         if (await repository.roleHasOtherScope(roleId, actor.branch_id)) throw denied();
+        const previous = await repository.permissions(roleId);
+        if (!previous.every((permission) => names.has(permission.name))) throw denied();
         const [permission] = await repository.permissionIds([permissionId]);
         if (!permission) throw missing('Permission not found');
+        if (!names.has(permission.name)) throw denied();
         if (!await repository.revokePermission(roleId, permissionId)) throw missing('Role permission not found');
         return {};
       });

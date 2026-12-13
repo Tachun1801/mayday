@@ -9,7 +9,7 @@ const loginPayload = (login, password) => (/^\d{10}$/.test(login) ? { phone: log
 
 export function LoginPage() {
   const location = useLocation()
-  const { session, signIn } = useSession()
+  const { session, logoutNotice, signIn } = useSession()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const attemptRef = useRef(0)
@@ -53,6 +53,7 @@ export function LoginPage() {
     <p className="eyebrow">Bệnh nhân và nhân viên y tế</p><h1>Đăng nhập DrMayDay</h1>
     <p>Phiên đăng nhập chỉ được giữ trong bộ nhớ của trang này. Tải lại trang sẽ cần đăng nhập lại.</p>
     {location.state?.notice && <p role="status">{location.state.notice}</p>}
+    {!location.state?.notice && logoutNotice && <p role="status">{logoutNotice}</p>}
     <form onSubmit={submit} aria-busy={pending} aria-describedby={error ? 'login-error' : undefined}>
       <label htmlFor="username">Số điện thoại hoặc tên đăng nhập</label>
       <input id="username" name="username" autoComplete="username" required maxLength={100} />

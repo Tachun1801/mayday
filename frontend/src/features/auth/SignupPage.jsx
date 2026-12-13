@@ -39,7 +39,7 @@ export function SignupPage() {
       <form className="intake-form" onSubmit={submit} aria-busy={pending}>
         <fieldset disabled={pending || uncertain}><legend>Thông tin tài khoản bệnh nhân</legend>
           <label htmlFor="signup-name">Họ và tên<input id="signup-name" name="full_name" autoComplete="name" required maxLength={150} /></label>
-          <label htmlFor="signup-phone">Số điện thoại<input id="signup-phone" name="phone" type="tel" inputMode="numeric" autoComplete="tel" required pattern="[0-9]{10}" maxLength={10} /></label>
+          <label htmlFor="signup-phone">Số điện thoại di động VN (10 số, đầu 03/05/07/08/09)<input id="signup-phone" name="phone" type="tel" inputMode="numeric" autoComplete="tel" required pattern="0[35789][0-9]{8}" maxLength={10} /></label>
           <label htmlFor="signup-birth">Ngày sinh (không bắt buộc)<input id="signup-birth" name="birth_date" type="date" autoComplete="bday" /></label>
           <label htmlFor="signup-gender">Giới tính (không bắt buộc)<select id="signup-gender" name="gender"><option value="">Chưa nhập</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>
           <label htmlFor="signup-username">Tên đăng nhập<input id="signup-username" name="username" autoComplete="username" required maxLength={100} /></label>

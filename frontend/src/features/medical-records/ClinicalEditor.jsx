@@ -98,7 +98,7 @@ export function HistoryEditor({ path, section, onSaved }) {
     onSaved?.()
     return data
   }
-  return <HistoryForm key={JSON.stringify(state.data?.items?.[0] || 'new')} path={path} table={sectionTables[section.path]} initial={state.data?.items?.[0] || {}} reload={handleReload} />
+  return <HistoryForm path={path} table={sectionTables[section.path]} initial={state.data?.items?.[0] || {}} reload={handleReload} />
 }
 function HistoryForm({ path, table, initial, reload }) {
   const mutation = useMutation(path, 'PATCH', reload, { kind: 'update' })
@@ -112,7 +112,7 @@ function HistoryForm({ path, table, initial, reload }) {
     setError(''); mutation.save(data)
   }
   return <form className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
-    <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Cập nhật dữ liệu đã ghi nhận</legend><FixedFields table={table} initial={initial} /><button type="submit">Lưu thông tin</button></fieldset>
+    <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Cập nhật dữ liệu đã ghi nhận</legend><FixedFields key={JSON.stringify(initial)} table={table} initial={initial} /><button type="submit">Lưu thông tin</button></fieldset>
     {error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={{ mode: 'update', requireItemsArray: true }} />
   </form>
 }

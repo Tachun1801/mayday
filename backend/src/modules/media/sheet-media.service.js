@@ -15,7 +15,7 @@ const foreign = () => new HttpError(403, '3106', "Cannot access another user's d
 function createSheetMediaService(pool, storage, { warn = () => console.warn('Image storage reconciliation required') } = {}) {
   const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };
   const principalOf = (auth) => { if (!auth?.account_id || (!auth.patient_id && !auth.staff_id)) throw denied(); return String(auth.account_id); };
-  const uploads = createMediaService(pool, storage);
+  const uploads = createMediaService(pool, storage, { warn });
   return {
     // img01: reuses the legacy upload (byte checks, writable-record check, storage outside the transaction, lost-commit recovery).
     // The Sheet's question_id, category, description and non-image media_type have no column or no safe storage and are refused.

@@ -20,7 +20,7 @@ async function transaction(pool, operation) {
   if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
   try { return serialize(await withTransaction(pool, operation)); }
   catch (error) {
-    if (error.code === '23505') throw new HttpError(409, '2003', 'Conflicting clinical data');
+    if (['23505', '40001', '40P01'].includes(error.code)) throw new HttpError(409, '2003', 'Conflicting clinical data');
     if (['23503', '23514', '23502', '22001', '22003', '22007', '22008', '22P02', '22015'].includes(error.code)) throw validate.invalid();
     throw error;
   }

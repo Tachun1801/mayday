@@ -43,7 +43,7 @@ export function PrivateImage({ path }) {
 export function UploadForm({ path, latch, onFinished }) {
   const { session, signOut } = useSession()
   const id = useId(), activeFlight = useRef(null), previewUrls = useRef([])
-  const [pending, setPending] = useState(false), [error, setError] = useState(''), [previews, setPreviews] = useState([])
+  const [pending, setPending] = useState(false), [error, setError] = useState(''), [previews, setPreviews] = useState([]), [batchChecked, setBatchChecked] = useState(false)
   const blocked = latch.locked
   function clearPreviews() {
     for (const url of previewUrls.current) URL.revokeObjectURL(url)
@@ -141,9 +141,9 @@ export function UploadForm({ path, latch, onFinished }) {
   return <form className="intake-form" onSubmit={submit} aria-busy={pending}>
     <fieldset disabled={pending || blocked}><legend>Thêm ảnh lâm sàng riêng tư</legend>
       <label htmlFor={id}>Ảnh JPEG/PNG/WebP (tối đa 10 ảnh/lượt, 5 MB/ảnh)<input id={id} name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required onChange={handleFileChange} /></label>
-      <label htmlFor={`${id}-batch`}><input id={`${id}-batch`} name="batch_upload" type="checkbox" /> Gửi gộp nhiều ảnh trong 1 yêu cầu (tối đa 10 ảnh, toàn bộ thành công hoặc không lưu ảnh nào)</label>
+      <label htmlFor={`${id}-batch`}><input id={`${id}-batch`} name="batch_upload" type="checkbox" checked={batchChecked} onChange={(event) => setBatchChecked(event.currentTarget.checked)} /> Gửi gộp nhiều ảnh trong 1 yêu cầu (tối đa 10 ảnh, toàn bộ thành công hoặc không lưu ảnh nào)</label>
       {previews.length > 0 && <ul aria-label="Xem trước ảnh đã chọn">{previews.map((item) => <li key={`${item.name}-${item.size}`}><img className="private-image" src={item.url} alt={`Xem trước ${item.name}`} /><span>{item.name} ({item.size} byte)</span></li>)}</ul>}
-      <p>Mỗi ảnh lưu riêng. Nếu một ảnh lỗi, dừng lượt tải và kiểm tra danh sách trước khi gửi tiếp.</p><button type="submit">{pending ? 'Đang tải và lưu ảnh…' : 'Tải ảnh lên hồ sơ'}</button>
+      <p>{batchChecked ? 'Chế độ gửi gộp: tối đa 10 ảnh trong một yêu cầu, toàn bộ thành công hoặc không lưu ảnh nào.' : 'Chế độ tuần tự: mỗi ảnh lưu riêng. Nếu một ảnh lỗi, dừng lượt tải và kiểm tra danh sách trước khi gửi tiếp.'}</p><button type="submit">{pending ? 'Đang tải và lưu ảnh…' : 'Tải ảnh lên hồ sơ'}</button>
     </fieldset>{error && <p role="alert">{error}</p>}
   </form>
 }

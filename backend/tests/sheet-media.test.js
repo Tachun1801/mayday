@@ -16,7 +16,7 @@ function setup({ account = true, row = { id: '8', uploader_id: '30', locator: LO
     if (fail && sql.startsWith(fail.prefix)) throw Object.assign(new Error('synthetic private SQL'), { code: fail.code });
     if (sql.includes('FROM public.taikhoan')) return { rows: account ? [{}] : [] };
     if (sql.includes('FROM public.phienkham WHERE ma_ho_so')) return { rows: visit ? [{}] : [] };
-    if (sql.includes('FOR UPDATE OF t')) return { rows: row ? [row] : [] };
+    if (sql.includes('FOR UPDATE OF h, t')) return { rows: row ? [row] : [] };
     if (sql.includes('t.duong_dan_luu_tru AS locator')) return { rows: viewRow ? [viewRow] : [] };
     if (sql.includes('JOIN public.hosobenhan h ON h.ma_ho_so = t.ma_ho_so')) return { rows: list };
     return { rows: [], rowCount: 1 };
@@ -134,4 +134,11 @@ test('view/:id streams private binary with security headers and enforces scope a
   assert.deepEqual(pair(await (await serve(t, setup({ viewRow: null }).app))('GET', '/image-attachments/view/8')), [404, pc('6005')]);
   assert.deepEqual(pair(await (await serve(t, setup({ storage: null }).app))('GET', '/image-attachments/view/8')), [503, pc('9903')]);
   assert.deepEqual(pair(await (await serve(t, setup({ storage: 'fail' }).app))('GET', '/image-attachments/view/8')), [503, pc('9903')]);
+});
+
+test('attachment delete locks parent hosobenhan alongside tepdinhkem (FOR UPDATE OF h, t)', async (t) => {
+  const { app, calls } = setup();
+  const call = await serve(t, app);
+  assert.equal((await call('DELETE', '/image-attachments/8')).status, 200);
+  assert.ok(calls.some((c) => c.sql?.includes('FOR UPDATE OF h, t')));
 });

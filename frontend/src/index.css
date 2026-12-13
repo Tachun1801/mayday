@@ -57,3 +57,22 @@ summary { cursor: pointer; color: #17665b; padding: .5rem; font-weight: 600; }
 .portal-cards h2 { margin-top: 0; }
 .portal-cards span { color: #17665b; font-weight: 650; }
 .patient-workspace section > section { margin-top: 1.5rem; }
+
+button.danger { background: #a82424; border-color: #a82424; color: white; }
+button.danger:hover:not(:disabled) { background: #8c1d1d; }
+button + button { margin-left: .5rem; }
+th { position: sticky; top: 0; z-index: 1; }
+tbody tr:hover { background: #f7fbfa; }
+.badge { display: inline-block; padding: .15rem .55rem; border-radius: 999px; font-size: .82rem; font-weight: 650; border: 1px solid transparent; }
+.badge-draft { background: #eef3f7; color: #364b59; border-color: #c7d5e0; }
+.badge-in-progress { background: #e6f4f1; color: #0f574d; border-color: #a7d7ce; }
+.badge-completed { background: #eaf6ec; color: #1b5e20; border-color: #b7dfb9; }
+.badge-cancelled { background: #fff1f0; color: #8c2222; border-color: #f3c4c4; }
+.badge-severity-low { background: #eaf6ec; color: #1b5e20; border-color: #b7dfb9; }
+.badge-severity-mid { background: #fff8e6; color: #8a5600; border-color: #eed498; }
+.badge-severity-high { background: #fff1f0; color: #8c2222; border-color: #f3c4c4; }
+.milestone-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: 1rem 0; }
+.milestone-col { border: 1px solid #d7e4e2; border-radius: 8px; padding: .85rem; background: #fbfdfd; }
+.milestone-col h4 { margin-top: 0; color: #17665b; }
+.recovery-card { border: 1px solid #e6b8b8; background: #fffafa; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+.score-chart { margin: 1rem 0; padding: 1rem; border: 1px solid #d7e4e2; border-radius: 8px; background: #fbfdfd; }

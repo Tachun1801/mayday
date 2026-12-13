@@ -371,8 +371,8 @@ function createClinicalRepository(pool) {
   async function prescriptions(principal, id, paging) {
     const values = [id];
     const where = recordScope(principal, values);
-    const result = await list('SELECT d.*, d.ngay_ke_don::text AS ngay_ke_don',
-      'FROM public.donthuoc d JOIN public.hosobenhan h ON h.ma_ho_so = d.ma_ho_so', `h.ma_ho_so = $1 AND ${where}`, values, 'd.ngay_ke_don DESC, d.ma_don_thuoc DESC', paging);
+    const result = await list('SELECT d.*, d.ngay_ke_don::text AS ngay_ke_don, v.ma_bac_si::text AS ma_bac_si',
+      'FROM public.donthuoc d JOIN public.hosobenhan h ON h.ma_ho_so = d.ma_ho_so LEFT JOIN public.phienkham v ON v.ma_phien_kham = d.ma_phien_kham', `h.ma_ho_so = $1 AND ${where}`, values, 'd.ngay_ke_don DESC, d.ma_don_thuoc DESC', paging);
     if (result.items.length) {
       const childValues = [...values, result.items.map((row) => row.ma_don_thuoc)];
       const children = await pool.query(`SELECT item.*, COALESCE(drug.ten_thuoc, item.ten_thuoc_bo_sung) AS ten_thuoc FROM public.chitietdonthuoc item LEFT JOIN public.thuoc drug ON drug.ma_thuoc = item.ma_thuoc JOIN public.donthuoc d ON d.ma_don_thuoc = item.ma_don_thuoc JOIN public.hosobenhan h ON h.ma_ho_so = d.ma_ho_so WHERE h.ma_ho_so = $1 AND ${where} AND item.ma_don_thuoc = ANY($${childValues.length}::bigint[]) ORDER BY item.ma_chi_tiet_don_thuoc`, childValues);
@@ -438,8 +438,21 @@ function createClinicalRepository(pool) {
     return list('SELECT t.*', 'FROM public.thuoc t', where, values, 't.ma_thuoc', paging);
   }
 
+  async function patientRedFlagScreenings(principal, patientId, paging) {
+    const values = [patientId];
+    const where = scope(principal, values, 's.ma_benh_nhan');
+    return list(`SELECT s.ma_luot_sang_loc, s.ma_benh_nhan, s.phien_ban_bo_cau_hoi,
+        s.co_kho_tho_kho_khe_nghen_hong, s.co_chong_mat_tuc_nguc_sap_ngat,
+        s.co_sung_moi_luoi_co_hong, s.co_dau_bung_non_lien_tuc,
+        s.co_nguy_co_phan_ve, s.ket_qua_dieu_huong,
+        s.xac_nhan_muon_goi_cap_cuu, s.da_nhan_nut_goi_cap_cuu,
+        s.so_dien_thoai_cap_cuu, s.thoi_diem_nhan_nut_goi, s.thoi_diem_hoan_tat`,
+      'FROM public.sanglocbaodongdo s',
+      `s.ma_benh_nhan = $1 AND ${where}`, values, 's.thoi_diem_hoan_tat DESC, s.ma_luot_sang_loc DESC', paging);
+  }
+
   const whealCharacteristics = (paging) => list('SELECT d.*', 'FROM public.dacdiemsanphu d', 'TRUE', [], 'd.ma_dac_diem_san_phu', paging);
-  return { patients, patient, patientRecords, facilities, records, record, visits, visit, clinicalSection, uas, uasCycles, recordUasCycles, uasAssessments, recordUasCycleSummary, proms, aas, provocationTests, prescriptions, labs, drugs, whealCharacteristics, lesionEpisodes, lesionEpisode, lesionChildren };
+  return { patients, patient, patientRecords, patientRedFlagScreenings, facilities, records, record, visits, visit, clinicalSection, uas, uasCycles, recordUasCycles, uasAssessments, recordUasCycleSummary, proms, aas, provocationTests, prescriptions, labs, drugs, whealCharacteristics, lesionEpisodes, lesionEpisode, lesionChildren };
 }
 
 module.exports = { createClinicalRepository };

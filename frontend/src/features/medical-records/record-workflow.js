@@ -9,8 +9,8 @@ export function nextRecordAction(status) {
 export function canCancelRecord(user, record) {
   if (!record || !hasAllowedAction(user, 'records.write')) return false
   if (['completed', 'cancelled'].includes(record.trang_thai)) return false
-  if (user?.staff_id) {
-    return record.assigned_to_current_doctor === true && ['draft', 'in_progress'].includes(record.trang_thai)
+  if (user?.staff_id && record.assigned_to_current_doctor === true && ['draft', 'in_progress'].includes(record.trang_thai)) {
+    return true
   }
   if (user?.patient_id) {
     return String(record.ma_benh_nhan) === String(user.patient_id) && record.trang_thai === 'draft' && record.has_visit === false

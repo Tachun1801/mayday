@@ -624,7 +624,7 @@ async function patientWorkflow(browser, origin, temporary) {
   stage = 'patient signup and duplicate submit'
   await browser.call('Page.navigate', { url: `${origin}/register` })
   await browser.wait("document.querySelector('#signup-name')")
-  await browser.fill('#signup-name', 'Synthetic browser patient'); await browser.fill('#signup-phone', '0000000000')
+  await browser.fill('#signup-name', 'Synthetic browser patient'); await browser.fill('#signup-phone', '0900000000')
   await browser.fill('#signup-username', 'synthetic-patient'); await browser.fill('#signup-password', 'synthetic-patient-password'); await browser.fill('#signup-confirm', 'different-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
   await browser.wait("document.querySelector('[role=alert]')")
@@ -869,7 +869,7 @@ async function patientWorkflow(browser, origin, temporary) {
   for (const username of ['synthetic-malformed', 'synthetic-uncertain']) {
     await browser.clickText('a', 'Đăng ký tài khoản')
     await browser.wait("document.querySelector('#signup-name')")
-    await browser.fill('#signup-name', 'Synthetic uncertain patient'); await browser.fill('#signup-phone', '0000000000')
+    await browser.fill('#signup-name', 'Synthetic uncertain patient'); await browser.fill('#signup-phone', '0900000000')
     await browser.fill('#signup-username', username); await browser.fill('#signup-password', 'synthetic-patient-password'); await browser.fill('#signup-confirm', 'synthetic-patient-password')
     await browser.evaluate("document.querySelector('form').requestSubmit()")
     await browser.wait("document.querySelector('[role=alert]') && document.querySelector('fieldset:disabled')")
@@ -1183,7 +1183,7 @@ try {
   temporary = await mkdtemp(join(tmpdir(), 'mayday-browser-'))
   api.listen(0, '127.0.0.1'); await once(api, 'listening')
   vite = await createServer({
-    root, configFile: false, envDir: false, plugins: [react()], logLevel: 'silent',
+    root, cacheDir: join(temporary, 'vite-cache'), configFile: false, envDir: false, plugins: [react()], logLevel: 'silent',
     define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/') },
     server: { host: '127.0.0.1', port: 0, proxy: { '/api': { target: `http://127.0.0.1:${api.address().port}` } } }
   })
@@ -1431,6 +1431,8 @@ try {
     await browser.clickText('summary', 'Xem chi tiết 77')
     await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Hủy đơn thuốc #77')")
     await browser.clickText('button', 'Hủy đơn thuốc #77')
+    await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Xác nhận hủy đơn #77')")
+    await browser.clickText('button', 'Xác nhận hủy đơn #77')
     await browser.wait("![...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Hủy đơn thuốc #77') && [...document.querySelectorAll('td')].some(x=>x.textContent.trim()==='HUY')")
     assert.equal(state.prescriptions[0].trang_thai_don, 'HUY')
     if (caseType === 'MAN') {

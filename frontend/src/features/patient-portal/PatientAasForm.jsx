@@ -61,12 +61,21 @@ export function DailyAasForm({ record, activeDay = null, onSaved = null, reload 
     }
   }
 
+  const [conflictNotice, setConflictNotice] = useState('')
   const readback = {
     path: `/medical-records/${encodeURIComponent(record.ma_ho_so)}/aas`,
     paginated: true,
     mode: 'terminal',
     idField: 'ma_nhat_ky_aas',
-    findTarget: (data) => matchDailyAasReadback(data.items, mutation.recovery.context, String(record.ma_ho_so)),
+    findTarget: (data) => {
+      if (mutation.recovery.conflict) {
+        const sameDay = data?.items?.find((row) => String(row.ngay_theo_doi) === String(day))
+        if (sameDay) return sameDay
+        setConflictNotice(`Hôm nay (${day}) bạn đã ghi nhận nhật ký AAS ở một hồ sơ mề đay mạn khác. Mỗi bệnh nhân chỉ ghi nhận 1 lần/ngày.`)
+        return data
+      }
+      return matchDailyAasReadback(data.items, mutation.recovery.context, String(record.ma_ho_so))
+    },
     columns: [
       ['ngay_theo_doi', 'Ngày theo dõi'],
       ['co_dot_sung_phu', 'Có sưng phù'],
@@ -74,7 +83,8 @@ export function DailyAasForm({ record, activeDay = null, onSaved = null, reload 
     ],
     apply: (todayRow) => {
       reload?.()
-      if (todayRow) {
+      if (todayRow?.ma_nhat_ky_aas) {
+        setConflictNotice('')
         setSavedAas(todayRow)
         onSaved?.(todayRow)
       }
@@ -87,6 +97,7 @@ export function DailyAasForm({ record, activeDay = null, onSaved = null, reload 
   return <section aria-label="Nhật ký phù mạch AAS hôm nay">
     <h2>Nhật ký phù mạch AAS ngày {day} · hồ sơ {record.ma_ho_so}</h2>
     <p>Chỉ ghi nhận diễn biến phù mạch trong ngày hôm nay theo giờ Việt Nam; hệ thống không tự tính tổng điểm tuần AAS7.</p>
+    {conflictNotice && <p role="status">{conflictNotice}</p>}
     {existing.loading && <p role="status">Đang kiểm tra bản ghi đã lưu…</p>}
     {existing.error && <p role="alert">{existing.error} <button type="button" onClick={existing.retry}>Kiểm tra lại</button></p>}
     {stored && stored.ngay_theo_doi === day && (

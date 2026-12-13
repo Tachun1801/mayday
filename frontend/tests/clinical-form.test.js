@@ -51,3 +51,12 @@ test('invalid integer input cannot become JSON null and silently clear a stored 
     assert.throws(() => changedFields(form, '', { count: { type: 'integer', min: 0, max: 2147483647 } }, { count: 1 }))
   }
 })
+
+
+test('vitals, acute lesion and chronic lab editor fields have unique explicit Vietnamese labels', () => {
+  for (const table of ['dauhieusinhton', 'chitiettonthuongcaptinh', 'ketquacanlamsangman']) {
+    const labels = Object.values(editorFields[table]).map((def) => def.label)
+    for (const label of labels) assert.doesNotMatch(label, /^Đơn vị:/, `${table}: ${label}`)
+    assert.equal(new Set(labels).size, labels.length, `Duplicate labels in ${table}`)
+  }
+})

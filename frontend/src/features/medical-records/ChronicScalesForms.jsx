@@ -159,8 +159,17 @@ export function ProvocationTestEntryForm({ path, recordPath, reload, recovery })
     paginated: true,
     mode: 'create',
     idField: 'ma_phien_nghiem_phap',
-    findTarget: (data) => matchProvocationReadback(data.items, mutation.recovery.context, baseRecordPath.split('/').at(-1), path.split('/').at(-1)),
-    apply: (row) => setSavedProvocation({ provocation_id: row.ma_phien_nghiem_phap }),
+    findTarget: (data) => {
+      if (mutation.recovery.conflict) {
+        const visitKey = String(path.split('/').at(-1))
+        return data?.items?.find((row) => String(row.ma_phien_kham) === visitKey) || null
+      }
+      return matchProvocationReadback(data.items, mutation.recovery.context, baseRecordPath.split('/').at(-1), path.split('/').at(-1))
+    },
+    apply: (row) => {
+      setSavedProvocation({ provocation_id: row.ma_phien_nghiem_phap })
+      existing.retry()
+    },
     onConfirmed: resetDraft,
     onConflictResolved: resetDraft,
     columns: [
@@ -306,7 +315,7 @@ export function ProvocationTestEntryForm({ path, recordPath, reload, recovery })
                 value={row.don_vi_do}
                 onChange={(event) => updateRow(row.key, { don_vi_do: event.target.value })}
                 maxLength={30}
-                placeholder="phut / kg / nm / diem / C"
+                placeholder="phut / kg / nm / diem / degC"
               />
             </label>
             <label htmlFor={`${id}-nrs-itch-${row.key}`}>NRS ngứa (0..10)

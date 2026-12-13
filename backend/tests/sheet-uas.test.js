@@ -129,7 +129,9 @@ test('week/:patient_id sums 7-day UAS7 scores, classifies severity, handles star
     const r = await call('GET', '/uas7-scores/week/3?start_date=2026-12-01');
     assert.deepEqual(pair(r), [200, pc('1000')]);
     assert.deepEqual(r.body.data, { patient_id: '3', week_score: weekScore, severity_label: severityLabel, completed_days: completedDays });
-    assert.deepEqual(calls.find((c) => c.sql?.includes('ngay_cham_diem >= $2::date')).values, ['3', '2026-12-01', '2026-12-07']);
+    const rangeCall = calls.find((c) => c.sql?.includes('ngay_cham_diem >= $2::date'));
+    assert.deepEqual(rangeCall.values, ['3', '2026-12-01', '2026-12-07']);
+    assert.match(rangeCall.sql, /trang_thai_ngay = 'HOP_LE'/);
   }
   const call = await serve(t, setup().app);
   assert.equal((await call('GET', '/uas7-scores/week/3', undefined, 'staff')).status, 200);

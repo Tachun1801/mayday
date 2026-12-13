@@ -8,7 +8,7 @@ const PAD_X = 36
 const PAD_Y = 20
 
 export function ScoreSvgChart({ title, dates, series, maxY }) {
-  if (!Array.isArray(dates) || !dates.length) {
+  if (!Array.isArray(dates) || !dates.length || !Number.isFinite(maxY) || maxY <= 0) {
     return <p>Chưa có dữ liệu điểm hợp lệ để vẽ biểu đồ {title}.</p>
   }
   const plotW = WIDTH - PAD_X * 2
@@ -34,7 +34,7 @@ export function ScoreSvgChart({ title, dates, series, maxY }) {
           {line.values.map((val, idx) => {
             const x = line.values.length === 1 ? PAD_X + plotW / 2 : PAD_X + (idx / (line.values.length - 1)) * plotW
             const y = PAD_Y + plotH - (Math.max(0, Math.min(maxY, val)) / maxY) * plotH
-            return <circle key={`${line.key}-${dates[idx]}`} cx={x} cy={y} r={3.5} fill={line.color}>
+            return <circle key={`${line.key}-${dates[idx]}-${idx}`} cx={x} cy={y} r={3.5} fill={line.color}>
               <title>{`${dates[idx]} · ${line.label}: ${val}`}</title>
             </circle>
           })}
@@ -43,7 +43,15 @@ export function ScoreSvgChart({ title, dates, series, maxY }) {
       <text x={PAD_X} y={HEIGHT - 4} fontSize="10" fill="#57606a">{firstDate}</text>
       {lastDate !== firstDate && <text x={WIDTH - PAD_X} y={HEIGHT - 4} textAnchor="end" fontSize="10" fill="#57606a">{lastDate}</text>}
     </svg>
-    <p><small>{series.map((line) => `${line.label}`).join(' · ')} (dữ liệu đã lưu từ máy chủ, không tự suy diễn lâm sàng)</small></p>
+    <p><small>
+      {series.map((line, index) => (
+        <span key={line.key} style={{ marginRight: index < series.length - 1 ? '10px' : 0 }}>
+          <span aria-hidden="true" style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', backgroundColor: line.color, marginRight: '4px', verticalAlign: 'middle' }} />
+          {line.label}
+        </span>
+      ))}
+      {' '}(dữ liệu đã lưu từ máy chủ, không tự suy diễn lâm sàng)
+    </small></p>
   </figure>
 }
 

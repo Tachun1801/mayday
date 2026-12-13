@@ -22,12 +22,12 @@ function createFacilityService(pool) {
     async list(kind, query) {
       const definition = FACILITY_KINDS[kind];
       const filterValue = definition.filter && query[definition.filter[0]] !== undefined ? identifier(query[definition.filter[0]]) : undefined;
-      const rows = await repository.listFacilities(pool, kind, filterValue);
+      const rows = await repository.listFacilities(db(), kind, filterValue);
       if (rows.length > 1000) throw new Error('Facility list exceeds supported limit');
       return rows;
     },
     async get(kind, rawId) {
-      const row = await repository.findFacility(pool, kind, identifier(rawId));
+      const row = await repository.findFacility(db(), kind, identifier(rawId));
       if (!row) throw notFound(FACILITY_KINDS[kind].label);
       return row;
     },

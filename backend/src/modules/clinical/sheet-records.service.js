@@ -86,7 +86,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       return tx(async (client) => {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
-        if (['completed', 'cancelled'].includes(record.status)) throw fail(409, '4004', 'Medical record not in pending status');
+        if (['completed', 'cancelled'].includes(record.status) || (record.status === 'pending' && !record.has_visit)) throw fail(409, '4004', 'Medical record not in pending status');
         if (record.status !== 'draft' || record.has_visit) throw fail(409, '4005', 'Medical record already accepted by another doctor');
         await repository.createFirstVisit(client, { recordId: id, staffId, kind: record.kind, date: today() });
         return { medical_record_id: id, assigned_doctor_id: staffId, status: 'in_progress' };
@@ -95,17 +95,19 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
     // `rules` = { fields, statuses } of the calling route (PUT: completed|cancelled with instructions; PATCH: cancelled only).
     async close(auth, rawId, body, rules) {
       const id = identifier(rawId), staffId = auth.staff_id ? String(auth.staff_id) : null;
+      const patientId = auth.patient_id ? String(auth.patient_id) : null;
       const { status, instructions } = closeInput(body, rules);
       return tx(async (client) => {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
         const mine = staffId ? await repository.isAssigned(client, id, staffId) : false;
-        const ownPending = !staffId && String(auth.patient_id) === record.patient_id;
-        if (!staffId && String(auth.patient_id) !== record.patient_id) throw fail(403, '3106', "Cannot access another user's data");
-        if (staffId && !mine) throw fail(403, '3105', 'Doctor not assigned to this record');
+        const isOwner = Boolean(patientId && patientId === record.patient_id);
+        const allowOwnerCancel = status === 'cancelled' && instructions === undefined && isOwner;
+        if (!staffId && !isOwner) throw fail(403, '3106', "Cannot access another user's data");
+        if (staffId && !mine && !allowOwnerCancel) throw fail(403, '3105', 'Doctor not assigned to this record');
         if (record.status === 'completed') throw fail(409, '4003', 'Medical record already completed');
         if (record.status === 'cancelled') throw fail(409, '4009', 'Invalid medical record status');
-        if (ownPending && (record.status !== 'draft' || record.has_visit)) throw fail(403, '3101', 'Permission denied');
+        if (!mine && isOwner && (record.status !== 'draft' || record.has_visit)) throw fail(403, '3101', 'Permission denied');
         await repository.setRecordStatus(client, id, status);
         if (typeof instructions === 'string') await repository.setLatestInstructions(client, id, staffId, instructions);
         return repository.readRecord(client, id);

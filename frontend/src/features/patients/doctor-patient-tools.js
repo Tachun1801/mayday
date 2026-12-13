@@ -24,15 +24,15 @@ export function buildDoctorSearchPath(filters = {}, page = 1, limit = 20) {
   const maxYear = String(filters.max_year || '').trim()
   if (kw) params.set('keyword', kw)
   if (gender) {
-    if (!['male', 'female'].includes(gender)) return { path: '', error: 'Giới tính lọc chỉ nhận Nam hoặc Nữ.' }
+    if (!['male', 'female', 'other'].includes(gender)) return { path: '', error: 'Giới tính lọc chỉ nhận Nam, Nữ hoặc Khác.' }
     params.set('gender', gender)
   }
   if (minYear) {
-    if (!/^\d{4}$/.test(minYear)) return { path: '', error: 'Năm sinh bắt đầu phải gồm 4 chữ số.' }
+    if (!/^\d{4}$/.test(minYear) || Number(minYear) < 1900 || Number(minYear) > 2100) return { path: '', error: 'Năm sinh bắt đầu phải nằm trong khoảng 1900–2100.' }
     params.set('min_year', minYear)
   }
   if (maxYear) {
-    if (!/^\d{4}$/.test(maxYear)) return { path: '', error: 'Năm sinh kết thúc phải gồm 4 chữ số.' }
+    if (!/^\d{4}$/.test(maxYear) || Number(maxYear) < 1900 || Number(maxYear) > 2100) return { path: '', error: 'Năm sinh kết thúc phải nằm trong khoảng 1900–2100.' }
     params.set('max_year', maxYear)
   }
   if (minYear && maxYear && Number(minYear) > Number(maxYear)) {

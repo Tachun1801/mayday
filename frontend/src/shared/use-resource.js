@@ -8,9 +8,12 @@ export function useResource(path, { refreshKey = 0, enabled = true } = {}) {
   const [result, setResult] = useState(null)
   const sequenceRef = useRef(0)
   const activeControllerRef = useRef(null)
-  const token = session?.token
+  const tokenRef = useRef(session?.token)
+  useEffect(() => {
+    tokenRef.current = session?.token
+  }, [session?.token])
   const sessionId = session?.id
-  const resourceKey = `${path}:${sessionId || token || ''}`
+  const resourceKey = `${path}:${sessionId || (session?.token ? 'anon-token' : '')}`
   const requestKey = `${resourceKey}:${attempt}:${refreshKey}`
 
   const executeFetch = useCallback(({ signal: externalSignal, isManualRefetch = false, path: overridePath = null } = {}) => {
@@ -33,7 +36,7 @@ export function useResource(path, { refreshKey = 0, enabled = true } = {}) {
       }
     }
 
-    return requestApi(targetPath, { token, signal: controller.signal })
+    return requestApi(targetPath, { token: tokenRef.current, signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted || externalSignal?.aborted) {
           throw Object.assign(new Error('Request aborted'), { aborted: true })
@@ -62,7 +65,7 @@ export function useResource(path, { refreshKey = 0, enabled = true } = {}) {
           activeControllerRef.current = null
         }
       })
-  }, [path, token, sessionId, resourceKey, requestKey, signOut])
+  }, [path, sessionId, resourceKey, requestKey, signOut])
 
   useEffect(() => {
     if (!enabled || !path) return undefined

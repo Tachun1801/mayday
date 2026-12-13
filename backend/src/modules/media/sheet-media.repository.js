@@ -15,7 +15,7 @@ async function listUserAttachments(db, principal, userId) {
 async function lockAttachment(client, attachmentId) {
   return (await client.query(`SELECT t.ma_tep_dinh_kem::text AS id, t.ma_tai_khoan::text AS uploader_id, t.duong_dan_luu_tru AS locator, h.trang_thai AS record_status
     FROM public.tepdinhkem t JOIN public.hosobenhan h ON h.ma_ho_so = t.ma_ho_so
-    WHERE t.ma_tep_dinh_kem = $1 FOR UPDATE OF t`, [attachmentId])).rows[0] || null;
+    WHERE t.ma_tep_dinh_kem = $1 FOR UPDATE OF h, t`, [attachmentId])).rows[0] || null;
 }
 
 async function deleteAttachment(client, attachmentId) {

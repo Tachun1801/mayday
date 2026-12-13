@@ -54,7 +54,7 @@ Chi tiết đối chiếu toàn bộ nằm ở [requirements-review.md](requirem
 | Chỉ dành cho Admin (`3102`) | RBAC của repo theo capability, không theo tên vai trò | Dùng `3101` |
 | Xóa/đổi tên quyền | Quyền là khóa RBAC theo tên | Chặn đổi tên và xóa các quyền đang ánh xạ tới action (403/`3101`) |
 
-Ghi chú (không phải phần thiếu): admin thấy, sửa, xóa cả tài khoản bệnh nhân theo yêu cầu owner, trái với `AGENTS.md` §3. Xóa bị chặn nếu bệnh nhân đã có hồ sơ. Admin tạo, sửa, xóa, cấp và thu hồi quyền không cần đang giữ quyền đó (theo Sheet).
+Ghi chú (không phải phần thiếu): admin thấy, sửa, xóa cả tài khoản bệnh nhân theo yêu cầu owner, trái với `AGENTS.md` §3. Xóa bị chặn nếu tài khoản đã phát sinh phiên đăng nhập hoặc hồ sơ (FK `RESTRICT`). Theo quyết định bảo mật của owner (14/12/2026), `POST/DELETE /api/v1/role_permissions` siết chặt quy tắc **subset quyền** giống `PUT /admin/roles/:id/permissions` (người cấp/gỡ phải đang giữ mọi quyền của vai trò đích và quyền cần thao tác) để chống leo thang đặc quyền.
 
 ## Slide 4: chi nhánh, khoa, phòng
 
@@ -71,7 +71,7 @@ Ghi chú (không phải phần thiếu): admin thấy, sửa, xóa cả tài kho
 
 ## Biểu mẫu động (template, section, question)
 
-DDL (`doc/mayday.sql`, 44 bảng) **không có** bảng nào lưu biểu mẫu, mục, câu hỏi, lựa chọn hay câu trả lời động. Các bảng lâm sàng hiện có (`benhanmaydaycap`, `benhanmaydayman`, `phienkham*`, `tiensubanthan`, `dacdiemsanphu`...) là cột cố định cho từng nội dung, không thay thế được. Các API sau **không xây, không có route**:
+DDL (`doc/mayday.sql`, 46 bảng) **không có** bảng nào lưu biểu mẫu, mục, câu hỏi, lựa chọn hay câu trả lời động. Các bảng lâm sàng hiện có (`benhanmaydaycap`, `benhanmaydayman`, `phienkham*`, `tiensubanthan`, `dacdiemsanphu`...) là cột cố định cho từng nội dung, không thay thế được. Các API sau **không xây, không có route**:
 
 | API (Sheet) | Lý do |
 |---|---|
@@ -190,7 +190,7 @@ Owner quyết định 2026-12-06: không gỡ các mục này, chỉ ghi lại. 
 
 ## Kiểm chứng
 
-Các API ghi của slide 2 đến 5 từng được gọi thật trên DB riêng bằng script kiểm sống (119 PASS, 0 FAIL, 1 WARN là mục trùng tên chi nhánh đồng thời ở trên). Script và DB riêng đã được gỡ ngày 08/12; DB chung chạy chỉ đọc.
+Các API ghi của slide 2 đến 5 từng được gọi thật trên DB riêng bằng script kiểm sống (119 PASS, 0 FAIL, 1 WARN là mục trùng tên chi nhánh đồng thời ở trên). Script và DB riêng đã được gỡ ngày 08/12; DB chung cho phép ghi dữ liệu test/tổng hợp khi bật `DATABASE_WRITE_ENABLED=true`, tuyệt đối cấm thay đổi cấu trúc/DDL.
 
 ## Slide 9: theo dõi tổn thương da
 
@@ -208,7 +208,7 @@ Khác biệt so với Sheet:
 - Xóa theo `ON DELETE RESTRICT`: đợt còn vị trí/ảnh, hoặc vị trí còn ảnh, trả `409/2003`. Không xóa dây chuyền.
 - Ảnh (`anhchuptonthuong`) được chắn bởi hồ sơ của tệp đính kèm (`tepdinhkem.ma_ho_so`), không qua `ma_dot_ton_thuong_da` vì cột này cho phép rỗng. Danh sách ảnh theo vị trí trả `attachment.file_url` là đường dẫn có kiểm quyền, không phải `url_anh`.
 - Điểm NRS 0–10 sai trả `7007`; milestone sai `7006`, thiếu `2001`; tên rỗng `7004`; `body_part` rỗng `7005`.
-- `vitritonthuong` không có trigger cập nhật thời gian, nên adapter tự đặt `thoi_diem_cap_nhat` khi sửa vị trí.
+- `vitritonthuong` đã có trigger cập nhật `trg_vitritonthuong_cap_nhat` trong `doc/mayday.sql`, adapter vẫn đặt rõ `thoi_diem_cap_nhat = CURRENT_TIMESTAMP` khi sửa vị trí.
 - Bệnh án đã hoàn thành sửa/xóa/tạo trả `409/4003`, đã hủy `409/4009`.
 
 ## Slide 10: thông báo đẩy

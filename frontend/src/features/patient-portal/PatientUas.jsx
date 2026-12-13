@@ -6,6 +6,7 @@ import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { UasCyclesTable, UasWeeklySeverityCard } from '../medical-records/UasSummary.jsx'
 import { AasTrendChart, UasTrendChart } from '../medical-records/ScoreTrendChart.jsx'
 import { DailyAasForm } from './PatientAasForm.jsx'
+import { useExistingEntry } from '../../shared/use-existing-entry.js'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useResource } from '../../shared/use-resource.js'
@@ -81,6 +82,11 @@ export function PatientUasPage() {
   const activeToday = useVietnamDay()
   const prevDayRef = useRef(activeToday)
   const cyclesState = useResource(`/patients/${encodeURIComponent(patientId)}/uas-cycles?page=${cyclePage}&limit=20`, { refreshKey: historyRevision })
+  const eligibilityState = useResource('/uas7-scores/eligibility', { enabled: Boolean(patientId), refreshKey: historyRevision })
+  const existingTodayUas = useExistingEntry(`/patients/${encodeURIComponent(patientId)}/uas`, 'ngay_cham_diem', activeToday, {
+    enabled: Boolean(patientId && canWrite),
+    refreshKey: historyRevision,
+  })
   const availableCycles = eligibleCyclesForDay(cyclesState.data?.items || [], activeToday)
 
   useEffect(() => {
@@ -92,10 +98,25 @@ export function PatientUasPage() {
   }, [activeToday])
 
   const activeSaved = saved && saved.ngay_cham_diem === activeToday ? saved : null
+  const existingTodayEntry = !activeSaved && existingTodayUas.entry && existingTodayUas.entry.ngay_cham_diem === activeToday ? existingTodayUas.entry : null
   const activeCreatedCycle = createdCycle && createdCycle.ngay_bat_dau <= activeToday && activeToday <= createdCycle.ngay_ket_thuc ? createdCycle : null
   const preferredCycleId = activeCreatedCycle?.cycle_id || ''
+  const eligibility = eligibilityState.data && typeof eligibilityState.data === 'object' ? eligibilityState.data : null
   return <section><h1>Nhật ký UAS</h1><p>Ghi điểm hôm nay theo giờ Việt Nam. Mỗi ngày chỉ gửi một lần cho bệnh nhân; các giá trị cần được ghi theo hướng dẫn của cơ sở y tế.</p>
     {!canWrite && <p role="status">Tài khoản chỉ được xem nhật ký; không có quyền ghi UAS/AAS hoặc tạo chu kỳ.</p>}
+    {existingTodayEntry && (
+      <p role="status">Lịch sử đã ghi nhận điểm UAS hôm nay ({existingTodayEntry.ngay_cham_diem} · UAS ngày: {existingTodayEntry.diem_uas_ngay}). Mỗi ngày chỉ ghi một lần.</p>
+    )}
+    {eligibility && (
+      <p role="status">
+        Điều kiện chấm UAS7 (uas701): <strong>{eligibility.eligible === 'true' || eligibility.eligible === true ? 'Đủ điều kiện' : 'Chưa đủ điều kiện'}</strong>
+        {eligibility.active_medical_record_id ? ` · Hồ sơ mạn đang mở: #${eligibility.active_medical_record_id}` : ''}
+        {eligibility.reason ? ` (${eligibility.reason})` : ''}
+        {!record && canWrite && eligibility.active_medical_record_id && (
+          <> <button type="button" className="secondary" onClick={() => setRecord({ ma_ho_so: String(eligibility.active_medical_record_id), ma_benh_nhan: String(patientId), loai_benh_an: 'MAN', trang_thai: 'in_progress' })}>Dùng hồ sơ #{eligibility.active_medical_record_id}</button></>
+        )}
+      </p>
+    )}
     {record && canWrite && <UasCycleCreateForm
       key={`cycle:${record.ma_ho_so}`}
       record={record}

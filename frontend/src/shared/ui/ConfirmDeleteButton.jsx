@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { requestApi } from '../api/business.js'
 import { useSession } from '../../features/auth/context.js'
 
@@ -7,24 +7,45 @@ export function ConfirmDeleteButton({ path, label, confirmLabel, onDeleted }) {
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const controllerRef = useRef(null)
+  const sessionRef = useRef(session)
+  useEffect(() => {
+    sessionRef.current = session
+  }, [session])
+  useEffect(() => () => {
+    controllerRef.current?.abort()
+  }, [])
 
   async function execute() {
     if (pending || !session?.token) return
     const expectedSessionId = session.id
+    const controller = new AbortController()
+    controllerRef.current = controller
     setPending(true)
     setError('')
+    setNotice('')
     try {
-      await requestApi(path, { method: 'DELETE', token: session.token })
+      await requestApi(path, { method: 'DELETE', token: session.token, signal: controller.signal })
+      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
       setConfirming(false)
-      onDeleted?.()
+      try {
+        await onDeleted?.()
+      } catch {
+        if (!controller.signal.aborted && sessionRef.current?.id === expectedSessionId) {
+          setNotice('Đã xóa thành công nhưng chưa tự làm mới danh sách. Vui lòng tải lại mục này.')
+        }
+      }
     } catch (failure) {
+      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
       if (failure.status === 401) {
         signOut(expectedSessionId)
         return
       }
       setError(failure.message)
     } finally {
-      setPending(false)
+      if (controllerRef.current === controller) controllerRef.current = null
+      if (!controller.signal.aborted && sessionRef.current?.id === expectedSessionId) setPending(false)
     }
   }
 
@@ -32,12 +53,13 @@ export function ConfirmDeleteButton({ path, label, confirmLabel, onDeleted }) {
     {confirming ? (
       <div role="status">
         <span>{confirmLabel} </span>
-        <button type="button" disabled={pending} onClick={execute}>{pending ? 'Đang xóa…' : 'Xác nhận xóa'}</button>
+        <button type="button" className="danger" disabled={pending} onClick={execute}>{pending ? 'Đang xóa…' : 'Xác nhận xóa'}</button>
         <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(false)}>Hủy</button>
       </div>
     ) : (
       <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(true)}>{label}</button>
     )}
+    {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="error">{error}</p>}
   </div>
 }

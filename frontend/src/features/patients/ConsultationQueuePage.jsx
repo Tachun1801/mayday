@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { requestApi } from '../../shared/api/business.js'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useResource } from '../../shared/use-resource.js'
@@ -7,6 +8,7 @@ import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
 import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
+import { useSession } from '../auth/context.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
 
 const RECORD_READBACK_FIELDS = [
@@ -24,6 +26,7 @@ function acceptRecordId(formKey, context) {
 }
 
 function PendingAcceptRecoveryCard({ entry, recovery, refreshQueue, onAccepted }) {
+  const { session } = useSession()
   const latch = recovery.forKey(entry.formKey)
   const recordId = acceptRecordId(entry.formKey, entry.context)
   const patientLabel = [
@@ -33,22 +36,51 @@ function PendingAcceptRecoveryCard({ entry, recovery, refreshQueue, onAccepted }
     entry.context?.ngay_kham ? `ngày khám ${entry.context.ngay_kham}` : '',
   ].filter(Boolean).join(' · ')
 
+  async function verifyAcceptStatus({ signal } = {}) {
+    try {
+      return await requestApi(`/medical-records/${encodeURIComponent(recordId)}`, { token: session?.token, signal })
+    } catch (failure) {
+      if (failure?.status === 404) {
+        const queueData = await refreshQueue({ signal })
+        const stillQueued = Array.isArray(queueData?.items) && queueData.items.some((row) => String(row.record_id) === String(recordId))
+        if (stillQueued) {
+          return {
+            ma_ho_so: recordId,
+            ma_benh_nhan: entry.context?.patient_id || null,
+            loai_benh_an: entry.context?.loai_benh_an || null,
+            trang_thai: 'draft',
+            has_visit: false,
+            assigned_to_current_doctor: false,
+            _uncommitted_in_queue: true,
+          }
+        }
+      }
+      throw failure
+    }
+  }
+
   const readback = latch.conflict
     ? {
         mode: 'update',
         validate: (data) => Array.isArray(data?.items),
       }
     : {
-        path: `/medical-records/${encodeURIComponent(recordId)}`,
         mode: 'create',
         expectedIdField: 'ma_ho_so',
         expectedId: recordId,
         fields: RECORD_READBACK_FIELDS,
         validate: (data) =>
-          String(data?.ma_ho_so) === String(recordId) &&
-          data?.assigned_to_current_doctor === true &&
-          data?.has_visit === true,
-        onConfirmed: () => onAccepted({ record_id: recordId }),
+          String(data?.ma_ho_so) === String(recordId) && (
+            (data?.assigned_to_current_doctor === true && data?.has_visit === true) ||
+            data?._uncommitted_in_queue === true
+          ),
+        onConfirmed: (verified) => {
+          if (verified?._uncommitted_in_queue) {
+            refreshQueue()
+            return
+          }
+          onAccepted({ record_id: recordId })
+        },
       }
 
   return (
@@ -58,9 +90,9 @@ function PendingAcceptRecoveryCard({ entry, recovery, refreshQueue, onAccepted }
       <p role="alert" className="error">
         {latch.conflict
           ? `Hồ sơ #${recordId} gặp xung đột khi tiếp nhận (409 — có thể bác sĩ khác vừa nhận ca hoặc trạng thái hồ sơ đã thay đổi). Hãy bấm Đọc lại dữ liệu để làm mới hàng đợi.`
-          : `Kết quả nhận ca cho hồ sơ #${recordId} chưa xác định rõ (lỗi máy chủ hoặc mất kết nối). Chỉ xác nhận được khi đọc đúng hồ sơ #${recordId} đã được phân công cho bạn.`}
+          : `Kết quả nhận ca cho hồ sơ #${recordId} chưa xác định rõ (lỗi máy chủ hoặc mất kết nối). Chỉ xác nhận được khi đọc đúng hồ sơ #${recordId} đã được phân công cho bạn hoặc còn chờ trên hàng đợi.`}
       </p>
-      <ReadbackPanel recovery={latch} reload={refreshQueue} config={readback} />
+      <ReadbackPanel recovery={latch} reload={latch.conflict ? refreshQueue : verifyAcceptStatus} config={readback} />
     </article>
   )
 }

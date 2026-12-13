@@ -37,3 +37,12 @@ test('buildDoctorCreatePatientPayload validates VN phone, password policy and st
     city_address: 'Ha Noi',
   })
 })
+
+
+test('buildDoctorSearchPath allows gender=other and rejects year 0000', () => {
+  const other = buildDoctorSearchPath({ gender: 'other', min_year: '1990' })
+  assert.equal(other.error, '')
+  assert.match(other.path, /gender=other/)
+  assert.match(other.path, /min_year=1990/)
+  assert.ok(buildDoctorSearchPath({ min_year: '0000' }).error)
+})

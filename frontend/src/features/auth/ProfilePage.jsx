@@ -53,6 +53,20 @@ export function ExtendedProfileForm({ profile, isPatient, onSaved }) {
       mode: 'update',
       expectedIdField: 'user_id',
       expectedId: profile.user_id,
+      fields: [
+        ['user_id', 'Mã tài khoản'],
+        ['hamlet_address', 'Số nhà / thôn / phố'],
+        ['commune_address', 'Xã / phường'],
+        ['city_address', 'Tỉnh / thành phố'],
+        ...(isPatient ? [
+          ['career', 'Nghề nghiệp'],
+          ['ethnic', 'Dân tộc'],
+          ['health_insurance_number', 'Số thẻ BHYT'],
+          ['health_insurance_validate', 'Hạn BHYT'],
+          ['next_of_kin_name', 'Người liên hệ'],
+          ['next_of_kin_phone', 'SĐT người liên hệ'],
+        ] : []),
+      ],
       apply: () => onSaved?.(),
     }} />
   </form>
@@ -146,7 +160,10 @@ export function ProfilePage() {
         {'gender' in user && <label htmlFor="profile-gender">Giới tính<select id="profile-gender" name="gender" defaultValue={user.gender || ''}><option value="">Chưa nhập</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>}
         <button type="submit" disabled={Boolean(pending)}>{pending === 'profile' ? 'Đang lưu…' : 'Lưu thông tin cá nhân'}</button>
       </form>
-      {profileState.data && <ExtendedProfileForm profile={profileState.data} isPatient={Boolean(session?.user?.patient_id)} onSaved={profileState.retry} />}
+      <ResourceState {...profileState} />
+      {!profileState.loading && !profileState.error && profileState.data && (
+        <ExtendedProfileForm profile={profileState.data} isPatient={Boolean(session?.user?.patient_id)} onSaved={profileState.retry} />
+      )}
       <form onSubmit={changePassword} className="intake-form" aria-busy={pending === 'password'}>
         <h2>Đổi mật khẩu</h2><p>Đổi mật khẩu làm mất hiệu lực các token cũ. Bạn sẽ cần đăng nhập lại.</p>
         <label htmlFor="old-password">Mật khẩu hiện tại<input id="old-password" name="old_password" type="password" autoComplete="current-password" required /></label>

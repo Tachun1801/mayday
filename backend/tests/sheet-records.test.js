@@ -27,7 +27,10 @@ function setup({ lockRow = { id: '5', patient_id: '3', kind: 'MAN', status: 'dra
   const pool = { query: run, async connect() { return client; } };
   const authenticate = (req, _res, next) => {
     const who = req.get('x-who');
-    req.auth = who === 'patient' ? { patient_id: '3', account_id: '30' } : who === 'other' ? { patient_id: '4', account_id: '40' } : { staff_id: '2', account_id: '20' };
+    req.auth = who === 'patient' ? { patient_id: '3', account_id: '30' }
+      : who === 'other' ? { patient_id: '4', account_id: '40' }
+        : who === 'dual' ? { staff_id: '2', patient_id: '3', account_id: '20' }
+          : { staff_id: '2', account_id: '20' };
     next();
   };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
@@ -70,15 +73,19 @@ test('missing records are 404/4001; detail exposes the mapped shape', async (t) 
   assert.equal(body.data.status, 'pending');
 });
 
-test('list validates the status filter; search validates gender and year range', async (t) => {
-  const { app } = setup({ detail: null });
+test('list validates the status filter; search validates gender and independent year bounds', async (t) => {
+  const { app, calls } = setup({ detail: null });
   const call = await serve(t, app);
   assert.deepEqual(pair(await call('GET', '/medical_records/all?status=bogus')), [400, pc('4009')]);
   assert.equal((await call('GET', '/medical_records/all?status=pending&patient_id=3')).status, 200);
   assert.deepEqual(pair(await call('GET', '/doctor/patients/search?gender=zzz')), [400, pc('2003')]);
   assert.deepEqual(pair(await call('GET', '/doctor/patients/search?min_year=2000&max_year=1990')), [400, pc('2003')]);
   assert.deepEqual(pair(await call('GET', '/doctor/patients/search?min_year=abc')), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('GET', '/doctor/patients/search?min_year=0000')), [400, pc('2003')]);
   assert.equal((await call('GET', '/doctor/patients/search?keyword=09&min_year=1990')).status, 200);
+  const minOnly = calls.findLast((c) => c.sql?.includes('FROM public.benhnhan p JOIN public.nguoi n'));
+  assert.match(minOnly.sql, /n\.ngay_sinh >= make_date\(\$\d+::int, 1, 1\)/);
+  assert.doesNotMatch(minOnly.sql, /n\.ngay_sinh < make_date/);
 });
 
 test('POST /medical_records is not offered (template_id has no storage)', async (t) => {
@@ -96,7 +103,7 @@ test('accept: pending only, one winner, completed/cancelled and already-accepted
   assert.deepEqual([accepted.status, accepted.body.data], [200, { medical_record_id: '5', assigned_doctor_id: '2', status: 'in_progress' }]);
   assert.ok(ok.calls.some(({ sql }) => /^INSERT INTO public\.phienkham\s/.test(sql ?? '')));
   assert.ok(ok.calls.some(({ sql }) => sql?.includes("SET trang_thai = 'in_progress'")));
-  for (const [row, expected] of [[{ status: 'completed' }, [409, pc('4004')]], [{ status: 'cancelled' }, [409, pc('4004')]], [{ status: 'in_progress' }, [409, pc('4005')]], [{ status: 'draft', has_visit: true }, [409, pc('4005')]]]) {
+  for (const [row, expected] of [[{ status: 'completed' }, [409, pc('4004')]], [{ status: 'cancelled' }, [409, pc('4004')]], [{ status: 'pending', has_visit: false }, [409, pc('4004')]], [{ status: 'in_progress' }, [409, pc('4005')]], [{ status: 'draft', has_visit: true }, [409, pc('4005')]]]) {
     const other = await serve(t, setup({ lockRow: { id: '5', patient_id: '3', kind: 'MAN', has_visit: false, ...row } }).app);
     assert.deepEqual(pair(await other('POST', '/medical_records/5/accept')), expected, JSON.stringify(row));
   }
@@ -124,6 +131,8 @@ test('PATCH status only cancels; owner may cancel a pending record, others get 3
   const call = await serve(t, setup({ lockRow: pending }).app);
   assert.deepEqual(pair(await call('PATCH', '/medical_records/5/status', { status: 'completed' }, 'patient')), [400, pc('4009')]);
   assert.equal((await call('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'patient')).status, 200);
+  const dualOwn = await serve(t, setup({ lockRow: pending, mine: false }).app);
+  assert.equal((await dualOwn('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'dual')).status, 200);
   assert.deepEqual(pair(await call('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'other')), [403, pc('3106')]);
   const taken = await serve(t, setup({ lockRow: { ...pending, status: 'in_progress', has_visit: true } }).app);
   assert.deepEqual(pair(await taken('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'patient')), [403, pc('3101')]);
