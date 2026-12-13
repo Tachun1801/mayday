@@ -3,8 +3,19 @@ import { useSession } from '../auth/context.js'
 import { useResource } from '../../shared/use-resource.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { DataTable, Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
+import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
-import { fetchImage, uploadImage, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../shared/api/media.js'
+import { fetchImage, uploadImage, uploadImagesBatch, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../shared/api/media.js'
+
+export function AttachmentDeleteAction({ attachmentId, writable, onDeleted }) {
+  if (!writable || !attachmentId) return null
+  return <ConfirmDeleteButton
+    path={`/image-attachments/${encodeURIComponent(attachmentId)}`}
+    label="Xóa ảnh đính kèm"
+    confirmLabel={`Xác nhận xóa ảnh đính kèm #${attachmentId} (chỉ người tải lên xóa được khi chưa gắn vào ảnh tiến triển)?`}
+    onDeleted={onDeleted}
+  />
+}
 
 export function PrivateImage({ path }) {
   const { session, signOut } = useSession()
@@ -29,7 +40,7 @@ export function PrivateImage({ path }) {
     {error && <p role="alert">{error}</p>}
   </div>
 }
-function UploadForm({ path, latch, onFinished }) {
+export function UploadForm({ path, latch, onFinished }) {
   const { session, signOut } = useSession()
   const id = useId(), activeFlight = useRef(null), previewUrls = useRef([])
   const [pending, setPending] = useState(false), [error, setError] = useState(''), [previews, setPreviews] = useState([])
@@ -68,7 +79,10 @@ function UploadForm({ path, latch, onFinished }) {
   async function submit(event) {
     event.preventDefault()
     if (activeFlight.current || blocked) return
-    const files = Array.from(new FormData(event.currentTarget).getAll('images')).filter((file) => file.size)
+    const formData = new FormData(event.currentTarget)
+    const files = Array.from(formData.getAll('images')).filter((file) => file.size)
+    const batchMode = formData.get('batch_upload') === 'on' && files.length > 1
+    const recordId = /^\/medical-records\/([^/]+)\/attachments$/.exec(path)?.[1]
     if (!files.length || files.length > 10 || files.some((file) => !IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES)) {
       setError('Chọn 1–10 ảnh JPEG/PNG/WebP, mỗi ảnh tối đa 5 MB.')
       return
@@ -84,9 +98,14 @@ function UploadForm({ path, latch, onFinished }) {
     const confirmedIds = []
     let failureMessage = ''
     try {
-      for (const file of files) {
-        const saved = await uploadImage(path, file, { token: requestToken, signal: controller.signal })
-        confirmedIds.push(saved.id)
+      if (batchMode && recordId) {
+        const savedItems = await uploadImagesBatch(decodeURIComponent(recordId), files, { token: requestToken, signal: controller.signal })
+        for (const item of savedItems) confirmedIds.push(item.id)
+      } else {
+        for (const file of files) {
+          const saved = await uploadImage(path, file, { token: requestToken, signal: controller.signal })
+          confirmedIds.push(saved.id)
+        }
       }
       activeFlight.current = null
       clearPreviews()
@@ -122,6 +141,7 @@ function UploadForm({ path, latch, onFinished }) {
   return <form className="intake-form" onSubmit={submit} aria-busy={pending}>
     <fieldset disabled={pending || blocked}><legend>Thêm ảnh lâm sàng riêng tư</legend>
       <label htmlFor={id}>Ảnh JPEG/PNG/WebP (tối đa 10 ảnh/lượt, 5 MB/ảnh)<input id={id} name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required onChange={handleFileChange} /></label>
+      <label htmlFor={`${id}-batch`}><input id={`${id}-batch`} name="batch_upload" type="checkbox" /> Gửi gộp nhiều ảnh trong 1 yêu cầu (tối đa 10 ảnh, toàn bộ thành công hoặc không lưu ảnh nào)</label>
       {previews.length > 0 && <ul aria-label="Xem trước ảnh đã chọn">{previews.map((item) => <li key={`${item.name}-${item.size}`}><img className="private-image" src={item.url} alt={`Xem trước ${item.name}`} /><span>{item.name} ({item.size} byte)</span></li>)}</ul>}
       <p>Mỗi ảnh lưu riêng. Nếu một ảnh lỗi, dừng lượt tải và kiểm tra danh sách trước khi gửi tiếp.</p><button type="submit">{pending ? 'Đang tải và lưu ảnh…' : 'Tải ảnh lên hồ sơ'}</button>
     </fieldset>{error && <p role="alert">{error}</p>}
@@ -159,7 +179,10 @@ export function MediaPanel({ recordPath, writable = false, onAttachmentsChanged,
       {latch.locked && <ReadbackPanel recovery={latch} config={readbackConfig} />}
       <DataTable items={state.data?.items} idField="id" title="Ảnh đính kèm" columns={[
         ['id', 'Mã tệp'], ['ten_tep_goc', 'Tên tệp'], ['dinh_dang_tep', 'Định dạng'], ['dung_luong_byte', 'Dung lượng (byte)'], ['thoi_diem_tao', 'Thời điểm lưu'],
-      ]} renderDetails={(item) => ['jpg', 'png', 'webp'].includes(item.dinh_dang_tep) ? <PrivateImage path={`${path}/${encodeURIComponent(item.id)}/content`} /> : <p>Chưa hỗ trợ xem trực tiếp định dạng này.</p>} />
+      ]} renderDetails={(item) => <>
+        {['jpg', 'png', 'webp'].includes(item.dinh_dang_tep) ? <PrivateImage path={`${path}/${encodeURIComponent(item.id)}/content`} /> : <p>Chưa hỗ trợ xem trực tiếp định dạng này.</p>}
+        <AttachmentDeleteAction attachmentId={item.id} writable={writable} onDeleted={() => { state.retry(); onAttachmentsChanged?.() }} />
+      </>} />
       {Array.isArray(state.data?.items) && <Pagination page={page} total={state.data.total} onChange={setPage} title="ảnh đính kèm" />}
     </>}
   </section>

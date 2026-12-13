@@ -1,22 +1,32 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom'
 import { SystemStatus } from '../features/system/SystemStatus.jsx'
 import { isSessionActive, hasAllAllowedActions, hasAllowedAction, sessionHome } from '../features/auth/session.js'
 import { SessionProvider } from '../features/auth/SessionProvider.jsx'
 import { useSession } from '../features/auth/context.js'
 import { LoginPage } from '../features/auth/LoginPage.jsx'
-import { ProfilePage } from '../features/auth/ProfilePage.jsx'
-import { NewIntakePage } from '../features/patients/NewIntakePage.jsx'
-import { PatientPage, PatientsPage } from '../features/patients/PatientsPage.jsx'
-import { FacilitiesPage } from '../features/facilities/FacilitiesPage.jsx'
-import { RecordPage, RecordsPage } from '../features/medical-records/RecordsPage.jsx'
-import { AdminPage } from '../features/admin/AdminPage.jsx'
-import { DrugsPage } from '../features/catalogs/DrugsPage.jsx'
-import { VisitPage } from '../features/medical-records/ClinicalHistory.jsx'
-import { ConsultationQueuePage } from '../features/patients/ConsultationQueuePage.jsx'
-import { FirstContactPage } from '../features/patients/FirstContactPage.jsx'
 import { SignupPage } from '../features/auth/SignupPage.jsx'
-import { PatientConsultationPage, PatientHome, PatientRecordPage, PatientRecords, PatientScreeningPage, PatientWorkspace } from '../features/patient-portal/PatientPortal.jsx'
-import { PatientUasPage } from '../features/patient-portal/PatientUas.jsx'
+
+const lazyNamed = (loader, name) => lazy(() => loader().then((mod) => ({ default: mod[name] })))
+const ProfilePage = lazyNamed(() => import('../features/auth/ProfilePage.jsx'), 'ProfilePage')
+const NewIntakePage = lazyNamed(() => import('../features/patients/NewIntakePage.jsx'), 'NewIntakePage')
+const PatientsPage = lazyNamed(() => import('../features/patients/PatientsPage.jsx'), 'PatientsPage')
+const PatientPage = lazyNamed(() => import('../features/patients/PatientsPage.jsx'), 'PatientPage')
+const FirstContactPage = lazyNamed(() => import('../features/patients/FirstContactPage.jsx'), 'FirstContactPage')
+const ConsultationQueuePage = lazyNamed(() => import('../features/patients/ConsultationQueuePage.jsx'), 'ConsultationQueuePage')
+const FacilitiesPage = lazyNamed(() => import('../features/facilities/FacilitiesPage.jsx'), 'FacilitiesPage')
+const RecordsPage = lazyNamed(() => import('../features/medical-records/RecordsPage.jsx'), 'RecordsPage')
+const RecordPage = lazyNamed(() => import('../features/medical-records/RecordsPage.jsx'), 'RecordPage')
+const VisitPage = lazyNamed(() => import('../features/medical-records/ClinicalHistory.jsx'), 'VisitPage')
+const AdminPage = lazyNamed(() => import('../features/admin/AdminPage.jsx'), 'AdminPage')
+const DrugsPage = lazyNamed(() => import('../features/catalogs/DrugsPage.jsx'), 'DrugsPage')
+const PatientWorkspace = lazyNamed(() => import('../features/patient-portal/PatientPortal.jsx'), 'PatientWorkspace')
+const PatientHome = lazyNamed(() => import('../features/patient-portal/PatientPortal.jsx'), 'PatientHome')
+const PatientConsultationPage = lazyNamed(() => import('../features/patient-portal/PatientPortal.jsx'), 'PatientConsultationPage')
+const PatientRecords = lazyNamed(() => import('../features/patient-portal/PatientPortal.jsx'), 'PatientRecords')
+const PatientRecordPage = lazyNamed(() => import('../features/patient-portal/PatientPortal.jsx'), 'PatientRecordPage')
+const PatientScreeningPage = lazyNamed(() => import('../features/patient-portal/PatientPortal.jsx'), 'PatientScreeningPage')
+const PatientUasPage = lazyNamed(() => import('../features/patient-portal/PatientUas.jsx'), 'PatientUasPage')
 
 export function Workspace() {
   const { session, signOut } = useSession()
@@ -43,7 +53,7 @@ export function Workspace() {
 }
 
 export default function App() {
-  return <BrowserRouter><SessionProvider><a className="skip-link" href="#main-content">Đến nội dung chính</a><Routes>
+  return <BrowserRouter><SessionProvider><a className="skip-link" href="#main-content">Đến nội dung chính</a><Suspense fallback={<main id="main-content" className="standalone"><p role="status">Đang tải màn hình…</p></main>}><Routes>
     <Route path="/login" element={<main id="main-content" className="login"><LoginPage /></main>} />
     <Route path="/register" element={<main id="main-content" className="login"><SignupPage /></main>} />
     <Route path="/system" element={<main id="main-content" className="standalone"><Link to="/">← Trang chính</Link><SystemStatus /></main>} />
@@ -63,5 +73,5 @@ export default function App() {
       <Route path="/admin" element={<AdminPage />} /><Route path="/facilities" element={<FacilitiesPage />} /><Route path="/drugs" element={<DrugsPage />} /><Route path="/profile" element={<ProfilePage />} />
       <Route path="*" element={<section><h1>Không tìm thấy trang</h1><Link to="/">Về trang chính</Link></section>} />
     </Route>
-  </Routes></SessionProvider></BrowserRouter>
+  </Routes></Suspense></SessionProvider></BrowserRouter>
 }

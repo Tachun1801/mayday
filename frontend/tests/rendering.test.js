@@ -350,4 +350,96 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
 
   const screeningPage = render('PatientScreeningPage', {}, { token: 'synthetic', user: { patient_id: '11' } })
   assert.match(screeningPage, /Sàng lọc báo động đỏ/); assert.match(screeningPage, /name="co_kho_tho_kho_khe_nghen_hong"/); assert.doesNotMatch(screeningPage, /115/)
+
+  const staffExt = render('ExtendedProfileForm', {
+    profile: { hamlet_address: '12 Pho Hue', commune_address: null, city_address: 'Ha Noi' },
+    isPatient: false,
+    onSaved() {},
+  }, { token: 'synthetic', user: { staff_id: '7' } })
+  assert.match(staffExt, /name="hamlet_address"/)
+  assert.doesNotMatch(staffExt, /name="career"|name="health_insurance_number"|name="next_of_kin_phone"|name="work_place"|name="year_of_birth"/)
+
+  const patientExt = render('ExtendedProfileForm', {
+    profile: { hamlet_address: '12 Pho Hue', career: 'Khac', first_visit: '2026-12-01T08:00:00Z' },
+    isPatient: true,
+    onSaved() {},
+  }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(patientExt, /name="career"/)
+  assert.match(patientExt, /Hoc sinh - Sinh vien/)
+  assert.match(patientExt, /name="health_insurance_number"/)
+  assert.match(patientExt, /name="next_of_kin_phone"/)
+  assert.match(patientExt, /Khám lần đầu/)
+  assert.doesNotMatch(patientExt, /name="work_place"|name="year_of_birth"/)
+
+  const deniedUasWeek = render('UasWeeklySeverityCard', { patientId: '11' }, { token: 'synthetic', user: { staff_id: '7', allowed_actions: [] } })
+  assert.equal(deniedUasWeek, '')
+  const allowedUasWeek = render('UasWeeklySeverityCard', { patientId: '11' }, { token: 'synthetic', user: { patient_id: '11', allowed_actions: ['uas.read'] } })
+  assert.match(allowedUasWeek, /Tổng hợp mức độ UAS7 7 ngày/)
+  assert.match(allowedUasWeek, /name="uas_week_start_date"/)
+
+  assert.equal(render('AccountSessionsPanel', { accountId: '2' }, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.read'] } }), '')
+  const sessionsAllowed = render('AccountSessionsPanel', { accountId: '2' }, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.read', 'sessions.revoke'] } })
+  assert.match(sessionsAllowed, /Phiên đăng nhập đang hoạt động/)
+  assert.match(sessionsAllowed, /Đang tải dữ liệu/)
+
+  assert.equal(render('PermissionCreateForm', { reload() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['permissions.read'] } }), '')
+  const permCreate = render('PermissionCreateForm', { reload() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['permissions.write'] } })
+  assert.match(permCreate, /Tạo quyền mới/)
+  assert.match(permCreate, /name="name"/)
+  const permEditor = render('PermissionEditor', { permission: { ma_quyen_han: '9', ten_quyen_han: 'custom_perm' }, reload() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['permissions.write'] } })
+  assert.match(permEditor, /Lưu thay đổi quyền/)
+  assert.match(permEditor, /Xóa quyền/)
+
+  assert.equal(render('BranchCreateForm', { reload() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['facilities.read'] } }), '')
+  const branchCreate = render('BranchCreateForm', { reload() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } })
+  assert.match(branchCreate, /Thêm chi nhánh mới/)
+  assert.match(branchCreate, /name="name"/); assert.match(branchCreate, /name="address"/); assert.match(branchCreate, /name="phone"/)
+
+  assert.equal(render('AttachmentDeleteAction', { attachmentId: '31', writable: false, onDeleted() {} }), '')
+  assert.match(render('AttachmentDeleteAction', { attachmentId: '31', writable: true, onDeleted() {} }), /Xóa ảnh đính kèm/)
+
+  const episode = { ma_dot_ton_thuong_da: '41', ten_dot_ton_thuong_da: 'Đợt 1', chi_tiet_dot_ton_thuong: 'Ghi chú' }
+  const location = { ma_vi_tri_ton_thuong: '51', vi_tri_co_the: 'Tay trái' }
+  assert.equal(render('LesionEpisodeEditDelete', { episode, writable: false, onChanged() {} }), '')
+  assert.equal(render('LesionLocationEditDelete', { location, writable: false, onChanged() {} }), '')
+  assert.equal(render('LesionPhotoDeleteAction', { photoId: '61', writable: false, onDeleted() {} }), '')
+  const epWrite = render('LesionEpisodeEditDelete', { episode, writable: true, onChanged() {} })
+  assert.match(epWrite, /name="name"/); assert.match(epWrite, /Xóa đợt/)
+  const locWrite = render('LesionLocationEditDelete', { location, writable: true, onChanged() {} })
+  assert.match(locWrite, /name="body_part"/); assert.match(locWrite, /Xóa vị trí/)
+  assert.match(render('LesionPhotoDeleteAction', { photoId: '61', writable: true, onDeleted() {} }), /Xóa ảnh tiến triển/)
+
+  const emptyChart = render('ScoreSvgChart', { title: 'Biểu đồ UAS', dates: [], series: [], maxY: 6 })
+  assert.match(emptyChart, /Chưa có dữ liệu điểm hợp lệ/)
+  const svgChart = render('ScoreSvgChart', {
+    title: 'Biểu đồ UAS',
+    dates: ['2026-12-14'],
+    maxY: 6,
+    series: [{ key: 'uas', label: 'UAS ngày', color: '#0969da', values: [3] }],
+  })
+  assert.match(svgChart, /<svg[^>]*role="img"/)
+  assert.doesNotMatch(svgChart, /NaN/)
+
+  assert.equal(render('DoctorPatientSearchPanel', {}, { token: 't', user: { patient_id: '11', allowed_actions: ['patients.read'] } }), '')
+  const docSearch = render('DoctorPatientSearchPanel', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.read'] } })
+  assert.match(docSearch, /name="min_year"/); assert.match(docSearch, /name="max_year"/); assert.match(docSearch, /name="gender"/)
+  assert.equal(render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.read'] } }), '')
+  const docCreate = render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.write'] } })
+  assert.match(docCreate, /Tạo tài khoản bệnh nhân/)
+  assert.doesNotMatch(docCreate, /name="work_place"|name="year_of_birth"/)
+
+  assert.match(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'in_progress', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } }), /Hủy hồ sơ/)
+  assert.match(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'draft', has_visit: false } }, { token: 't', user: { patient_id: '11', allowed_actions: ['records.write'] } }), /Hủy hồ sơ/)
+  assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'draft', has_visit: true } }, { token: 't', user: { patient_id: '11', allowed_actions: ['records.write'] } }), '')
+  assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'completed', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } }), '')
+  assert.match(render('RecordCancelAction', { record: { ma_ho_so: '21', trang_thai: 'cancelled', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } }), /Hồ sơ đã hủy/)
+
+  const mediaWritable = render('UploadForm', { path: '/medical-records/21/attachments', latch: { locked: false }, onFinished() {} })
+  assert.match(mediaWritable, /name="batch_upload"/)
+
+  const otherAccount = { account_id: '2', username: 'staff2', full_name: 'Staff 2', role_id: '2', is_active: true, branch_id: '9' }
+  assert.match(render('AccountEditor', { account: otherAccount, reload() {} }, { token: 't', user: { account_id: '1', staff_id: '7', branch_id: '9', allowed_actions: ['accounts.write'] } }), /Xóa tài khoản/)
+  assert.doesNotMatch(render('AccountEditor', { account: { ...otherAccount, account_id: '1' }, reload() {} }, { token: 't', user: { account_id: '1', staff_id: '7', branch_id: '9', allowed_actions: ['accounts.write'] } }), /Xóa tài khoản/)
+  assert.equal(render('FacilityDeleteAction', { kind: 'rooms', id: '101', label: 'Phòng 1', onDeleted() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['facilities.write'] } }), '')
+  assert.match(render('FacilityDeleteAction', { kind: 'rooms', id: '101', label: 'Phòng 1', onDeleted() {} }, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } }), /Xóa/)
 })

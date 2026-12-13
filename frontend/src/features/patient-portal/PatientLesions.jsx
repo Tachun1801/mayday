@@ -6,6 +6,7 @@ import { FieldDetails, RemoteTable } from '../../shared/ui/DataView.jsx'
 import { PagedChoice } from '../../shared/ui/PagedChoice.jsx'
 import { PrivateImage } from '../media/MediaPanel.jsx'
 import { LesionPhotoForm } from '../medical-records/LesionForms.jsx'
+import { LesionEpisodeEditDelete, LesionLocationEditDelete, LesionPhotoDeleteAction } from '../medical-records/LesionActions.jsx'
 
 export function PatientLesions({ recordPath, writable, attachmentRevision = 0, recovery }) {
   const localRecovery = useMutationRecovery(`${recordPath}/lesions`)
@@ -17,10 +18,10 @@ export function PatientLesions({ recordPath, writable, attachmentRevision = 0, r
     {writable && <LesionNameForm path={`${recordPath}/lesions`} reload={reloadEpisodes} recovery={episodeLatch} />}
     <RemoteTable title="Các đợt tổn thương" path={`${recordPath}/lesions`} refreshKey={episodesRevision} idField="ma_dot_ton_thuong_da" columns={[
       ['ten_dot_ton_thuong_da', 'Tên đợt'], ['thoi_diem_xuat_hien', 'Thời điểm xuất hiện'],
-    ]} renderDetails={(episode) => <PatientEpisode key={episode.ma_dot_ton_thuong_da} episodeId={episode.ma_dot_ton_thuong_da} recordPath={recordPath} path={`${recordPath}/lesions/${encodeURIComponent(episode.ma_dot_ton_thuong_da)}`} writable={writable} attachmentRevision={attachmentRevision} recovery={ownerRecovery} />} />
+    ]} renderDetails={(episode) => <PatientEpisode key={episode.ma_dot_ton_thuong_da} episode={episode} episodeId={episode.ma_dot_ton_thuong_da} recordPath={recordPath} path={`${recordPath}/lesions/${encodeURIComponent(episode.ma_dot_ton_thuong_da)}`} writable={writable} attachmentRevision={attachmentRevision} recovery={ownerRecovery} onEpisodeChanged={reloadEpisodes} />} />
   </section>
 }
-function PatientEpisode({ episodeId, recordPath, path, writable, attachmentRevision = 0, recovery }) {
+function PatientEpisode({ episode, episodeId, recordPath, path, writable, attachmentRevision = 0, recovery, onEpisodeChanged }) {
   const [locationRevision, setLocationRevision] = useState(0)
   const [photoRevision, setPhotoRevision] = useState(0)
   const reloadLocations = () => setLocationRevision((value) => value + 1)
@@ -28,10 +29,11 @@ function PatientEpisode({ episodeId, recordPath, path, writable, attachmentRevis
   const locationLatch = recovery?.forKey(`episode:${episodeId}:create-location`)
   const photoLatch = recovery?.forKey(`episode:${episodeId}:create-photo`)
   return <div>
+    <LesionEpisodeEditDelete episode={episode} writable={writable} onChanged={onEpisodeChanged} />
     {writable && <LesionNameForm path={`${path}/locations`} location reload={reloadLocations} recovery={locationLatch} />}
     <RemoteTable title="Vị trí tổn thương" path={`${path}/locations`} refreshKey={locationRevision} idField="ma_vi_tri_ton_thuong" columns={[
       ['vi_tri_co_the', 'Vị trí cơ thể'], ['thoi_diem_xuat_hien', 'Thời điểm xuất hiện'],
-    ]} />
+    ]} renderDetails={(loc) => <LesionLocationEditDelete location={loc} listPath={`${path}/locations`} writable={writable} onChanged={reloadLocations} />} />
     {writable && <PatientPhotoForm path={`${path}/photos`} recordPath={recordPath} locationPath={`${path}/locations`} attachmentRevision={attachmentRevision} locationRevision={locationRevision} reload={reloadPhotos} recovery={photoLatch} />}
     <RemoteTable title="Ảnh tiến triển và triệu chứng" path={`${path}/photos`} refreshKey={photoRevision} idField="ma_anh" columns={[
       ['thoi_diem_chup', 'Ngày giờ chụp'], ['moc_tien_trien', 'start: khởi phát / peak: đỉnh / normal: bình thường'], ['diem_ngua_nrs', 'Ngứa NRS'],
@@ -39,6 +41,7 @@ function PatientEpisode({ episodeId, recordPath, path, writable, attachmentRevis
       <FieldDetails record={photo} fields={[['diem_dau_nrs', 'Đau NRS'], ['diem_bong_rat_nrs', 'Bỏng rát NRS'], ['so_luong_not_san', 'Số nốt sẩn đã ghi nhận']]} />
       <PrivateImage path={`${recordPath}/attachments/${encodeURIComponent(photo.ma_tep_dinh_kem)}/content`} />
       {writable && <LesionPhotoForm path={`${path}/photos/${encodeURIComponent(photo.ma_anh)}`} initial={photo} reload={reloadPhotos} recovery={recovery?.forKey(`photo:${photo.ma_anh}:patch`)} />}
+      <LesionPhotoDeleteAction photoId={photo.ma_anh} writable={writable} onDeleted={reloadPhotos} />
     </>} />
   </div>
 }

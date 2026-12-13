@@ -6,6 +6,7 @@
 |---|---|
 | [Trạng thái dự án](project-report.md) | Chức năng đã có, chưa hỗ trợ và giới hạn nghiệm thu |
 | [API hiện hành](current-api.md) | Route, payload/response, kiểu dữ liệu và quyền |
+| [OpenAPI 3.0](openapi.json) & [Postman](postman-collection.json) | Đặc tả máy đọc và bộ request kiểm thử `/health` & `/api/v1/*` |
 | [Bản đồ schema](project-schema-map.md) | 46 bảng, view và quan hệ chính; [DDL baseline](mayday.sql) chỉ có cấu trúc, không được import vào DB chung |
 | [Ranh giới database](database-boundaries.md) | Ownership, cách ly nhóm và persistence còn thiếu |
 | [Quy tắc nghiệp vụ](clinical-policy.md) | Workflow/CAP/MAN/UAS, quyết định đã chốt và phần chuyên môn còn pending |

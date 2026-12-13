@@ -4,6 +4,7 @@ import { DetailView, RemoteTable } from '../../shared/ui/DataView.jsx'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { LabResults, Prescriptions } from './ClinicalResults.jsx'
 import { RecordWorkflow } from './RecordWorkflow.jsx'
+import { RecordCancelAction } from './RecordCancelAction.jsx'
 import { ClinicalHistory } from './ClinicalHistory.jsx'
 import { ContentEditor, VisitCreateForm } from './ClinicalEditor.jsx'
 import { LesionHistory } from './LesionHistory.jsx'
@@ -41,6 +42,10 @@ function RecordDetail({ id }) {
       <RecordWorkflow record={record} onChanged={(status, options) => {
         setNotice(status === 'completed' ? 'Đã hoàn tất hồ sơ.' : status === 'in_progress' ? 'Đã bắt đầu khám.' : '')
         return reload(options)
+      }} />
+      <RecordCancelAction record={record} onCancelled={() => {
+        setNotice('Đã hủy hồ sơ.')
+        return reload()
       }} />
       {can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai) && <>
         <ContentEditor title="Nhập và sửa bệnh án" path={`${path}/content`} reload={reload} expectedIdField="ma_ho_so" expectedId={record.ma_ho_so} groups={[

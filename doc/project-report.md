@@ -1,6 +1,6 @@
 # Trạng thái dự án DrMayDay
 
-Cập nhật 30/11/2026, dựa trên code, routes, DDL và kiểm thử thực chạy. Phần lõi trong phạm vi hiện tại đã hoàn thiện và nghiệm thu trên PostgreSQL riêng, giữ nguyên schema. Chưa tuyên bố toàn bộ yêu cầu nguồn, group isolation hoặc bản deploy live đã hoàn tất.
+Cập nhật 14/12/2026, dựa trên code, routes, DDL và kiểm thử thực chạy. Phần lõi + các adapter theo Google Sheet (Slide 1–9) + giao diện Web tương ứng đã hoàn thiện, giữ nguyên cấu trúc PostgreSQL dùng chung (`46` bảng, `527` cột). Chưa tuyên bố toàn bộ yêu cầu nguồn (Slide 10–11 bị chặn schema), group isolation hoặc bản deploy live đã hoàn tất.
 
 ## Công nghệ và database
 
@@ -13,16 +13,16 @@ Cập nhật 30/11/2026, dựa trên code, routes, DDL và kiểm thử thực c
 
 | Nhóm | Hành vi hiện có |
 |---|---|
-| Tài khoản | Signup bệnh nhân bằng username/password, login, profile, đổi mật khẩu bằng mật khẩu cũ; JWT HS256 15 phút, reload principal/quyền mỗi request; đổi password vô hiệu token cũ. Token Web chỉ trong memory. |
+| Tài khoản | Signup bệnh nhân bằng username/SĐT/password, login 1 thiết bị (tạo phiên `phiendangnhap` + `refreshtoken`), refresh xoay vòng, logout thu hồi phiên, hồ sơ `/auth/me` & hồ sơ mở rộng `/profile`, đổi mật khẩu làm mất hiệu lực phiên cũ. Token Web chỉ trong memory. |
 | Quyền | Role–permission theo DB, action mapping backend qua config, capability + resource scope. UI kiểm allowed_actions, assigned doctor và trạng thái; không coi ẩn nút là authorization. |
-| Tự khai/tiếp nhận | Bệnh nhân chọn CAP/MAN, khai field được schema hỗ trợ và tiền sử theo cặp, upload ảnh trước nhận; queue chung, nhận ca nguyên tử, staff first-contact exact username+phone và tiếp nhận bệnh nhân đã có. |
-| Hồ sơ/phiên | `draft → in_progress → completed`, ghi first-exam một lần khi bắt đầu, follow-up visit, nội dung/subtype CAP/MAN, tiền sử, sinh hiệu/tổn thương; completed chỉ đọc. |
+| Tự khai/tiếp nhận | Bệnh nhân chọn CAP/MAN, khai field được schema hỗ trợ và tiền sử theo cặp, upload ảnh trước nhận, hủy hồ sơ khi còn `draft` chưa có phiên; queue chung, nhận ca nguyên tử, staff first-contact exact username+phone, tiếp nhận bệnh nhân đã có, tìm kiếm nâng cao (`/doctor/patients/search` theo giới tính/năm sinh) và tạo tài khoản bệnh nhân tại quầy (`/doctor/patients`). |
+| Hồ sơ/phiên | `draft → in_progress → completed` (và hủy `cancelled` cho bác sĩ phụ trách/bệnh nhân khi còn `draft` chưa có phiên), ghi first-exam một lần khi bắt đầu, follow-up visit, nội dung/subtype CAP/MAN, tiền sử, sinh hiệu/tổn thương; completed/cancelled chỉ đọc. |
 | Đơn thuốc | Header/items/chỉ dẫn ngừng thuốc nguyên tử; patient đọc lại; assigned doctor hủy đơn DANG_DIEU_TRI → HUY trên hồ sơ active. |
 | Kết quả CLS | Nhập/đọc kết quả cùng subtype CAP/MAN và các field thật; không đồng nghĩa phiếu chỉ định. |
-| UAS7 | Tạo/chọn cycle 7 ngày, chống overlap, điểm ngày today-only 0..3/0..3, duplicate guard, thuốc tùy chọn, generated score; tổng tuần chỉ đọc theo đúng hồ sơ. |
+| UAS7 | Tạo/chọn cycle 7 ngày, chống overlap, điểm ngày today-only 0..3/0..3, duplicate guard, thuốc tùy chọn, generated score; tổng tuần theo hồ sơ (`N02`), hiển thị tổng 7 ngày kèm mức độ nặng `severity_label` từ `/uas7-scores/week/:patientId`, và biểu đồ xu hướng SVG thuần (`ScoreTrendChart`). |
 | AAS/PROMs/nghiệm pháp/sàng lọc | Nhập/đọc trên bảng hiện hữu. AAS/nghiệm pháp kiểm bản đã có và khóa tạo lại sau lưu/mở trang; sàng lọc bốn boolean và UUID lượt; recovery theo snapshot, PROMs uncertain giữ khóa. |
-| Media/lesion | Ảnh private JPEG/PNG/static WebP ≤5 MiB, UI tối đa 10 ảnh gửi tuần tự; authorized binary download, attachment cùng hồ sơ; episode/location/photo MAN, milestone/NRS/count và patch đã hỗ trợ. |
-| Quản trị/cơ sở | Same-branch staff directory/create/update, role/permission đọc/tạo/thay tập quyền với subset/self-lockout guard; branch scoped facilities, tạo/sửa khoa/phòng, danh mục thuốc/đặc điểm sẩn phù. |
+| Media/lesion | Ảnh private JPEG/PNG/static WebP ≤5 MiB, UI hỗ trợ cả tải tuần tự tối đa 10 ảnh lẫn tùy chọn gửi gộp 1 request (`upload-multiple`), hỗ trợ xóa ảnh (`DELETE /image-attachments/:id`); authorized binary download, attachment cùng hồ sơ; episode/location/photo MAN (tạo/sửa/xóa qua `/lesion-*`), milestone/NRS/count. |
+| Quản trị/cơ sở | Same-branch staff directory/create/update/delete (`DELETE /admin/users/:id`), xem/thu hồi phiên đăng nhập (`sessions.revoke`), CRUD quyền (`permissions.write`), role/permission đọc/tạo/thay/cấp-gỡ từng quyền với subset/self-lockout guard; quản lý/tạo/xóa chi nhánh, khoa, phòng (`POST/DELETE /branches|departments|rooms`), danh mục thuốc/đặc điểm sẩn phù. |
 | Hạ tầng | Health, CORS allowlist, rate limits, safe errors, shutdown pool, READ ONLY DB diagnostics, frontend recovery và draft isolation. |
 
 [API](current-api.md), [cấu trúc backend](../backend/src/README.md), [frontend](../frontend/src/README.md), [tự khai](self-report-field-map.md) và README module giữ chi tiết triển khai.
@@ -38,7 +38,7 @@ Slide 1–9 đã làm thành adapter mỏng bọc service cũ (admin, cơ sở, 
 | B01 form động | Thiếu template/version/question/answer/answer-image persistence; CAP/MAN hiện là form cố định. |
 | B02/E02 tự khai đầy đủ | Field hiện có đã làm; triệu chứng/thuốc chung cho CAP/MAN, nháp độc lập và snapshot gốc thiếu persistence/contract phù hợp. |
 | B03/B04 OTP, notification/FCM | Thiếu persistence, provider và policy gửi/xác minh/rate-limit bền vững. |
-| B05 session | Logout thiết bị chưa revoke riêng JWT; thiếu session/blacklist, không tự dựng storage thay thế. |
+| B05 session (mở rộng) | Đã triển khai phiên/refresh token/logout qua `phiendangnhap`/`refreshtoken` và UI thu hồi phiên (`sessions.revoke`); cần chạy kiểm sống trên DB chung với tài khoản admin thật và cấu hình job dọn token chết khi vận hành. |
 | B06/B07 chỉ định và RBAC mở rộng | Thiếu phiếu lab-request header/items, DB endpoint mapping và role hierarchy như nguồn yêu cầu. |
 | U05/E01/E05 | Thiếu assessment gắn nguồn cycle, durable idempotency và business audit; memory recovery/timestamps/ghi chú không thay thế. |
 | Vòng đời mở rộng | Chuyển bác sĩ/chi nhánh, đổi CAP↔MAN, hủy/mở lại, version/ký kết quả và media retention cần chốt policy/mapping/khả năng lưu lịch sử; không tự kết luận mọi mục đều cần schema mới. |
@@ -50,9 +50,9 @@ Xem [ranh giới DB](database-boundaries.md), [quy tắc nghiệp vụ](clinical
 
 ## Bằng chứng nghiệm thu
 
-- API thật → PostgreSQL riêng: **173/173** case thuộc sáu suite; 0 FAIL/BLOCKED/SKIP. Covers CAP/MAN, auth, quyền, transaction rollback, duplicates/concurrency, UAS/N03 và media metadata. Provider ảnh giả, không gọi Cloudinary thật trong lượt này.
-- Backend unit **204/204**, frontend unit/render **66/66**, hai lint và frontend build đạt; năm browser workflow synthetic đạt. Build có cảnh báo chunk >500 kB.
-- Preflight READ ONLY đúng private loopback/app role không elevated; 44 bảng/507 cột khớp DDL, fingerprint cấu trúc trước/sau không đổi. Không kết nối DB chung.
-- Chưa nghiệm thu toàn bộ admin/facility/catalog writes bằng suite API mới; unit hiện hữu và bằng chứng lịch sử được phân biệt rõ. Test PASS không tự chứng minh clinical approval, provider thật hoặc production-ready.
+- Backend unit/integration với doubles: **280/280** pass (`npm test`), `npm run lint` sạch.
+- Frontend unit/render/build: **76/76** pass (`npm test`), `npm run lint` sạch, `npm run build` đạt và đã tách chunk theo route bằng `React.lazy` (không còn cảnh báo chunk `> 500 kB`); 5 luồng browser synthetic (`CAP`, `MAN`, `PATIENT`, `RECOVERY`, `CONSULTATION`) đều PASS; có đặc tả [OpenAPI 3.0](openapi.json) và [Postman Collection](postman-collection.json).
+- PostgreSQL dùng chung (`npm run db:check`, `npm run db:verify`, strictly READ ONLY): `ok: true`, PostgreSQL `17.10`, **46 bảng / 527 cột** khớp [mayday.sql](mayday.sql), đủ mapping quyền/role.
+- Bằng chứng lịch sử trên DB riêng (đã gỡ ngày `08/12`): `173/173` case bộ lõi (`30/11`) và `223/0` script kiểm sống adapter Sheet (`08/12`). Chưa chạy lại bộ HTTP→PG mới và chưa test live Cloudinary/admin revoke thật trên DB chung; test PASS không tự chứng minh clinical approval hoặc production-ready.
 
 [Kiểm thử](testing.md) ghi phạm vi, runId và cách chạy. [Runbook](production-runbook.md) giữ cấu hình hosting và rủi ro lịch sử Git cần xử lý trước chia sẻ; việc dọn working tree không xóa lịch sử commit.

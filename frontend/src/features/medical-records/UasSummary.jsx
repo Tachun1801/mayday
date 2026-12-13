@@ -1,6 +1,10 @@
+import { useId, useState } from 'react'
 import { DeferredDetails } from '../../shared/ui/DeferredDetails.jsx'
 import { DataTable, FieldDetails, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
 import { useResource } from '../../shared/use-resource.js'
+import { useSession } from '../auth/context.js'
+import { hasAllowedAction } from '../auth/session.js'
+import { AasTrendChart } from './ScoreTrendChart.jsx'
 
 const assessmentFields = [
   ['ma_phien_kham_man', 'Mã phiên khám mạn'],
@@ -183,6 +187,7 @@ export function ChronicScalesSummary({ recordPath, refreshKey = 0 }) {
       ]}
       renderDetails={(item) => <FieldDetails record={item} fields={aasFields} />}
     />
+    <AasTrendChart path={`${recordPath}/aas`} refreshKey={refreshKey} />
     <RemoteTable
       title="Nghiệm pháp kích thích đã lưu"
       path={`${recordPath}/provocation-tests`}
@@ -243,4 +248,27 @@ export function UasRecordSummary({ recordPath }) {
     />
     <ChronicScalesSummary recordPath={recordPath} />
   </DeferredDetails>
+}
+
+const weeklySeverityFields = [
+  ['week_score', 'Điểm UAS7 (7 ngày)'],
+  ['severity_label', 'Mức độ bệnh (theo máy chủ)'],
+  ['completed_days', 'Số ngày đã chấm'],
+]
+
+export function UasWeeklySeverityCard({ patientId, refreshKey = 0 }) {
+  const { session } = useSession()
+  const id = useId()
+  const [startDate, setStartDate] = useState('')
+  const canRead = Boolean(patientId && hasAllowedAction(session?.user, 'uas.read'))
+  const query = startDate ? `?start_date=${encodeURIComponent(startDate)}` : ''
+  const state = useResource(`/uas7-scores/week/${encodeURIComponent(patientId || '')}${query}`, { enabled: canRead, refreshKey })
+  if (!canRead) return null
+  return <section aria-label="Tổng hợp mức độ UAS7 7 ngày">
+    <h2>Tổng hợp mức độ UAS7 7 ngày</h2>
+    <label htmlFor={`${id}-start`}>Từ ngày (bỏ trống = 7 ngày gần nhất)<input id={`${id}-start`} name="uas_week_start_date" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
+    {startDate && <button type="button" className="secondary" onClick={() => setStartDate('')}>Về 7 ngày gần nhất</button>}
+    <ResourceState {...state} />
+    {!state.loading && !state.error && state.data && typeof state.data === 'object' && <FieldDetails record={state.data} fields={weeklySeverityFields} />}
+  </section>
 }

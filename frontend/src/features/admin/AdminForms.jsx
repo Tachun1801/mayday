@@ -1,10 +1,12 @@
 import { useId, useState } from 'react'
 import { useMutation } from '../../shared/use-mutation.js'
 import { RolePicker } from '../../shared/ui/CatalogPickers.jsx'
+import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { useResource } from '../../shared/use-resource.js'
 import { useSession } from '../auth/context.js'
+import { hasAllowedAction } from '../auth/session.js'
 
 export function StaffCreateForm({ reload, recovery }) {
   const id = useId(), mutation = useMutation('/admin/staff', 'POST', reload, { recovery, kind: 'create' })
@@ -75,7 +77,8 @@ export function AccountEditor({ account, reload }) {
       reload?.()
     },
   }
-  return <form key={JSON.stringify(current)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+  return <>
+    <form key={JSON.stringify(current)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Cập nhật nhân viên {account.account_id}</legend>
       <label htmlFor={`${id}-name`}>Họ tên<input id={`${id}-name`} name="full_name" required maxLength={150} defaultValue={current.full_name} /></label>
       <label htmlFor={`${id}-gender`}>Giới tính<select id={`${id}-gender`} name="gender" defaultValue="keep"><option value="keep">Giữ nguyên</option><option value="">Xóa thông tin giới tính</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>
@@ -84,6 +87,14 @@ export function AccountEditor({ account, reload }) {
       {self && <p>Không được tự đổi vai trò hoặc khóa tài khoản của chính mình.</p>}<button type="submit">Lưu thay đổi</button>
     </fieldset>{error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
   </form>
+  {!self && hasAllowedAction(session?.user, 'accounts.write') && (
+    <ConfirmDeleteButton
+      path={`/admin/users/${encodeURIComponent(account.account_id)}`}
+      label="Xóa tài khoản"
+      confirmLabel={`Xác nhận xóa tài khoản #${account.account_id} (chỉ xóa được khi chưa phát sinh hồ sơ/phiên khám)?`}
+      onDeleted={reload}
+    />
+  )}</>
 }
 export function RoleCreateForm({ reload, recovery }) {
   const id = useId(), mutation = useMutation('/admin/roles', 'POST', reload, { recovery, kind: 'create' })
@@ -111,18 +122,46 @@ export function RolePermissionEditor({ roleId }) {
   return <PermissionForm roleId={roleId} items={state.data.items} reload={state.refetch} ownRole={roleId === session?.user.role_id} />
 }
 function PermissionForm({ roleId, items, reload, ownRole }) {
+  const { session } = useSession()
   const id = useId(), mutation = useMutation(`/admin/roles/${encodeURIComponent(roleId)}/permissions`, 'PUT', reload, { kind: 'update' })
+  const grantMutation = useMutation('/role_permissions', 'POST', reload, { kind: 'update' })
+  const canWrite = !ownRole && hasAllowedAction(session?.user, 'permissions.write')
   function submit(event) {
     event.preventDefault()
     const ids = String(new FormData(event.currentTarget).get('ids') || '').trim()
     mutation.save({ permission_ids: ids ? ids.split(/[\s,]+/) : [] })
   }
+  function grantSingle(event) {
+    event.preventDefault()
+    const permissionId = String(new FormData(event.currentTarget).get('permission_id') || '').trim()
+    if (!permissionId) return
+    grantMutation.save({ role_id: roleId, permissions: [permissionId] })
+  }
   return <><p>Quyền hiện có: {items.length ? items.map((item) => `${item.ma_quyen_han}: ${item.ten_quyen_han}`).join('; ') : 'Chưa có quyền'}</p>
-    {ownRole ? <p>Không được sửa mapping của vai trò đang sử dụng.</p> : <form key={JSON.stringify(items)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
-      <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Thay toàn bộ tập quyền</legend>
-        <label htmlFor={id}>Mã quyền, cách nhau bởi dấu phẩy<input id={id} name="ids" defaultValue={items.map((item) => item.ma_quyen_han).join(', ')} maxLength={20000} /></label>
-        <p>Để trống sẽ gỡ toàn bộ quyền của vai trò này. Chỉ cấp quyền bạn có; không thay vai trò đang dùng hoặc vai trò ảnh hưởng tài khoản ngoài chi nhánh.</p><button type="submit">Lưu tập quyền</button>
-      </fieldset><MutationStatus mutation={mutation} reload={reload} readback={{ mode: 'update', requireItemsArray: true }} />
-    </form>}
+    {canWrite && items.length > 0 && <ul>
+      {items.map((item) => <li key={item.ma_quyen_han}>
+        <span>#{item.ma_quyen_han} · {item.ten_quyen_han}</span>
+        <ConfirmDeleteButton
+          path={`/role_permissions/${encodeURIComponent(roleId)}/${encodeURIComponent(item.ma_quyen_han)}`}
+          label={`Gỡ quyền ${item.ten_quyen_han}`}
+          confirmLabel={`Xác nhận gỡ quyền ${item.ten_quyen_han} khỏi vai trò #${roleId}?`}
+          onDeleted={reload}
+        />
+      </li>)}
+    </ul>}
+    {ownRole ? <p>Không được sửa mapping của vai trò đang sử dụng.</p> : <>
+      {canWrite && <form onSubmit={grantSingle} className="intake-form" aria-busy={grantMutation.pending}>
+        <fieldset disabled={grantMutation.pending || grantMutation.requiresReadback}><legend>Cấp thêm một quyền (POST /role_permissions)</legend>
+          <label htmlFor={`${id}-single`}>Mã quyền cần thêm<input id={`${id}-single`} name="permission_id" required inputMode="numeric" pattern="[1-9][0-9]*" /></label>
+          <button type="submit">Cấp quyền</button>
+        </fieldset><MutationStatus mutation={grantMutation} reload={reload} readback={{ path: `/admin/roles/${encodeURIComponent(roleId)}/permissions`, mode: 'update', requireItemsArray: true, apply: reload }} />
+      </form>}
+      <form key={JSON.stringify(items)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+        <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Thay toàn bộ tập quyền</legend>
+          <label htmlFor={id}>Mã quyền, cách nhau bởi dấu phẩy<input id={id} name="ids" defaultValue={items.map((item) => item.ma_quyen_han).join(', ')} maxLength={20000} /></label>
+          <p>Để trống sẽ gỡ toàn bộ quyền của vai trò này. Chỉ cấp quyền bạn có; không thay vai trò đang dùng hoặc vai trò ảnh hưởng tài khoản ngoài chi nhánh.</p><button type="submit">Lưu tập quyền</button>
+        </fieldset><MutationStatus mutation={mutation} reload={reload} readback={{ mode: 'update', requireItemsArray: true }} />
+      </form>
+    </>}
   </>
 }

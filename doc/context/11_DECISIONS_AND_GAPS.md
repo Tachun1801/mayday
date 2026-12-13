@@ -2,14 +2,14 @@
 
 ## Database và phạm vi owner đã chốt
 
-Quyết định cuối 30/11/2026 thay chỉ dẫn READ ONLY DB riêng trước đó: DB riêng dùng như DB phát triển/test bình thường, được thêm/sửa/xóa dữ liệu; **cả hai DB không thay cấu trúc**, DB chung vẫn tuyệt đối cấm ghi dữ liệu. Không tự tạo DB, thêm migration/storage, GRANT/REVOKE/RLS hoặc import dump. `.env` phát triển riêng đã trỏ bản sao và bật HTTP writes sau xác minh target; source/example mặc định false, shared-readonly config giữ nguyên. Không tự deploy hoặc chuyển sang DB chung.
+Quyết định mới nhất của owner (08/12 & 14/12/2026): bản DB riêng đã được gỡ khỏi dự án; backend trỏ trực tiếp DB chung và được phép ghi dữ liệu test/tổng hợp khi bật `DATABASE_WRITE_ENABLED=true`, nhưng **tuyệt đối cấm thay đổi cấu trúc/schema** (không DDL, migration, seed/reset, `GRANT`/`REVOKE` hay import dump). `DATABASE_WRITE_ENABLED=false` vẫn là mặc định trong mã nguồn và `.env.example` (khi tắt, chỉ cho đọc và 3 route phiên `login`/`refresh-token`/`logout`).
 
 Baseline 46 bảng/527 cột (08/12; trước đó 44/507) và view `v_chukytheodoiuas7`. Bản riêng là copy cấu trúc với fixture tổng hợp, không phải copy toàn bộ PII/account dữ liệu chung. Quyền SQL nhóm khác và mapping tenant chưa được xác minh; ownership/doctor/branch không đồng nghĩa group isolation. [Ranh giới DB](../database-boundaries.md) giữ inventory và câu hỏi cho manager.
 
 ## Contract đang dùng
 
 - Express/CommonJS, React/Vite/JSX, một pg.Pool; `/api/v1`, envelope code/message/data, success `1000` kể cả create; bigint ID chuỗi, decimal giữ precision. Patient-not-found và record-not-found đều trả `404/4001` (bảng mã chi tiết không có mã riêng cho bệnh nhân).
-- Username/bcrypt, JWT HS256 15 phút, token Web trong memory. Reload principal/quyền mỗi request; password đổi vô hiệu JWT qua credential version. Logout thiết bị không revoke từng token.
+- Username/SĐT + bcrypt, JWT HS256 15 phút kèm `sid` và `refresh_token` (`phiendangnhap`/`refreshtoken`), token Web trong memory. Reload principal/quyền mỗi request; đổi mật khẩu hoặc thu hồi phiên qua API (`sessions.revoke`) vô hiệu phiên/token. Logout thu hồi phiên trên máy chủ.
 - DB role–permission + backend action mapping. Capability luôn đi cùng resource scope; admin không tự được đọc tất cả bệnh án. Admin staff same-branch, subset grants, chặn self role/active và own-role mapping; không hard-delete/branch transfer/reset người khác.
 - Self-report dùng field thật cho CAP/MAN và tiền sử theo cặp, queue chung; patient sửa khi draft chưa visit. Accept nguyên tử tạo initial visit, record `draft → in_progress → completed`, first-exam ghi một lần khi bắt đầu; follow-up trên assigned record.
 - Staff visit ghi đúng caller doctor; khóa parent trước child/complete và transaction cha/subtype. Khoa và phòng đều thuộc branch, không có FK phòng→khoa; không dựng hierarchy giả.
@@ -25,7 +25,7 @@ Baseline 46 bảng/527 cột (08/12; trước đó 44/507) và view `v_chukytheo
 - Slide 1–9 được làm thành adapter mỏng bọc service cũ, dùng mã nội bộ của bảng chi tiết, trả ra bằng bảng gộp từ 08/12 (`1000` kể cả HTTP 201, `3007`/`3008`, `3103`–`3106`, `4xxx`–`8xxx`). Trường Sheet không có cột hoặc trái chính sách bị từ chối `2003`. Xung đột hoặc thiếu chỗ lưu thì không làm, chỉ ghi vào [slide-gaps](../slide-gaps.md).
 - Slide 10 (thông báo, 4 API) và slide 11 (biểu mẫu động, 11 API) không làm: DB không có bảng; trùng gap B01/B03/B04 bên dưới.
 - Thư viện mới: `multer@2.5.0` cho `POST /image-attachments/upload`.
-- Kiểm chứng hiện tại: 261 unit test backend, 223 kiểm tra chạy thật trên DB riêng (0 lỗi); DB chung chỉ được đọc và khớp baseline.
+- Kiểm chứng hiện tại (14/12/2026): **280/280** unit test backend, **70/70** unit/render test frontend, hai lint sạch, `vite build` sạch (đã code-splitting không còn cảnh báo `> 500 kB`), 5 luồng browser synthetic PASS; `db:check` và `db:verify` chỉ đọc trên DB chung đạt (`46` bảng / `527` cột khớp baseline). Lịch sử trước khi gỡ DB riêng (`08/12`): `223` kiểm tra chạy thật (0 lỗi).
 
 ## Những gap chưa được tự đóng
 
@@ -43,4 +43,4 @@ Các ví dụ slide/workbook về table count, prefix, code1001, ISS/HSS, items/
 
 ## Kiểm chứng
 
-Checkpoint 30/11 (số liệu lịch sử; số hiện tại ở mục cập nhật 08/12): 173 API HTTP→PG riêng, 204 backend unit, 66 frontend unit/render, năm browser synthetic và lint/build đạt. Schema fingerprint trước/sau không đổi; không kết nối DB chung. [Kiểm thử](../testing.md) phân biệt evidence PG thật, provider giả và checkpoint provider thật lịch sử; không tuyên bố toàn bộ yêu cầu nguồn hoặc production hoàn tất.
+Checkpoint lịch sử `30/11` (173 API HTTP→PG riêng, 204 backend unit, 66 frontend unit) đã được cập nhật bởi các đợt kiểm chứng `08/12` và `14/12` ở mục trên. [Kiểm thử](../testing.md) phân biệt evidence PG thật, provider giả và giới hạn hiện có; không tuyên bố toàn bộ yêu cầu nguồn hoặc production hoàn tất.

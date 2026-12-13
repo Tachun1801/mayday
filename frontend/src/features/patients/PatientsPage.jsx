@@ -2,12 +2,16 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { DetailView, RemoteTable } from '../../shared/ui/DataView.jsx'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { ContentEditor, VisitCreateForm } from '../medical-records/ClinicalEditor.jsx'
+import { UasWeeklySeverityCard } from '../medical-records/UasSummary.jsx'
+import { UasTrendChart } from '../medical-records/ScoreTrendChart.jsx'
+import { DoctorCreatePatientForm, DoctorPatientSearchPanel } from './DoctorPatientTools.jsx'
 import { useSession } from '../auth/context.js'
 import { useState } from 'react'
 
 const columns = [['ma_benh_nhan', 'Mã bệnh nhân'], ['ho_ten', 'Họ tên'], ['so_dien_thoai', 'Số điện thoại'], ['ngay_sinh', 'Ngày sinh'], ['gioi_tinh', 'Giới tính']]
 export function PatientsPage() {
-  return <section><h1>Bệnh nhân</h1><p><Link to="/consultations/queue">Hàng đợi bệnh nhân chờ tiếp nhận</Link> · <Link to="/patients/new">Tiếp nhận bệnh nhân mới</Link> · <Link to="/patients/first-contact">Tiếp nhận tài khoản bệnh nhân lần đầu</Link></p><RemoteTable path="/patients" columns={columns} idField="ma_benh_nhan" detailBase="/patients" search /></section>
+  const [revision, setRevision] = useState(0)
+  return <section><h1>Bệnh nhân</h1><p><Link to="/consultations/queue">Hàng đợi bệnh nhân chờ tiếp nhận</Link> · <Link to="/patients/new">Tiếp nhận bệnh nhân mới</Link> · <Link to="/patients/first-contact">Tiếp nhận tài khoản bệnh nhân lần đầu</Link></p><DoctorPatientSearchPanel /><DoctorCreatePatientForm onCreated={() => setRevision((v) => v + 1)} /><RemoteTable path="/patients" refreshKey={revision} columns={columns} idField="ma_benh_nhan" detailBase="/patients" search /></section>
 }
 export function PatientPage() {
   const { id } = useParams()
@@ -33,6 +37,8 @@ export function PatientPage() {
       <RemoteTable path={`${patientPath}/uas`} title="Nhật ký UAS" idField="ma_nhat_ky_uas" columns={[
         ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'],
       ]} />
+      <UasWeeklySeverityCard patientId={patient.ma_benh_nhan} />
+      <UasTrendChart path={`${patientPath}/uas`} />
       </>}
     </DetailView>
   </section>

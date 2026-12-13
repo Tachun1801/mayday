@@ -1,0 +1,4591 @@
+{
+  "info": {
+    "name": "DrMayDay API Collection",
+    "description": "Live /health and /api/v1/* collection aligned with Google Sheet api and backend/src/app/app.js.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Liveness check"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth & Profile",
+      "item": [
+        {
+          "name": "POST /api/v1/auth/signup",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "signup"
+              ]
+            },
+            "description": "Public patient registration (requires PATIENT_SIGNUP_ROLE_ID)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"bn_demo\",\n  \"password\": \"<password>\",\n  \"full_name\": \"Nguyễn Văn A\",\n  \"phone\": \"0912345678\",\n  \"gender\": \"Nam\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Single-device login (revokes prior active sessions, returns JWT + refresh_token)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"<username_or_phone>\",\n  \"password\": \"<password>\",\n  \"platform\": \"WEB\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/refresh-token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "refresh-token"
+              ]
+            },
+            "description": "Rotate refresh token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"<refresh_token>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Revoke current session",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/auth/me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Current principal and allowed_actions"
+          }
+        },
+        {
+          "name": "PUT /api/v1/auth/me",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Update own basic profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Nguyễn Văn A\",\n  \"phone\": \"0912345678\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/change-password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "change-password"
+              ]
+            },
+            "description": "Change password and invalidate sessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"old_password\": \"<old>\",\n  \"new_password\": \"<new>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/auth/change-password",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "change-password"
+              ]
+            },
+            "description": "Change password (Sheet PUT alias)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"old_password\": \"<old>\",\n  \"new_password\": \"<new>\",\n  \"confirm_password\": \"<new>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profile"
+              ]
+            },
+            "description": "Extended user/patient profile (Sheet)"
+          }
+        },
+        {
+          "name": "PUT /api/v1/profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profile"
+              ]
+            },
+            "description": "Update extended user/patient profile (Sheet)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city_address\": \"Hà Nội\",\n  \"career\": \"Khac\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin & RBAC",
+      "item": [
+        {
+          "name": "GET /api/v1/admin/accounts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "accounts"
+              ]
+            },
+            "description": "List same-branch staff accounts"
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/staff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/staff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "staff"
+              ]
+            },
+            "description": "Create same-branch staff account",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"bs_moi\",\n  \"password\": \"<password>\",\n  \"full_name\": \"BS. Mới\",\n  \"phone\": \"0909111222\",\n  \"role_id\": \"2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/accounts/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/accounts/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "accounts",
+                ":id"
+              ]
+            },
+            "description": "Update same-branch staff account",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"BS. Đã Cập Nhật\",\n  \"is_active\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/roles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "roles"
+              ]
+            },
+            "description": "List roles"
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/roles",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "roles"
+              ]
+            },
+            "description": "Create role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_vai_tro\": \"support_nurse\",\n  \"ten_hien_thi\": \"Điều dưỡng hỗ trợ\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/roles/{id}/permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/roles/:id/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "roles",
+                ":id",
+                "permissions"
+              ]
+            },
+            "description": "List permissions of role"
+          }
+        },
+        {
+          "name": "PUT /api/v1/admin/roles/{id}/permissions",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/roles/:id/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "roles",
+                ":id",
+                "permissions"
+              ]
+            },
+            "description": "Replace role permissions atomically",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permission_ids\": [\n    \"1\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "permissions"
+              ]
+            },
+            "description": "List permissions"
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/admin/create-staff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/admin/create-staff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "admin",
+                "create-staff"
+              ]
+            },
+            "description": "Sheet alias: create staff",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"BS. Mới\",\n  \"phone\": \"0909111222\",\n  \"password\": \"<password>\",\n  \"role_id\": \"2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users"
+              ]
+            },
+            "description": "Sheet: list staff + patients"
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/users/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id"
+              ]
+            },
+            "description": "Sheet: user detail"
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/users",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users"
+              ]
+            },
+            "description": "Sheet: create user",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"User Mới\",\n  \"phone\": \"0909111333\",\n  \"password\": \"<password>\",\n  \"role_id\": \"2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/admin/users/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id"
+              ]
+            },
+            "description": "Sheet: update user",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"User Đã Sửa\",\n  \"is_active\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/admin/users/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id"
+              ]
+            },
+            "description": "Sheet: hard delete unreferenced user"
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/users/{id}/sessions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id",
+                "sessions"
+              ]
+            },
+            "description": "List active login sessions of user (sessions.revoke)"
+          }
+        },
+        {
+          "name": "DELETE /api/v1/admin/users/{id}/sessions",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id",
+                "sessions"
+              ]
+            },
+            "description": "Revoke all active sessions of user"
+          }
+        },
+        {
+          "name": "DELETE /api/v1/admin/users/{id}/sessions/{session_id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id/sessions/:session_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id",
+                "sessions",
+                ":session_id"
+              ]
+            },
+            "description": "Revoke a single active session"
+          }
+        },
+        {
+          "name": "GET /api/v1/roles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "roles"
+              ]
+            },
+            "description": "Sheet: list roles"
+          }
+        },
+        {
+          "name": "POST /api/v1/roles",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "roles"
+              ]
+            },
+            "description": "Sheet: create role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"custom_role\",\n  \"description\": \"Mô tả\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "permissions"
+              ]
+            },
+            "description": "Sheet: list permissions"
+          }
+        },
+        {
+          "name": "POST /api/v1/permissions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "permissions"
+              ]
+            },
+            "description": "Sheet: create permission",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"custom_perm\",\n  \"description\": \"Mô tả\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/permissions/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/permissions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "permissions",
+                ":id"
+              ]
+            },
+            "description": "Sheet: update permission",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"custom_perm_v2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/permissions/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/permissions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "permissions",
+                ":id"
+              ]
+            },
+            "description": "Sheet: delete unprotected permission"
+          }
+        },
+        {
+          "name": "POST /api/v1/role_permissions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/role_permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "role_permissions"
+              ]
+            },
+            "description": "Sheet: grant permissions to role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role_id\": \"2\",\n  \"permissions\": [\n    \"1\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/role_permissions/role/{role_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/role_permissions/role/:role_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "role_permissions",
+                "role",
+                ":role_id"
+              ]
+            },
+            "description": "Sheet: list permissions of role"
+          }
+        },
+        {
+          "name": "DELETE /api/v1/role_permissions/{role_id}/{permission_id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/role_permissions/:role_id/:permission_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "role_permissions",
+                ":role_id",
+                ":permission_id"
+              ]
+            },
+            "description": "Sheet: revoke single permission from role"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Facilities & Catalogs",
+      "item": [
+        {
+          "name": "GET /api/v1/facilities/branches",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/facilities/branches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "facilities",
+                "branches"
+              ]
+            },
+            "description": "List branches (own-branch clinical scope)"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/facilities/branches/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/facilities/branches/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "facilities",
+                "branches",
+                ":id"
+              ]
+            },
+            "description": "Update branch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_chi_nhanh\": \"Chi nhánh Trung tâm\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/facilities/departments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/facilities/departments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "facilities",
+                "departments"
+              ]
+            },
+            "description": "List departments"
+          }
+        },
+        {
+          "name": "POST /api/v1/facilities/departments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/facilities/departments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "facilities",
+                "departments"
+              ]
+            },
+            "description": "Create department",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_khoa_phong\": \"Khoa Da liễu\",\n  \"loai_khoa\": \"Chuyen khoa\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/facilities/departments/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/facilities/departments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "facilities",
+                "departments",
+                ":id"
+              ]
+            },
+            "description": "Update department",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_khoa_phong\": \"Khoa Da liễu 2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/facilities/rooms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/facilities/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "facilities",
+                "rooms"
+              ]
+            },
+            "description": "List rooms"
+          }
+        },
+        {
+          "name": "POST /api/v1/facilities/rooms",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/facilities/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "facilities",
+                "rooms"
+              ]
+            },
+            "description": "Create room",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_phong_kham\": \"Phòng 101\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/facilities/rooms/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/facilities/rooms/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "facilities",
+                "rooms",
+                ":id"
+              ]
+            },
+            "description": "Update room",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_phong_kham\": \"Phòng 102\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/branches",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/branches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches"
+              ]
+            },
+            "description": "Sheet: list branches"
+          }
+        },
+        {
+          "name": "GET /api/v1/branches/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/branches/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                ":id"
+              ]
+            },
+            "description": "Sheet: get branch"
+          }
+        },
+        {
+          "name": "POST /api/v1/branches",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/branches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches"
+              ]
+            },
+            "description": "Sheet: create branch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Chi nhánh Mới\",\n  \"address\": \"Hà Nội\",\n  \"phone\": \"0243000000\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/branches/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/branches/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                ":id"
+              ]
+            },
+            "description": "Sheet: update branch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"TP.HCM\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/branches/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/branches/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                ":id"
+              ]
+            },
+            "description": "Sheet: delete branch"
+          }
+        },
+        {
+          "name": "GET /api/v1/departments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/departments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "departments"
+              ]
+            },
+            "description": "Sheet: list departments"
+          }
+        },
+        {
+          "name": "GET /api/v1/departments/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/departments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "departments",
+                ":id"
+              ]
+            },
+            "description": "Sheet: get department"
+          }
+        },
+        {
+          "name": "POST /api/v1/departments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/departments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "departments"
+              ]
+            },
+            "description": "Sheet: create department",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Khoa Miễn dịch\",\n  \"branch_id\": \"1\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/departments/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/departments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "departments",
+                ":id"
+              ]
+            },
+            "description": "Sheet: update department",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Khoa Miễn dịch 2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/departments/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/departments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "departments",
+                ":id"
+              ]
+            },
+            "description": "Sheet: delete department"
+          }
+        },
+        {
+          "name": "GET /api/v1/rooms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rooms"
+              ]
+            },
+            "description": "Sheet: list rooms"
+          }
+        },
+        {
+          "name": "GET /api/v1/rooms/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rooms/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rooms",
+                ":id"
+              ]
+            },
+            "description": "Sheet: get room"
+          }
+        },
+        {
+          "name": "POST /api/v1/rooms",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rooms"
+              ]
+            },
+            "description": "Sheet: create room",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Phòng 201\",\n  \"branch_id\": \"1\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/rooms/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rooms/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rooms",
+                ":id"
+              ]
+            },
+            "description": "Sheet: update room",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Phòng 202\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/rooms/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rooms/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rooms",
+                ":id"
+              ]
+            },
+            "description": "Sheet: delete room"
+          }
+        },
+        {
+          "name": "GET /api/v1/catalogs/drugs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalogs/drugs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "catalogs",
+                "drugs"
+              ]
+            },
+            "description": "List drugs"
+          }
+        },
+        {
+          "name": "POST /api/v1/catalogs/drugs",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalogs/drugs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "catalogs",
+                "drugs"
+              ]
+            },
+            "description": "Create drug",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ma_thuoc\": \"LOR10\",\n  \"ten_thuoc\": \"Loratadine 10mg\",\n  \"hoat_chat\": \"Loratadine\",\n  \"nhom_dieu_tri\": \"Khang histamine H1 TH2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/catalogs/drugs/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalogs/drugs/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "catalogs",
+                "drugs",
+                ":id"
+              ]
+            },
+            "description": "Update drug",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_thuoc\": \"Loratadine 10mg (New)\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/catalogs/wheal-characteristics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalogs/wheal-characteristics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "catalogs",
+                "wheal-characteristics"
+              ]
+            },
+            "description": "List wheal characteristics"
+          }
+        },
+        {
+          "name": "POST /api/v1/catalogs/wheal-characteristics",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalogs/wheal-characteristics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "catalogs",
+                "wheal-characteristics"
+              ]
+            },
+            "description": "Create wheal characteristic",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_dac_diem\": \"Sẩn phù khu trú\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/catalogs/wheal-characteristics/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalogs/wheal-characteristics/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "catalogs",
+                "wheal-characteristics",
+                ":id"
+              ]
+            },
+            "description": "Update wheal characteristic",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mo_ta\": \"Cập nhật mô tả\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/catalogs/provocation-types",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalogs/provocation-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "catalogs",
+                "provocation-types"
+              ]
+            },
+            "description": "List provocation test types"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Patients & Consultations",
+      "item": [
+        {
+          "name": "POST /api/v1/patient-consultations",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patient-consultations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patient-consultations"
+              ]
+            },
+            "description": "Patient self-report consultation (draft)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"record\": {\n    \"loai_benh_an\": \"MAN\",\n    \"thoi_gian_khoi_phat_tuan\": 8\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/patient-consultations/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patient-consultations/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patient-consultations",
+                ":id"
+              ]
+            },
+            "description": "Patient update draft before doctor acceptance",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"record\": {\n    \"thoi_gian_khoi_phat_tuan\": 10\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/patient-consultations/queue",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patient-consultations/queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patient-consultations",
+                "queue"
+              ]
+            },
+            "description": "Staff: list pending self-reports"
+          }
+        },
+        {
+          "name": "POST /api/v1/patient-consultations/{id}/accept",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patient-consultations/:id/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patient-consultations",
+                ":id",
+                "accept"
+              ]
+            },
+            "description": "Staff: atomic accept consultation",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visit\": {\n    \"ngay_kham\": \"2026-12-14\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/patients/first-contact/lookup",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/first-contact/lookup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                "first-contact",
+                "lookup"
+              ]
+            },
+            "description": "Staff: exact username + phone lookup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"bn_demo\",\n  \"phone\": \"0912345678\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/patients/{id}/first-contact",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/:id/first-contact",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                ":id",
+                "first-contact"
+              ]
+            },
+            "description": "Staff: first-contact record + visit intake",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"bn_demo\",\n  \"phone\": \"0912345678\",\n  \"record\": {\n    \"loai_benh_an\": \"CAP\"\n  },\n  \"visit\": {\n    \"ngay_kham\": \"2026-12-14\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/intakes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/intakes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "intakes"
+              ]
+            },
+            "description": "Staff: create new patient + record + visit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient\": {\n    \"ho_ten\": \"Lê Văn B\",\n    \"so_dien_thoai\": \"0987654321\"\n  },\n  \"record\": {\n    \"loai_benh_an\": \"CAP\"\n  },\n  \"visit\": {\n    \"ngay_kham\": \"2026-12-14\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/patients/{id}/intakes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/:id/intakes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                ":id",
+                "intakes"
+              ]
+            },
+            "description": "Staff: new record for assigned patient",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"record\": {\n    \"loai_benh_an\": \"MAN\"\n  },\n  \"visit\": {\n    \"ngay_kham\": \"2026-12-14\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/patients",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients"
+              ]
+            },
+            "description": "List scoped patients"
+          }
+        },
+        {
+          "name": "GET /api/v1/patients/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                ":id"
+              ]
+            },
+            "description": "Get patient detail"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/patients/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                ":id"
+              ]
+            },
+            "description": "Update patient demographics",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"person\": {\n    \"ho_ten\": \"Lê Văn B\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/patients/{id}/medical-records",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/:id/medical-records",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                ":id",
+                "medical-records"
+              ]
+            },
+            "description": "List patient medical records"
+          }
+        },
+        {
+          "name": "GET /api/v1/doctor/patients/search",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/doctor/patients/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "doctor",
+                "patients",
+                "search"
+              ]
+            },
+            "description": "Sheet: search patients (keyword, gender, min_year, max_year)"
+          }
+        },
+        {
+          "name": "POST /api/v1/doctor/patients",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/doctor/patients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "doctor",
+                "patients"
+              ]
+            },
+            "description": "Sheet: create patient + account",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Nguyễn Thị C\",\n  \"phone\": \"0912345679\",\n  \"password\": \"<password>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/doctor/patients/create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/doctor/patients/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "doctor",
+                "patients",
+                "create"
+              ]
+            },
+            "description": "Sheet alias: create patient + account",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Nguyễn Thị C\",\n  \"phone\": \"0912345679\",\n  \"password\": \"<password>\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Medical Records & Clinical",
+      "item": [
+        {
+          "name": "GET /api/v1/medical-records",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records"
+              ]
+            },
+            "description": "List assigned medical records"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id"
+              ]
+            },
+            "description": "Get medical record detail"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/medical-records/{id}/status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "status"
+              ]
+            },
+            "description": "Forward transition draft -> in_progress -> completed",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/medical-records/{id}/content",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/content",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "content"
+              ]
+            },
+            "description": "Update record + CAP/MAN detail",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"record\": {\n    \"chan_doan_ban_dau_phong_kham\": \"Mề đay mạn tự phát\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/clinical/{section}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/clinical/:section",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "clinical",
+                ":section"
+              ]
+            },
+            "description": "Get clinical section (personal-history, vitals, etc.)"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/medical-records/{id}/clinical/{section}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/clinical/:section",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "clinical",
+                ":section"
+              ]
+            },
+            "description": "Update clinical history section",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/visits",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits"
+              ]
+            },
+            "description": "List visits of record"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/visits",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits"
+              ]
+            },
+            "description": "Add follow-up visit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ngay_kham\": \"2026-12-14\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/visits/{visitId}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits/:visitId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits",
+                ":visitId"
+              ]
+            },
+            "description": "Get visit detail"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/medical-records/{id}/visits/{visitId}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits/:visitId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits",
+                ":visitId"
+              ]
+            },
+            "description": "Update visit + CAP/MAN detail",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visit\": {\n    \"dan_do\": \"Uống thuốc đều\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/visits/{visitId}/details/{kind}",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits/:visitId/details/:kind",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits",
+                ":visitId",
+                "details",
+                ":kind"
+              ]
+            },
+            "description": "Append vitals / acute-lesions / chronic-lesions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nhiet_do\": \"37.0\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/prescriptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/prescriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "prescriptions"
+              ]
+            },
+            "description": "List prescriptions of record"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/visits/{visitId}/prescriptions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits/:visitId/prescriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits",
+                ":visitId",
+                "prescriptions"
+              ]
+            },
+            "description": "Create prescription with items & stop instructions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ngay_ke_don\": \"2026-12-14\",\n  \"items\": [\n    {\n      \"ten_thuoc_bo_sung\": \"Cetirizine 10mg\",\n      \"lieu_dung\": \"1 viên/tối\",\n      \"thoi_gian_dung\": \"14 ngày\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/medical-records/{id}/visits/{visitId}/prescriptions/{prescriptionId}/cancel",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits/:visitId/prescriptions/:prescriptionId/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits",
+                ":visitId",
+                "prescriptions",
+                ":prescriptionId",
+                "cancel"
+              ]
+            },
+            "description": "Cancel active prescription (N04)",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/prescriptions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/prescriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "prescriptions"
+              ]
+            },
+            "description": "Sheet: create prescription on latest assigned visit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"medical_record_id\": \"1\",\n  \"note\": \"Uống sau ăn\",\n  \"items\": [\n    {\n      \"medicine_name\": \"Cetirizine 10mg\",\n      \"dosage\": \"1 viên\",\n      \"duration\": \"14 ngày\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/labs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/labs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "labs"
+              ]
+            },
+            "description": "List lab results of record"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/visits/{visitId}/labs",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits/:visitId/labs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits",
+                ":visitId",
+                "labs"
+              ]
+            },
+            "description": "Record CAP/MAN lab results",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"result\": {\n    \"wbc\": \"6.5000\"\n  },\n  \"detail\": {\n    \"anti_tpo\": \"12.3400\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical_records/all",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "all"
+              ]
+            },
+            "description": "Sheet: list all medical records (staff)"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical_records/patients/{id}/history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/patients/:id/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "patients",
+                ":id",
+                "history"
+              ]
+            },
+            "description": "Sheet: patient record history"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical_records/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                ":id"
+              ]
+            },
+            "description": "Sheet: get medical record"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical_records/{id}/summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/:id/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                ":id",
+                "summary"
+              ]
+            },
+            "description": "Sheet: get medical record summary"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical_records/{id}/accept",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/:id/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                ":id",
+                "accept"
+              ]
+            },
+            "description": "Sheet: accept pending medical record"
+          }
+        },
+        {
+          "name": "PUT /api/v1/medical_records/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                ":id"
+              ]
+            },
+            "description": "Sheet: finalize/cancel record with instructions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\",\n  \"instructions\": \"Tái khám sau 2 tuần\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/medical_records/{id}/status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/:id/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                ":id",
+                "status"
+              ]
+            },
+            "description": "Sheet: cancel record",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"cancelled\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/medical_records/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                ":id"
+              ]
+            },
+            "description": "Sheet: admin delete unreferenced record"
+          }
+        }
+      ]
+    },
+    {
+      "name": "UAS7 & Chronic Scales",
+      "item": [
+        {
+          "name": "GET /api/v1/patients/{id}/uas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/:id/uas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                ":id",
+                "uas"
+              ]
+            },
+            "description": "List patient daily UAS entries"
+          }
+        },
+        {
+          "name": "GET /api/v1/patients/{id}/uas-cycles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/:id/uas-cycles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                ":id",
+                "uas-cycles"
+              ]
+            },
+            "description": "List patient 7-day UAS cycles"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/uas-cycles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/uas-cycles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "uas-cycles"
+              ]
+            },
+            "description": "List record UAS cycles"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/uas-cycles",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/uas-cycles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "uas-cycles"
+              ]
+            },
+            "description": "Create 7-day UAS cycle (today VN)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ngay_bat_dau\": \"2026-12-14\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/uas-cycles/{cycleId}/summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/uas-cycles/:cycleId/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "uas-cycles",
+                ":cycleId",
+                "summary"
+              ]
+            },
+            "description": "Read-only UAS7 cycle summary (N02)"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/uas-assessments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/uas-assessments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "uas-assessments"
+              ]
+            },
+            "description": "Read-only saved UAS7 assessments"
+          }
+        },
+        {
+          "name": "POST /api/v1/uas/daily",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/uas/daily",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "uas",
+                "daily"
+              ]
+            },
+            "description": "Patient submit daily UAS (today VN)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ma_ho_so_man\": \"1\",\n  \"ngay_cham_diem\": \"2026-12-14\",\n  \"diem_san_phu_hss\": 1,\n  \"diem_ngua_iss\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/uas7-scores/eligibility",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/uas7-scores/eligibility",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "uas7-scores",
+                "eligibility"
+              ]
+            },
+            "description": "Sheet: check patient MAN eligibility"
+          }
+        },
+        {
+          "name": "POST /api/v1/uas7-scores",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/uas7-scores",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "uas7-scores"
+              ]
+            },
+            "description": "Sheet: patient submit daily UAS7 score",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"medical_record_id\": \"1\",\n  \"score_date\": \"2026-12-14\",\n  \"iss7\": \"2\",\n  \"hss7\": \"1\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/uas7-scores/patient/{patient_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/uas7-scores/patient/:patient_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "uas7-scores",
+                "patient",
+                ":patient_id"
+              ]
+            },
+            "description": "Sheet: patient UAS7 history"
+          }
+        },
+        {
+          "name": "GET /api/v1/uas7-scores/week/{patient_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/uas7-scores/week/:patient_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "uas7-scores",
+                "week",
+                ":patient_id"
+              ]
+            },
+            "description": "Sheet: 7-day UAS7 sum & EAACI severity label"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/aas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/aas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "aas"
+              ]
+            },
+            "description": "List daily AAS logs of MAN record"
+          }
+        },
+        {
+          "name": "POST /api/v1/aas/daily",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/aas/daily",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "aas",
+                "daily"
+              ]
+            },
+            "description": "Patient submit daily AAS log (N03b)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ma_ho_so_man\": \"1\",\n  \"ngay_theo_doi\": \"2026-12-14\",\n  \"co_dot_sung_phu\": false,\n  \"thoi_diem_xuat_hien\": null,\n  \"muc_kho_chiu\": null,\n  \"han_che_hoat_dong\": null,\n  \"anh_huong_ngoai_hinh\": null,\n  \"do_nang_tong_the\": null\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/proms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/proms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "proms"
+              ]
+            },
+            "description": "List PROMs results of MAN record"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/visits/{visitId}/proms",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits/:visitId/proms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits",
+                ":visitId",
+                "proms"
+              ]
+            },
+            "description": "Doctor record PROMs (N03a)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uct_diem\": 12,\n  \"cu_q2ol_diem\": \"18.50\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/provocation-tests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/provocation-tests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "provocation-tests"
+              ]
+            },
+            "description": "List provocation test sessions"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/visits/{visitId}/provocation-tests",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/visits/:visitId/provocation-tests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "visits",
+                ":visitId",
+                "provocation-tests"
+              ]
+            },
+            "description": "Doctor record provocation test session (N03c)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ngung_khang_histamine\": false,\n  \"ngung_corticoid\": false,\n  \"items\": [\n    {\n      \"loai_nghiem_phap\": \"2\",\n      \"ket_qua\": \"Duong tinh\",\n      \"nguong_gia_tri_so\": \"15.5\",\n      \"don_vi_do\": \"phut\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/red-flag-screenings/me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/red-flag-screenings/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "red-flag-screenings",
+                "me"
+              ]
+            },
+            "description": "Patient list own red-flag screenings"
+          }
+        },
+        {
+          "name": "POST /api/v1/red-flag-screenings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/red-flag-screenings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "red-flag-screenings"
+              ]
+            },
+            "description": "Patient submit red-flag screening (N03d)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"co_kho_tho_kho_khe_nghen_hong\": false,\n  \"co_chong_mat_tuc_nguc_sap_ngat\": false,\n  \"co_sung_moi_luoi_co_hong\": false,\n  \"co_dau_bung_non_lien_tuc\": false\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Media & Lesions",
+      "item": [
+        {
+          "name": "GET /api/v1/medical-records/{id}/attachments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "attachments"
+              ]
+            },
+            "description": "List record attachment metadata"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/attachments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "attachments"
+              ]
+            },
+            "description": "Upload raw private image (<=5 MiB)"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/attachments/{attachmentId}/content",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/attachments/:attachmentId/content",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "attachments",
+                ":attachmentId",
+                "content"
+              ]
+            },
+            "description": "Download authorized private image bytes"
+          }
+        },
+        {
+          "name": "POST /api/v1/image-attachments/upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/image-attachments/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "image-attachments",
+                "upload"
+              ]
+            },
+            "description": "Sheet: multipart single image upload"
+          }
+        },
+        {
+          "name": "POST /api/v1/image-attachments/upload-multiple",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/image-attachments/upload-multiple",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "image-attachments",
+                "upload-multiple"
+              ]
+            },
+            "description": "Sheet: multipart batch image upload (1..10 images)"
+          }
+        },
+        {
+          "name": "GET /api/v1/image-attachments/view/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/image-attachments/view/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "image-attachments",
+                "view",
+                ":id"
+              ]
+            },
+            "description": "Sheet: view authorized image bytes"
+          }
+        },
+        {
+          "name": "GET /api/v1/image-attachments/user/{user_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/image-attachments/user/:user_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "image-attachments",
+                "user",
+                ":user_id"
+              ]
+            },
+            "description": "Sheet: list attachments uploaded by user"
+          }
+        },
+        {
+          "name": "DELETE /api/v1/image-attachments/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/image-attachments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "image-attachments",
+                ":id"
+              ]
+            },
+            "description": "Sheet: delete unreferenced attachment by uploader"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/lesions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/lesions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "lesions"
+              ]
+            },
+            "description": "List lesion episodes of MAN record"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/lesions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/lesions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "lesions"
+              ]
+            },
+            "description": "Create lesion episode",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ten_dot_ton_thuong_da\": \"Đợt bùng phát\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/lesions/{episodeId}/locations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/lesions/:episodeId/locations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "lesions",
+                ":episodeId",
+                "locations"
+              ]
+            },
+            "description": "List lesion locations of episode"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/lesions/{episodeId}/locations",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/lesions/:episodeId/locations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "lesions",
+                ":episodeId",
+                "locations"
+              ]
+            },
+            "description": "Create lesion location",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vi_tri_co_the\": \"Cẳng tay trái\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{id}/lesions/{episodeId}/photos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/lesions/:episodeId/photos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "lesions",
+                ":episodeId",
+                "photos"
+              ]
+            },
+            "description": "List lesion photos of episode"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{id}/lesions/{episodeId}/photos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/lesions/:episodeId/photos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "lesions",
+                ":episodeId",
+                "photos"
+              ]
+            },
+            "description": "Attach photo to episode/location",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ma_tep_dinh_kem\": \"1\",\n  \"moc_tien_trien\": \"start\",\n  \"thoi_diem_chup\": \"2026-12-14T08:00:00Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/medical-records/{id}/lesions/{episodeId}/photos/{photoId}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/:id/lesions/:episodeId/photos/:photoId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                ":id",
+                "lesions",
+                ":episodeId",
+                "photos",
+                ":photoId"
+              ]
+            },
+            "description": "Update lesion photo milestone/NRS",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"moc_tien_trien\": \"peak\",\n  \"diem_ngua_nrs\": 5\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/lesion-episodes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-episodes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-episodes"
+              ]
+            },
+            "description": "Sheet: create lesion episode",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"medical_record_id\": \"1\",\n  \"name\": \"Đợt mới\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/lesion-episodes/my",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-episodes/my",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-episodes",
+                "my"
+              ]
+            },
+            "description": "Sheet: list own lesion episodes"
+          }
+        },
+        {
+          "name": "GET /api/v1/lesion-episodes/record/{medical_record_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-episodes/record/:medical_record_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-episodes",
+                "record",
+                ":medical_record_id"
+              ]
+            },
+            "description": "Sheet: list lesion episodes by record"
+          }
+        },
+        {
+          "name": "GET /api/v1/lesion-episodes/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-episodes/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-episodes",
+                ":id"
+              ]
+            },
+            "description": "Sheet: get lesion episode"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/lesion-episodes/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-episodes/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-episodes",
+                ":id"
+              ]
+            },
+            "description": "Sheet: update lesion episode",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Đợt cập nhật\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/lesion-episodes/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-episodes/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-episodes",
+                ":id"
+              ]
+            },
+            "description": "Sheet: delete lesion episode"
+          }
+        },
+        {
+          "name": "POST /api/v1/lesion-locations",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-locations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-locations"
+              ]
+            },
+            "description": "Sheet: create lesion location",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"episode_id\": \"1\",\n  \"body_part\": \"Cẳng tay\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/lesion-locations/episode/{episode_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-locations/episode/:episode_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-locations",
+                "episode",
+                ":episode_id"
+              ]
+            },
+            "description": "Sheet: list locations by episode"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/lesion-locations/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-locations/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-locations",
+                ":id"
+              ]
+            },
+            "description": "Sheet: update lesion location",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body_part\": \"Cánh tay\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/lesion-locations/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-locations/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-locations",
+                ":id"
+              ]
+            },
+            "description": "Sheet: delete lesion location"
+          }
+        },
+        {
+          "name": "POST /api/v1/lesion-photos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-photos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-photos"
+              ]
+            },
+            "description": "Sheet: create lesion photo",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attachment_id\": \"1\",\n  \"location_id\": \"1\",\n  \"taken_at\": \"2026-12-14T08:00:00Z\",\n  \"milestone\": \"start\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/lesion-photos/location/{location_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-photos/location/:location_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-photos",
+                "location",
+                ":location_id"
+              ]
+            },
+            "description": "Sheet: list lesion photos by location"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/lesion-photos/{id}/milestone",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-photos/:id/milestone",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-photos",
+                ":id",
+                "milestone"
+              ]
+            },
+            "description": "Sheet: update lesion photo milestone/NRS",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"milestone\": \"peak\",\n  \"itch_score\": \"4\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/lesion-photos/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lesion-photos/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lesion-photos",
+                ":id"
+              ]
+            },
+            "description": "Sheet: delete lesion photo"
+          }
+        }
+      ]
+    }
+  ]
+}

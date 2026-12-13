@@ -24,6 +24,30 @@ export function createMediaClient(client, baseUrl = '/') {
         return data
       } catch (error) { if (signal?.aborted) throw error; throw failure(error) }
     },
+    async uploadImagesBatch(recordId, files, { token, signal } = {}) {
+      try {
+        if (!recordId || !Array.isArray(files) || files.length < 1 || files.length > 10) throw new ApiError(400)
+        for (const file of files) {
+          if (!IMAGE_TYPES.includes(file.type) || file.size < 1 || file.size > MAX_IMAGE_BYTES) throw new ApiError(400)
+        }
+        const formData = new FormData()
+        formData.append('medical_record_id', String(recordId))
+        for (const file of files) formData.append('images', file)
+        const response = await client.request({
+          url: businessPath('/image-attachments/upload-multiple', baseUrl),
+          method: 'POST',
+          data: formData,
+          signal,
+          timeout: 60000,
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        const items = response.data?.data
+        if (response.data?.code !== '1000' || !Array.isArray(items) || items.length !== files.length || items.some((row) => typeof row?.id !== 'string' || !/^[1-9]\d*$/.test(row.id))) {
+          throw new ApiError(500)
+        }
+        return items
+      } catch (error) { if (signal?.aborted) throw error; throw failure(error) }
+    },
     async fetchImage(path, { token, signal } = {}) {
       try {
         const response = await client.request({ url: businessPath(path, baseUrl), responseType: 'blob', signal, timeout: 20000, headers: { Authorization: `Bearer ${token}`, Accept: 'image/jpeg,image/png,image/webp' } })

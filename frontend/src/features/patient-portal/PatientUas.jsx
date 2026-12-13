@@ -3,7 +3,8 @@ import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 import { RemoteTable } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
-import { UasCyclesTable } from '../medical-records/UasSummary.jsx'
+import { UasCyclesTable, UasWeeklySeverityCard } from '../medical-records/UasSummary.jsx'
+import { AasTrendChart, UasTrendChart } from '../medical-records/ScoreTrendChart.jsx'
 import { DailyAasForm } from './PatientAasForm.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
@@ -148,11 +149,14 @@ export function PatientUasPage() {
           ['diem_aas_ngay', 'Điểm AAS ngày'],
         ]}
       />
+      <AasTrendChart path={`/medical-records/${encodeURIComponent(record.ma_ho_so)}/aas`} refreshKey={historyRevision} />
     </>}
     <RemoteTable title="Lịch sử điểm đã lưu" path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} idField="ma_nhat_ky_uas" columns={[
       ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'], ['trang_thai_dung_thuoc', 'Dùng thuốc'],
     ]} />
+    <UasTrendChart path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} />
     <UasCyclesTable path={`/patients/${encodeURIComponent(patientId)}/uas-cycles`} refreshKey={historyRevision} />
+    <UasWeeklySeverityCard patientId={patientId} refreshKey={historyRevision} />
     <p>Nếu điểm hôm nay đã có trong lịch sử, không gửi lại. Sau lỗi kết nối, kiểm tra lịch sử trước khi tiếp tục. Hiện chưa hỗ trợ nhập bù, sửa điểm hoặc tổng hợp/lưu đánh giá tuần tự động.</p>
   </section>
 }

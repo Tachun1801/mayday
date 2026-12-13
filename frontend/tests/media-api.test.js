@@ -27,3 +27,30 @@ test('private content is fetched as bounded image blobs and 401 remains a contro
   const throttled = createMediaClient({ async request() { throw { response: { status: 429, headers: { 'retry-after': '2' } } } } })
   await assert.rejects(throttled.uploadImage('/synthetic', new File(['synthetic'], 'synthetic.png', { type: 'image/png' }), { token: 'synthetic' }), (error) => error.status === 429 && error.retryAfterSeconds === 2 && /2 giây/.test(error.message))
 })
+
+test('uploadImagesBatch sends FormData to /image-attachments/upload-multiple and validates limits/responses', async () => {
+  let request
+  const f1 = new File(['a'], 'a.png', { type: 'image/png' })
+  const f2 = new File(['b'], 'b.jpg', { type: 'image/jpeg' })
+  const client = createMediaClient({
+    async request(options) {
+      request = options
+      return { data: { code: '1000', total: '2', data: [{ id: '31' }, { id: '32' }] } }
+    },
+  })
+  const rows = await client.uploadImagesBatch('21', [f1, f2], { token: 'synthetic-token' })
+  assert.deepEqual(rows.map((r) => r.id), ['31', '32'])
+  assert.equal(request.url, 'api/v1/image-attachments/upload-multiple')
+  assert.equal(request.method, 'POST')
+  assert.equal(request.headers.Authorization, 'Bearer synthetic-token')
+  assert.ok(request.data instanceof FormData)
+  assert.equal(request.data.get('medical_record_id'), '21')
+  assert.equal(request.data.getAll('images').length, 2)
+
+  let calls = 0
+  const guardClient = createMediaClient({ async request() { calls++; return { data: { code: '1000', data: [] } } } })
+  await assert.rejects(guardClient.uploadImagesBatch('21', [], { token: 't' }))
+  await assert.rejects(guardClient.uploadImagesBatch('21', Array.from({ length: 11 }, (_, i) => new File(['x'], `${i}.png`, { type: 'image/png' })), { token: 't' }))
+  assert.equal(calls, 0)
+  await assert.rejects(guardClient.uploadImagesBatch('21', [f1], { token: 't' }))
+})

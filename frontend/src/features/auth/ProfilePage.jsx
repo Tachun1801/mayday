@@ -1,13 +1,66 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useResource } from '../../shared/use-resource.js'
+import { useMutation } from '../../shared/use-mutation.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
+import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { requestApi } from '../../shared/api/business.js'
 import { useSession } from './context.js'
 import { isValidClientPassword } from './session.js'
+import { CAREER_OPTIONS, buildExtendedProfilePatch } from './profile-payload.js'
+
+export function ExtendedProfileForm({ profile, isPatient, onSaved }) {
+  const id = useId()
+  const [validationError, setValidationError] = useState('')
+  const mutation = useMutation('/profile', 'PUT', onSaved, { kind: 'update' })
+  if (!profile) return null
+  function submit(event) {
+    event.preventDefault()
+    const raw = Object.fromEntries(new FormData(event.currentTarget))
+    const { patch, error } = buildExtendedProfilePatch(profile, raw, isPatient)
+    if (error) {
+      setValidationError(error)
+      return
+    }
+    setValidationError('')
+    mutation.save(patch)
+  }
+  return <form key={JSON.stringify(profile)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+    <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+      <legend>Địa chỉ và thông tin hồ sơ mở rộng</legend>
+      {isPatient && profile.first_visit && <p>Khám lần đầu: <strong>{profile.first_visit}</strong></p>}
+      <label htmlFor={`${id}-hamlet`}>Số nhà / thôn / phố<input id={`${id}-hamlet`} name="hamlet_address" maxLength={255} defaultValue={profile.hamlet_address || ''} /></label>
+      <label htmlFor={`${id}-commune`}>Xã / phường<input id={`${id}-commune`} name="commune_address" maxLength={100} defaultValue={profile.commune_address || ''} /></label>
+      <label htmlFor={`${id}-city`}>Tỉnh / thành phố<input id={`${id}-city`} name="city_address" maxLength={100} defaultValue={profile.city_address || ''} /></label>
+      {isPatient && <>
+        <label htmlFor={`${id}-career`}>Nghề nghiệp
+          <select id={`${id}-career`} name="career" defaultValue={profile.career || ''}>
+            <option value="">Chưa ghi nhận</option>
+            {CAREER_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label htmlFor={`${id}-ethnic`}>Dân tộc<input id={`${id}-ethnic`} name="ethnic" maxLength={50} defaultValue={profile.ethnic || ''} /></label>
+        <label htmlFor={`${id}-bhyt`}>Số thẻ BHYT<input id={`${id}-bhyt`} name="health_insurance_number" maxLength={30} defaultValue={profile.health_insurance_number || ''} /></label>
+        <label htmlFor={`${id}-bhyt-exp`}>Hạn BHYT<input id={`${id}-bhyt-exp`} name="health_insurance_validate" type="date" defaultValue={profile.health_insurance_validate || ''} /></label>
+        <label htmlFor={`${id}-kin-name`}>Người liên hệ (họ tên & địa chỉ)<input id={`${id}-kin-name`} name="next_of_kin_name" maxLength={1000} defaultValue={profile.next_of_kin_name || ''} /></label>
+        <label htmlFor={`${id}-kin-phone`}>SĐT người liên hệ (10 số)<input id={`${id}-kin-phone`} name="next_of_kin_phone" type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} defaultValue={profile.next_of_kin_phone || ''} /></label>
+      </>}
+      <button type="submit">{mutation.pending ? 'Đang lưu…' : 'Lưu hồ sơ mở rộng'}</button>
+    </fieldset>
+    {validationError && <p role="alert" className="error">{validationError}</p>}
+    <MutationStatus mutation={mutation} reload={onSaved} readback={{
+      path: '/profile',
+      mode: 'update',
+      expectedIdField: 'user_id',
+      expectedId: profile.user_id,
+      apply: () => onSaved?.(),
+    }} />
+  </form>
+}
 
 export function ProfilePage() {
   const state = useResource('/auth/me')
+  const profileState = useResource('/profile')
   const { session, signOut, updateUser } = useSession()
   const navigate = useNavigate()
   const [pending, setPending] = useState('')
@@ -93,6 +146,7 @@ export function ProfilePage() {
         {'gender' in user && <label htmlFor="profile-gender">Giới tính<select id="profile-gender" name="gender" defaultValue={user.gender || ''}><option value="">Chưa nhập</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>}
         <button type="submit" disabled={Boolean(pending)}>{pending === 'profile' ? 'Đang lưu…' : 'Lưu thông tin cá nhân'}</button>
       </form>
+      {profileState.data && <ExtendedProfileForm profile={profileState.data} isPatient={Boolean(session?.user?.patient_id)} onSaved={profileState.retry} />}
       <form onSubmit={changePassword} className="intake-form" aria-busy={pending === 'password'}>
         <h2>Đổi mật khẩu</h2><p>Đổi mật khẩu làm mất hiệu lực các token cũ. Bạn sẽ cần đăng nhập lại.</p>
         <label htmlFor="old-password">Mật khẩu hiện tại<input id="old-password" name="old_password" type="password" autoComplete="current-password" required /></label>

@@ -7,6 +7,7 @@ import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { FieldDetails, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
 import { Prescriptions, LabResults } from '../medical-records/ClinicalResults.jsx'
 import { UasRecordSummary } from '../medical-records/UasSummary.jsx'
+import { RecordCancelAction } from '../medical-records/RecordCancelAction.jsx'
 import { MediaPanel } from '../media/MediaPanel.jsx'
 import { PatientConsultationPage, PatientSelfReportSection } from './PatientConsultationPage.jsx'
 import { PatientLesions } from './PatientLesions.jsx'
@@ -79,6 +80,7 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
   const recovery = useMutationRecovery(recordPath)
   return <>
     <p role="status">{recordStatus(record.trang_thai, record.has_visit)}{record.trang_thai === 'completed' ? '. Hồ sơ chỉ được xem.' : ''}</p>
+    <RecordCancelAction record={record} onCancelled={reloadRecord} />
     <FieldDetails record={record} fields={[
       ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại CAP: cấp / MAN: mạn'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
       ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'],
