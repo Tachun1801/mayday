@@ -1047,7 +1047,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   state.hangNextProfilePut = true
   await browser.fill('#full-name', 'Stale Session A Name')
   await browser.evaluate("document.querySelector('#full-name').form.requestSubmit()")
-  await browser.clickText('button', 'Thoát trên thiết bị này')
+  await browser.clickText('button', 'Đăng xuất')
   await browser.wait("location.pathname==='/login' && document.querySelector('#username')")
   await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
@@ -1056,7 +1056,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   assert.equal(await browser.evaluate("document.querySelector('aside')?.textContent.includes('Synthetic browser staff') && !document.querySelector('aside')?.textContent.includes('Stale Session A Name')"), true)
 
   stage = 'I05 & I06: patient submits initial consultation + personal history, patches before acceptance, and uploads lesion photo'
-  await browser.clickText('button', 'Thoát trên thiết bị này')
+  await browser.clickText('button', 'Đăng xuất')
   await browser.wait("location.pathname==='/login'")
   await browser.fill('#username', 'synthetic-patient'); await browser.fill('#password', 'synthetic-patient-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
@@ -1084,7 +1084,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.wait("document.body.textContent.includes('synthetic.png') && !document.querySelector('form[aria-busy=true]')")
 
   stage = 'I07 & I08: doctor views queue, handles 409 competing accept, then accepts consultation'
-  await browser.clickText('button', 'Thoát trên thiết bị này')
+  await browser.clickText('button', 'Đăng xuất')
   await browser.wait("location.pathname==='/login'")
   await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
@@ -1116,7 +1116,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.fill('input[name="duration-0"]', '7 ngày')
   await browser.submitIn('Kê đơn cho phiên khám')
   await browser.wait("document.body.textContent.includes('77') && !document.querySelector('form[aria-busy=true]')")
-  await browser.clickText('button', 'Thoát trên thiết bị này')
+  await browser.clickText('button', 'Đăng xuất')
   await browser.wait("location.pathname==='/login'")
   await browser.fill('#username', 'synthetic-patient'); await browser.fill('#password', 'synthetic-patient-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
@@ -1129,7 +1129,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.wait("document.body.textContent.includes('Uống thuốc kháng histamine đều đặn') && document.body.textContent.includes('Synthetic medication')")
 
   stage = 'Queue P2 regressions: commit+POST500 persists across queue clear & route change, rejects #999/unassigned, confirms exact #302, and empty page 2 retains Trước'
-  await browser.clickText('button', 'Thoát trên thiết bị này')
+  await browser.clickText('button', 'Đăng xuất')
   await browser.wait("location.pathname==='/login'")
   await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
