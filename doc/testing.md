@@ -68,3 +68,33 @@ Bộ `test:api` (173 case HTTP→PG) đã được gỡ ngày 08/12/2026, cùng 
 - Sau khi thêm job dọn và API thu hồi phiên: backend 274/274. Hai phần này mới có unit test với DB giả; chưa chạy thật trên DB chung vì không có tài khoản admin và job chưa được bật.
 - Sau khi chuyển sang bảng response gộp và gỡ `test:api` (08/12): backend 274/274, frontend 67/67, lint backend/frontend sạch, build web đạt. Test mức HTTP kiểm mã công khai qua `publicCode` (`tests/response-codes.test.js` kiểm bảng đổi và mã dự phòng theo status).
 - Checkpoint hiện tại (14/12/2026): sau khi hoàn thiện toàn bộ nâng cấp không sửa DB + đợt siết chặt kiểm toán Phase 3 (siết subset quyền `role_permissions`, sửa toàn bộ nhãn đơn vị lâm sàng `editor-fields.js`, quản trị tài khoản bệnh nhân lọc `user_type=patient` phía server & khoa/phòng đa chi nhánh, lọc/chốt kèm lời dặn/xóa hồ sơ `medrec04/12/14`, kiểm tra điều kiện UAS7 `uas701` + lọc `HOP_LE`, gom ảnh 3 mốc + đổi mốc nhanh tổn thương da, lịch sử cờ đỏ phía bác sĩ, cập nhật `doc/openapi.json` & `doc/postman-collection.json`): backend **284/284**, frontend **83/83**, lint backend/frontend sạch, `vite build` sạch không còn cảnh báo chunk `> 500 kB`, 5 luồng browser synthetic (`CAP`, `MAN`, `PATIENT`, `RECOVERY`, `CONSULTATION`) PASS, và `db:check` / `db:verify` chỉ đọc trên DB chung đạt (`46` bảng, `527` cột).
+- Cập nhật DB 62 bảng + UI mới + OTP Telegram (14/12/2026): bổ sung `medrec14` (hủy mềm qua `fn_huy_ho_so`), Slide 10 (thông báo & đăng ký thiết bị), Slide 2 (`forgot-password` / `verify-otp` / `reset-password` qua Telegram Bot), Slide 7 (phiếu chỉ định & kết quả CLS), Slide 11 (biểu mẫu động + `medrec01`/`08`/`10`) và toàn bộ UI tương ứng trên frontend. Kết quả xác minh: backend **300/300**, frontend **98/98**, lint backend/frontend sạch, `vite build` sạch, `db:verify` khớp **62 bảng / 663 cột / 6 view**.
+
+## Hướng dẫn test Quên mật khẩu (OTP qua Telegram)
+
+Vì DB dùng chung không có cột `email` và kênh SMS thật cần tài khoản trả phí, môi trường test dùng **Telegram Bot (`@drmayday_otp_2026_bot`)** hoàn toàn miễn phí để gửi mã OTP 6 chữ số theo từng số điện thoại.
+
+### Bước 1 — Người test đăng ký nhận OTP (chỉ làm 1 lần)
+1. Mở Telegram (điện thoại hoặc máy tính), truy cập **`https://t.me/drmayday_otp_2026_bot`** (hoặc tìm `@drmayday_otp_2026_bot`).
+2. Bấm **Start** và nhắn 1 tin bất kỳ (ví dụ `hi`) để bot được phép nhắn tin lại.
+3. Nhắn `/start` cho bot **`@userinfobot`** trên Telegram để lấy dãy số **Id** (`chat_id` của riêng mình), rồi gửi **SĐT 10 số** (dùng để đăng ký tài khoản DrMayDay) + **`chat_id`** cho người chạy server.
+
+### Bước 2 — Người chạy server thêm vào `backend/.env`
+1. Đảm bảo trong `backend/.env` (giữ riêng tư, không commit) đã bật:
+   ```env
+   DATABASE_WRITE_ENABLED=true
+   TELEGRAM_BOT_TOKEN=<token_bot>
+   TELEGRAM_CHAT_ID=<chat_id_du_phong_neu_muon>
+   TELEGRAM_PHONE_CHAT_MAP={"0912345678":"123456789","0987654321":"987654321"}
+   ```
+   - `TELEGRAM_PHONE_CHAT_MAP` là JSON map `"SĐT_10_số":"chat_id"`.
+   - Nếu có `TELEGRAM_CHAT_ID`, các SĐT chưa có trong map sẽ nhận OTP dự phòng tại `chat_id` đó; nếu muốn **chỉ** gửi cho SĐT đã khai báo trong map, để trống `TELEGRAM_CHAT_ID=`.
+2. Khởi động lại backend (`cd backend` → `npm run dev`).
+
+### Bước 3 — Test luồng Quên mật khẩu trên Web
+1. Đảm bảo đã có tài khoản DrMayDay gắn đúng SĐT 10 số đó (có thể đăng ký mới tại `/register`).
+2. Vào trang đăng nhập `/login` → bấm **Quên mật khẩu?** (hoặc vào thẳng `/forgot-password`).
+3. Nhập **Số điện thoại** (hoặc tên đăng nhập) → bấm **Gửi mã OTP**.
+4. Mở Telegram kiểm tra tin nhắn từ **`@drmayday_otp_2026_bot`** để lấy mã OTP 6 chữ số (hiệu lực **5 phút**, nhập sai tối đa **5 lần**, chờ **60 giây** giữa các lần gửi lại).
+5. Nhập mã OTP, nhập mật khẩu mới (6–72 byte) và xác nhận → bấm **Xác nhận đặt lại mật khẩu**.
+6. Quay lại `/login` đăng nhập bằng mật khẩu mới (toàn bộ phiên đăng nhập cũ sẽ tự động bị thu hồi).

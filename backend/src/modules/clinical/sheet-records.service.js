@@ -8,7 +8,7 @@ const { createProfileRepository } = require('../auth/profile.repository');
 const { signupRole, insertPatientAccount } = require('../auth/signup.repository');
 const { identifier, pagination, keyword } = require('./clinical.validation');
 const repository = require('./sheet-records.repository');
-const { invalid, object, patientSearchFilters, listStatus, closeInput } = require('./sheet-records.validation');
+const { invalid, object, patientSearchFilters, listStatus, closeInput, removeInput } = require('./sheet-records.validation');
 const { genderOut } = require('./sheet-records.mapper');
 
 const fail = (status, code, message) => new HttpError(status, code, message);
@@ -21,10 +21,16 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
   const profiles = createProfileRepository(pool);
   const db = () => { if (!pool) throw fail(503, '9902', 'Database connection unavailable'); return pool; };
   // Record writes: constraint violations become 4xx. (Patient creation maps its own errors, see createPatient.)
-  async function tx(work, deleting = false) {
+  async function tx(work) {
     try { return await withTransaction(db(), work); } catch (error) {
-      if (['23503', '23001'].includes(error.code)) throw deleting ? fail(409, '2003', 'Medical record is still referenced by other data') : invalid();
-      if (['23514', '23502', '22001', '22P02'].includes(error.code)) throw invalid();
+      if (['23503', '23001'].includes(error.code)) throw invalid();
+      if (error.code === 'P0001') {
+        if (/đã hủy|hoàn thành|cancelled|completed/i.test(error.message || '')) {
+          throw fail(409, '4009', 'Invalid medical record status');
+        }
+        throw invalid();
+      }
+      if (['23514', '23502', '22001', '22P02', '22P05'].includes(error.code)) throw invalid();
       if (['40001', '40P01', '23505'].includes(error.code)) throw fail(409, '2003', 'Conflicting medical record data');
       throw error;
     }
@@ -92,11 +98,12 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
         return { medical_record_id: id, assigned_doctor_id: staffId, status: 'in_progress' };
       });
     },
-    // `rules` = { fields, statuses } of the calling route (PUT: completed|cancelled with instructions; PATCH: cancelled only).
+    // `rules` = { fields, statuses } of the calling route (PUT: completed|cancelled with instructions/reason; PATCH: cancelled only).
     async close(auth, rawId, body, rules) {
       const id = identifier(rawId), staffId = auth.staff_id ? String(auth.staff_id) : null;
       const patientId = auth.patient_id ? String(auth.patient_id) : null;
-      const { status, instructions } = closeInput(body, rules);
+      const actorPersonId = String(auth.person_id || auth.staff_id || auth.patient_id);
+      const { status, instructions, reason } = closeInput(body, rules);
       return tx(async (client) => {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
@@ -108,18 +115,25 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
         if (record.status === 'completed') throw fail(409, '4003', 'Medical record already completed');
         if (record.status === 'cancelled') throw fail(409, '4009', 'Invalid medical record status');
         if (!mine && isOwner && (record.status !== 'draft' || record.has_visit)) throw fail(403, '3101', 'Permission denied');
-        await repository.setRecordStatus(client, id, status);
+        if (status === 'cancelled') {
+          const cancelled = await repository.cancelRecord(client, id, actorPersonId, reason);
+          if (!cancelled) throw fail(409, '4009', 'Invalid medical record status');
+        } else await repository.setRecordStatus(client, id, status);
         if (typeof instructions === 'string') await repository.setLatestInstructions(client, id, staffId, instructions);
         return repository.readRecord(client, id);
       });
     },
-    async remove(rawId) {
+    async remove(auth, rawId, body) {
       const id = identifier(rawId);
+      const actorPersonId = String(auth.person_id || auth.staff_id);
+      const { reason } = removeInput(body);
       await tx(async (client) => {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
-        await repository.deleteRecord(client, id, record.kind);
-      }, true);
+        if (record.status === 'cancelled') throw fail(409, '4009', 'Medical record already cancelled');
+        const cancelled = await repository.cancelRecord(client, id, actorPersonId, reason);
+        if (!cancelled) throw fail(409, '4009', 'Medical record already cancelled');
+      });
       return {};
     },
   };

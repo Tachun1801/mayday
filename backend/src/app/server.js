@@ -3,7 +3,9 @@ const { readConfig } = require('../config/env');
 const { readAuthConfig } = require('../config/auth');
 const { createDatabasePool } = require('../database/pool');
 const { readCloudinaryConfig } = require('../config/cloudinary');
+const { readSmsConfig } = require('../config/sms');
 const { createCloudinaryStorage } = require('../modules/media/cloudinary.client');
+const { createTelegramOtpSender } = require('../modules/auth/telegram.client');
 const { createSessionCleanup } = require('../modules/auth/session-cleanup');
 
 function startServer() {
@@ -11,8 +13,9 @@ function startServer() {
   const authConfig = readAuthConfig();
   if (config.databaseEnabled && !authConfig.jwtSecret) throw new Error('JWT_SECRET is required when database APIs are enabled');
   const mediaStorage = config.databaseEnabled ? createCloudinaryStorage(readCloudinaryConfig()) : null;
+  const smsSender = config.databaseEnabled ? createTelegramOtpSender(readSmsConfig()) : null;
   const pool = createDatabasePool(config);
-  const server = createApp({ pool, authConfig, mediaStorage, databaseWriteEnabled: config.databaseWriteEnabled, corsOrigins: config.corsOrigins, trustProxyHops: config.trustProxyHops }).listen(config.port, config.host, () => {
+  const server = createApp({ pool, authConfig, mediaStorage, smsSender, databaseWriteEnabled: config.databaseWriteEnabled, corsOrigins: config.corsOrigins, trustProxyHops: config.trustProxyHops }).listen(config.port, config.host, () => {
     console.info(`Mayday API listening on port ${config.port}`);
   });
   const stopCleanup = createSessionCleanup({

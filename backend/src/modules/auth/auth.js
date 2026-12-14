@@ -5,6 +5,7 @@ const { createAuthRepository } = require('./auth.repository');
 const { createAuthService, authError } = require('./auth.service');
 const { createSignupService } = require('./signup.service');
 const { createProfileService } = require('./profile.service');
+const { createRecoveryService } = require('./recovery.service');
 
 function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 10, windowMs = 60000, message = 'Too many login attempts' } = {}) {
   const attempts = new Map();
@@ -28,9 +29,10 @@ function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 1
   };
 }
 
-function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVerifier, patientSignupRoleId }) {
+function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVerifier, patientSignupRoleId, smsSender = null, otpGenerator }) {
   const repository = createAuthRepository(pool);
   const service = createAuthService({ repository, jwtSecret, passwordVerifier, actionPermissions });
+  const recovery = createRecoveryService({ pool, smsSender, otpGenerator });
   const router = Router();
   if (patientSignupRoleId) {
     const signup = createSignupService(pool, patientSignupRoleId);
@@ -112,6 +114,29 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
   };
   router.post('/change-password', authenticate, changePasswordLimit, handleChangePassword);
   router.put('/change-password', authenticate, changePasswordLimit, handleChangePassword);
+
+  // Slide 2 password recovery (makhoiphuc + Telegram Bot OTP).
+  router.post('/forgot-password', createLoginLimiter({ maxAttempts: 5, message: 'Too many recovery attempts' }), async (req, res, next) => {
+    try {
+      res.json({ code: '1000', message: 'OK', data: await recovery.forgotPassword(req.body, { ip: req.ip }) });
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.post('/verify-otp', createLoginLimiter({ maxAttempts: 10, message: 'Too many verification attempts' }), async (req, res, next) => {
+    try {
+      res.json({ code: '1000', message: 'OK', data: await recovery.verifyOtp(req.body) });
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.post('/reset-password', createLoginLimiter({ maxAttempts: 10, message: 'Too many reset attempts' }), async (req, res, next) => {
+    try {
+      res.json({ code: '1000', message: 'OK', data: await recovery.resetPassword(req.body) });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   // Sheet `GET/PUT /api/profile`: mounted separately at /api/v1/profile (see app.js).
   const profile = createProfileService(pool);

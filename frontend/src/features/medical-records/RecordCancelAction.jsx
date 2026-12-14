@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { requestApi } from '../../shared/api/business.js'
 import { useSession } from '../auth/context.js'
+import { hasAllowedAction } from '../auth/session.js'
 import { canCancelRecord } from './record-workflow.js'
 
-export function RecordCancelAction({ record, onCancelled }) {
+export function RecordCancelAction({ record, onCancelled, adminMode = false }) {
   const { session, signOut } = useSession()
+  const id = useId()
   const [confirming, setConfirming] = useState(false)
+  const [reason, setReason] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -18,7 +21,10 @@ export function RecordCancelAction({ record, onCancelled }) {
     controllerRef.current?.abort()
   }, [])
 
-  if (!canCancelRecord(session?.user, record)) return null
+  const allowed = adminMode
+    ? Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'accounts.write') && record && record.trang_thai !== 'cancelled')
+    : canCancelRecord(session?.user, record)
+  if (!allowed) return null
 
   async function executeCancel() {
     if (pending || !session?.token) return
@@ -28,15 +34,26 @@ export function RecordCancelAction({ record, onCancelled }) {
     setPending(true)
     setError('')
     setNotice('')
+    const trimmedReason = reason.trim()
     try {
-      await requestApi(`/medical_records/${encodeURIComponent(record.ma_ho_so)}/status`, {
-        method: 'PATCH',
-        token: session.token,
-        signal: controller.signal,
-        data: { status: 'cancelled' },
-      })
+      if (adminMode) {
+        await requestApi(`/medical_records/${encodeURIComponent(record.ma_ho_so)}`, {
+          method: 'DELETE',
+          token: session.token,
+          signal: controller.signal,
+          data: trimmedReason ? { reason: trimmedReason } : {},
+        })
+      } else {
+        await requestApi(`/medical_records/${encodeURIComponent(record.ma_ho_so)}/status`, {
+          method: 'PATCH',
+          token: session.token,
+          signal: controller.signal,
+          data: trimmedReason ? { status: 'cancelled', reason: trimmedReason } : { status: 'cancelled' },
+        })
+      }
       if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
       setConfirming(false)
+      setReason('')
       try {
         await onCancelled?.()
       } catch {
@@ -57,15 +74,20 @@ export function RecordCancelAction({ record, onCancelled }) {
     }
   }
 
+  const triggerLabel = adminMode ? 'Hủy hồ sơ (Quản trị)' : 'Hủy hồ sơ'
+
   return <div>
     {confirming ? (
       <div role="status">
-        <span>Xác nhận hủy hồ sơ #{record.ma_ho_so}? Sau khi hủy hồ sơ sẽ chuyển sang chỉ đọc. </span>
+        <p>Xác nhận chuyển hồ sơ #{record.ma_ho_so} sang trạng thái đã hủy (lưu trữ chỉ đọc, không xóa vật lý)?</p>
+        <label htmlFor={`${id}-reason`}>Lý do hủy (tùy chọn)
+          <input id={`${id}-reason`} name="reason" maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Tạo nhầm hồ sơ" />
+        </label>
         <button type="button" className="danger" disabled={pending} onClick={executeCancel}>{pending ? 'Đang hủy…' : 'Xác nhận hủy hồ sơ'}</button>
         <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(false)}>Không hủy</button>
       </div>
     ) : (
-      <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(true)}>Hủy hồ sơ</button>
+      <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(true)}>{triggerLabel}</button>
     )}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="error">{error}</p>}

@@ -4,7 +4,7 @@
 
 Quyết định mới nhất của owner (08/12 & 14/12/2026): bản DB riêng đã được gỡ khỏi dự án; backend trỏ trực tiếp DB chung và được phép ghi dữ liệu test/tổng hợp khi bật `DATABASE_WRITE_ENABLED=true`, nhưng **tuyệt đối cấm thay đổi cấu trúc/schema** (không DDL, migration, seed/reset, `GRANT`/`REVOKE` hay import dump). `DATABASE_WRITE_ENABLED=false` vẫn là mặc định trong mã nguồn và `.env.example` (khi tắt, chỉ cho đọc và 3 route phiên `login`/`refresh-token`/`logout`).
 
-Baseline 46 bảng/527 cột (08/12; trước đó 44/507) và view `v_chukytheodoiuas7`. Bản riêng là copy cấu trúc với fixture tổng hợp, không phải copy toàn bộ PII/account dữ liệu chung. Quyền SQL nhóm khác và mapping tenant chưa được xác minh; ownership/doctor/branch không đồng nghĩa group isolation. [Ranh giới DB](../database-boundaries.md) giữ inventory và câu hỏi cho manager.
+Baseline **62 bảng / 663 cột** (cập nhật 14/12/2026 từ metadata `READ ONLY` DB chung; trước đó 46/527) và 6 view (`v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`, `v_hosobenhan_hieu_luc`, `v_doi_chieu_phan_loai`, `v_thietbinhanthongbao_hieu_luc`, `v_chidinhcanlamsang_tong_quan`). Bản riêng đã gỡ; quyền SQL nhóm khác và mapping tenant chưa được xác minh; ownership/doctor/branch không đồng nghĩa group isolation. [Ranh giới DB](../database-boundaries.md) giữ inventory và câu hỏi cho manager.
 
 ## Contract đang dùng
 
@@ -31,9 +31,9 @@ Baseline 46 bảng/527 cột (08/12; trước đó 44/507) và view `v_chukytheo
 
 | Phần | Tình trạng |
 |---|---|
-| B01/B02/E02 | Form động, tự khai đầy đủ, draft/snapshot độc lập thiếu persistence/contract phù hợp. Field tự khai hiện có đã làm; xem [field map](../self-report-field-map.md). |
-| B03/B04/B05 | Chỉ riêng **B05** (session revocation / refresh token / logout) đã làm 08/12 qua `phiendangnhap`/`refreshtoken`; **B03** (OTP) và **B04** (FCM/notification history) vẫn bị chặn vì DB không có bảng và chưa có provider. |
-| B06/B07 | Phiếu chỉ định riêng, DB endpoint mapping và hierarchy theo nguồn chưa có persistence. |
+| B01/B02/E02 | **B01 mở khóa phần lớn (14/12):** Slide 11 (11 API `templates`/`sections`/`questions` + `publish`) và `medrec01`/`08`/`10` đã triển khai trên `maubieu`/`phanmau`/`cauhoi`/`luachon`/`phieutraloi`/`cautraloi`. Còn chặn: `ansimg01/03/04` (chưa có `answer_images`), nội dung câu hỏi & quy tắc lâm sàng `CAP`/`MAN` của bác sĩ cho `medrec02`, và B02/E02 tự khai cố định. |
+| B03/B04/B05 | **B05** xong 08/12 (`phiendangnhap`/`refreshtoken`). **B03** xong 14/12 (`makhoiphuc` + Telegram Bot OTP; trả `503` khi chưa cấu hình Telegram). **B04** xong 14/12 (Slide 10 `token01`, `notif01/02/04`, `read-all` trên `thongbao`/`thietbinhanthongbao`; gửi push FCM thật ra ngoài vẫn cần credentials Firebase). |
+| B06/B07 | **B06** xong backend 14/12 (`lab01`/`lab02`, danh mục CLS, hủy phiếu/mục, liên kết kết quả trên `danhmuccanlamsang`/`chidinhcanlamsang`/`chitietchidinhcanlamsang`). **B07** (DB endpoint mapping, role hierarchy) vẫn chưa có persistence. |
 | U05/E01/E05 | Assessment có provenance cycle, durable idempotency/audit chưa đủ schema. |
 | Chuyên môn | P05–P08 và các vòng đời mở rộng vẫn cần xác nhận riêng; không coi code/test PASS là clinical approval. |
 | Lifecycle/AI | Transfer/reopen/reclassify, version/sign/retention cần policy/mapping; AI ngoài phạm vi. |

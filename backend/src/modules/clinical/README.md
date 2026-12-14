@@ -18,7 +18,7 @@ Bảng chính: nguoi/benhnhan, hosobenhan + subtype, phienkham + subtype, các b
 
 Đọc cần capability + owner hoặc assignment đúng record; UAS staff không mở lịch sử ở record khác. Clinical writes cần assigned staff; visit writes cần doctor đúng phiên. Khóa hosobenhan trước ghi con/complete; cha/subtype và header/items cùng transaction. Completed/legacy không writable, không ghi generated/owner/type/status qua editor. First-contact dùng READ COMMITTED + khóa patient rồi kiểm tra occupancy lại.
 
-UAS chỉ own active MAN, hôm nay Việt Nam, HSS sẩn phù/ISS ngứa 0..3; DB tính tổng. Lesion photo phải cùng record/episode/location/attachment, không nhận URL/AI/AUAS hoặc xóa vật lý. Media qua [module riêng](../media/README.md). Không form động/lab-order/weekly UAS hoặc chuyên môn chưa duyệt.
+UAS chỉ own active MAN, hôm nay Việt Nam, HSS sẩn phù/ISS ngứa 0..3; DB tính tổng. Lesion photo phải cùng record/episode/location/attachment, không nhận URL/AI/AUAS hoặc xóa vật lý. Media qua [module riêng](../media/README.md); biểu mẫu động qua [forms](../forms/README.md). Chưa tự suy quy tắc phân loại lâm sàng `CAP`/`MAN` (`medrec02`) khi chưa được bác sĩ phê duyệt.
 
 Tests: clinical*, chronic-scales, intake, first-contact, record-workflow, uas-write, uas-cycle, catalog-write, lesion-write, patient-web. Chạy `npm test` từ backend; fake pool/lock doubles không chứng minh PostgreSQL concurrency thật.
 
@@ -33,8 +33,9 @@ Route theo Sheet cho bệnh nhân và hồ sơ bệnh án: `/api/v1/doctor/patie
 - `sheet-uas.routes.js`, `.controller.js`, `.service.js`, `.repository.js`, `.validation.js`, `.mapper.js`: `/uas7-scores` (`eligibility`, `POST`, `patient/:patient_id`, `week/:patient_id`). Ghi điểm dùng lại `lockPatientRecord` và `insertDailyScore` của `uas.repository.js`; ghép `iss7` → `diem_ngua_iss`, `hss7` → `diem_san_phu_hss`.
 - Ngoại lệ ghi chú: `sheet-records.service.js` còn import repository và validation của `auth/` (signup, profile) vì service đăng ký của auth tự mở transaction riêng, không dùng chung transaction được. SQL của `accept`/đóng hồ sơ không trùng `record-workflow.repository.js` (cái đó chỉ khóa hồ sơ đã gán bác sĩ).
 
-### Adapter slide 7 (`sheet-prescriptions.*`)
-`POST /api/v1/prescriptions`: routes → controller → service → repository (+ validation, mapper). Ghi đơn thuốc dùng lại `insertPrescription` và `lockVisit` của `clinical-write.repository.js`; đơn gắn vào phiên khám mới nhất của bác sĩ trên hồ sơ. Không có API xét nghiệm vì DB thiếu bảng (xem `doc/slide-gaps.md`).
+### Adapter slide 7 (`sheet-prescriptions.*` & `sheet-labs.*`)
+- `POST /api/v1/prescriptions`: routes → controller → service → repository (+ validation, mapper). Ghi đơn thuốc dùng lại `insertPrescription` và `lockVisit` của `clinical-write.repository.js`; đơn gắn vào phiên khám mới nhất của bác sĩ trên hồ sơ.
+- `sheet-labs.{routes,controller,service,repository,validation}.js`: quản lý danh mục & phiếu chỉ định cận lâm sàng (`/api/v1/lab-requests`, `/api/v1/lab-results/:record_id`) trên `danhmuccanlamsang`, `chidinhcanlamsang`, `chitietchidinhcanlamsang` qua các hàm `fn_*` của DB 62 bảng.
 
 ## Slide 9 (lesions)
 

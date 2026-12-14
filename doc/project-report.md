@@ -1,12 +1,12 @@
 # Trạng thái dự án DrMayDay
 
-Cập nhật 14/12/2026, dựa trên code, routes, DDL và kiểm thử thực chạy. Phần lõi + các adapter theo Google Sheet (Slide 1–9) + giao diện Web tương ứng đã hoàn thiện, giữ nguyên cấu trúc PostgreSQL dùng chung (`46` bảng, `527` cột). Chưa tuyên bố toàn bộ yêu cầu nguồn (Slide 10–11 bị chặn schema), group isolation hoặc bản deploy live đã hoàn tất.
+Cập nhật 14/12/2026, dựa trên code, routes, DDL và kiểm thử thực chạy. Phần lõi + các adapter theo Google Sheet (Slide 1–11) + giao diện Web tương ứng đã hoàn thiện theo cấu trúc PostgreSQL dùng chung mới (**62 bảng / 663 cột / 6 view**). Chưa tuyên bố toàn bộ yêu cầu nguồn (`medrec02` chờ quy tắc lâm sàng bác sĩ, `ansimg*`/`assign_user` chưa có bảng/cột), group isolation hoặc bản deploy live đã hoàn tất.
 
 ## Công nghệ và database
 
 - Backend Express 5/CommonJS, frontend React 19/Vite/JSX, React Router/Axios; Node 24+, REST `/api/v1` và envelope `code/message/data`.
 - Modular monolith, feature-first; controller → service → repository; một pg.Pool. Frontend chỉ gọi HTTP.
-- DDL baseline 46 bảng (cập nhật 08/12: thêm `phiendangnhap`, `refreshtoken`) và view `v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`, không có COPY data.
+- DDL baseline **62 bảng / 663 cột** và **6 view** (`v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`, `v_hosobenhan_hieu_luc`, `v_doi_chieu_phan_loai`, `v_thietbinhanthongbao_hieu_luc`, `v_chidinhcanlamsang_tong_quan`), không có COPY data.
 - Quyết định chủ dự án mới nhất (08/12 & 14/12): DB riêng đã được gỡ, backend trỏ trực tiếp DB chung; được phép ghi dữ liệu test (`INSERT`/`UPDATE`/`DELETE`) khi bật `DATABASE_WRITE_ENABLED=true`, nhưng **tuyệt đối cấm thay đổi cấu trúc/schema** (không DDL, migration, seed, `GRANT`/`REVOKE`). `DATABASE_WRITE_ENABLED=false` vẫn là mặc định trong source và `.env.example`.
 
 ## Chức năng đã triển khai
@@ -50,9 +50,9 @@ Xem [ranh giới DB](database-boundaries.md), [quy tắc nghiệp vụ](clinical
 
 ## Bằng chứng nghiệm thu
 
-- Backend unit/integration với doubles: **284/284** pass (`npm test`), `npm run lint` sạch.
-- Frontend unit/render/build: **83/83** pass (`npm test`), `npm run lint` sạch, `npm run build` đạt và đã tách chunk theo route bằng `React.lazy` (không còn cảnh báo chunk `> 500 kB`); 5 luồng browser synthetic (`CAP`, `MAN`, `PATIENT`, `RECOVERY`, `CONSULTATION`) đều PASS; có đặc tả [OpenAPI 3.0](openapi.json) (`117` paths) và [Postman Collection](postman-collection.json).
-- PostgreSQL dùng chung (`npm run db:check`, `npm run db:verify`, strictly READ ONLY): `ok: true`, PostgreSQL `17.10`, **46 bảng / 527 cột** khớp [mayday.sql](mayday.sql), đủ mapping quyền/role.
+- Backend unit/integration với doubles: **300/300** pass (`npm test`), `npm run lint` sạch.
+- Frontend unit/render/build: **98/98** pass (`npm test`), `npm run lint` sạch, Vite production build sạch và đã tách chunk theo route bằng `React.lazy` (không còn cảnh báo chunk `> 500 kB`, gồm thêm `/forgot-password`, `/notifications`, `/portal/notifications`, `/templates`, `LabRequestsPanel`, `RecordAnswersPanel`); 5 luồng browser synthetic (`CAP`, `MAN`, `PATIENT`, `RECOVERY`, `CONSULTATION`) đều PASS; có đặc tả [OpenAPI 3.0](openapi.json) và [Postman Collection](postman-collection.json).
+- PostgreSQL dùng chung (`npm run db:check`, `npm run db:verify`, strictly READ ONLY): `ok: true`, PostgreSQL `17.10`, **62 bảng / 663 cột** khớp [mayday.sql](mayday.sql), đủ mapping quyền/role.
 - Bằng chứng lịch sử trên DB riêng (đã gỡ ngày `08/12`): `173/173` case bộ lõi (`30/11`) và `223/0` script kiểm sống adapter Sheet (`08/12`). Chưa chạy lại bộ HTTP→PG mới và chưa test live Cloudinary/admin revoke thật trên DB chung; test PASS không tự chứng minh clinical approval hoặc production-ready.
 
 [Kiểm thử](testing.md) ghi phạm vi, runId và cách chạy. [Runbook](production-runbook.md) giữ cấu hình hosting và rủi ro lịch sử Git cần xử lý trước chia sẻ; việc dọn working tree không xóa lịch sử commit.

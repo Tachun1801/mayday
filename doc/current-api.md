@@ -217,7 +217,7 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 - `POST /:id/accept` (một transaction, khóa dòng): tạo phiên khám đầu của bác sĩ gọi (ngày hôm nay giờ Việt Nam, chưa gán phòng) rồi `trang_thai='in_progress'`. Hai bác sĩ nhận cùng lúc: một thắng, người kia 409/`4005`. Hồ sơ `completed`/`cancelled`: 409/`4004`.
 - `PUT /:id` `{status: completed|cancelled, instructions?}`: chỉ bác sĩ phụ trách (người khác 403/`3105`); đã hoàn thành 409/`4003`, đã hủy 409/`4009`.
 - `PATCH /:id/status` `{status:'cancelled'}`: bác sĩ phụ trách, hoặc bệnh nhân chủ hồ sơ khi hồ sơ còn `pending`.
-- `DELETE /:id` (admin): xóa dòng bảng con CAP/MAN rồi `hosobenhan`; còn phiên khám, đơn thuốc, tệp đính kèm... thì 409/`2003` (FK RESTRICT/NO ACTION), không xóa dây chuyền.
+- `DELETE /:id` (admin): **hủy mềm** qua `fn_huy_ho_so(ma_ho_so, ma_nguoi_huy, ly_do)` (nhận body tùy chọn `{reason?}`), chuyển `trang_thai = 'cancelled'`, lưu `thoi_diem_huy`, `ma_nguoi_huy`, `ly_do_huy` và giữ lại hồ sơ/dữ liệu con; hồ sơ đã hủy trả `409/4009`. Các danh sách mặc định (`GET /medical_records/all`, `GET /medical_records/patients/:id/history`, `GET /medical-records`, `GET /patients/:id/medical-records`) ẩn hồ sơ `cancelled`, chỉ hiện khi lọc rõ `status=cancelled`. `PUT /:id` và `PATCH /:id/status` khi hủy cũng đi qua `fn_huy_ho_so` và nhận tùy chọn `reason`.
 - Mã lỗi nội bộ → mã trả ra (bảng gộp): `4005`→`1010`, `4004` (nhận ca)→`1004`, `4001`→`9992`, `3006`→`9996`, `3105`/`3106`→`1009`, `2001`→`1002`.
 
 ## Cập nhật theo slide 6 (UAS7) — 2026-12-07
@@ -269,3 +269,29 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 - Ba route nằm trong ngoại lệ của chế độ chỉ đọc (chỉ ghi bảng phiên); các API ghi nghiệp vụ vẫn bị chặn `403/3101` khi `DATABASE_WRITE_ENABLED=false`.
 - Admin (ngoài Sheet): `GET|DELETE /api/v1/admin/users/:id/sessions`, `DELETE /api/v1/admin/users/:id/sessions/:session_id`, action `sessions.revoke`. Trả `{revoked: n}`; chi tiết lỗi ở `doc/slide-gaps.md`.
 - Job dọn refresh token chết: `SESSION_CLEANUP_INTERVAL_MINUTES`/`SESSION_CLEANUP_RETAIN_DAYS`, mặc định tắt.
+
+## Cập nhật theo DB 62 bảng (14/12/2026)
+
+### Khôi phục mật khẩu OTP (Slide 2, `makhoiphuc` + Telegram Bot)
+- `POST /api/v1/auth/forgot-password` `{phone? | username?}` (rate limit 5/IP/phút): yêu cầu đã cấu hình `TELEGRAM_BOT_TOKEN` kèm `TELEGRAM_CHAT_ID` và/hoặc `TELEGRAM_PHONE_CHAT_MAP` (JSON map SĐT 10 số → Telegram `chat_id`; nếu thiếu hoặc SĐT chưa được map khi không có `TELEGRAM_CHAT_ID` dự phòng thì trả `503/9903` → `9999`, không giả lập gửi). Sinh OTP 6 chữ số, băm SHA-256 (32 byte), gọi `fn_tao_ma_khoi_phuc` trong transaction và gửi mã thật qua Telegram Bot API. Nếu gửi lỗi thì rollback và trả `503/9903`. Trả `200` `{sent:true, channel:"SMS", expires_in:300}` (không bao giờ trả mã OTP). Lỗi: `404/3007` (`9992`) không thấy tài khoản, `429/3101` (`1009`) chờ gửi lại / quá giới hạn giờ.
+- `POST /api/v1/auth/verify-otp` `{phone? | username?, otp | code}`: kiểm tra mã qua `fn_kiem_tra_ma_khoi_phuc` (tự tăng bộ đếm nhập sai `so_lan_nhap_sai <= 5`). Trả `{valid:true}` hoặc `400/3004` (`9993`) sai mã, `400/3005` (`9993`) hết hạn, `429/3004` hết lượt.
+- `POST /api/v1/auth/reset-password` `{phone? | username?, otp | code, new_password, confirm_password?}`: băm mật khẩu mới (bcrypt cost 12), gọi `fn_dat_lai_mat_khau` (đánh dấu OTP đã dùng, đổi mật khẩu, trigger DB thu hồi toàn bộ phiên cũ). Trả `{reset:true}`.
+
+### Hộp thông báo & đăng ký thiết bị (Slide 10, `thongbao` / `thietbinhanthongbao`)
+- `POST /api/v1/notifications/register_token` (và alias `POST /api/v1/notifications/`): đăng ký token thiết bị `{fcm_token | token, provider?: "FCM"|"APNS"|"WEB_PUSH", platform?: "ANDROID"|"IOS"|"WEB", app_code?, metadata?}` qua `fn_dang_ky_thiet_bi`, gắn tài khoản và phiên `sid` hiện tại. Trả `201` `{device_id, account_id, app_code, provider, platform, registered:true}`. Thiếu token `400/9101` → `1002`.
+- `GET /api/v1/notifications?page&limit&unread_only&type`: danh sách thông báo chưa bị xóa (`thoi_diem_xoa IS NULL`) của chính tài khoản đăng nhập `{items, total, unread_count, page, limit}`.
+- `PUT /api/v1/notifications/read-all` `{app_code?}`: đánh dấu đọc tất cả qua `fn_danh_dau_doc_tat_ca` → `{marked_count}`.
+- `PUT /api/v1/notifications/:id/read` (và alias `PUT /api/v1/notifications/:id`): đánh dấu đã đọc qua `fn_danh_dau_da_doc` → `{id, is_read:true}`. Khác chủ `403/3106` → `1009`; không thấy `404/9102` → `9992`.
+- `DELETE /api/v1/notifications/:id`: xóa mềm qua `fn_xoa_thong_bao` → `{}`.
+
+### Phiếu chỉ định & kết quả cận lâm sàng (Slide 7, `danhmuccanlamsang` / `chidinhcanlamsang`)
+- `GET /api/v1/lab-requests/catalog?scope=CAP|MAN|CA_HAI` (`labs.read`): danh mục cận lâm sàng đang sử dụng từ `danhmuccanlamsang`.
+- `POST /api/v1/lab-requests` (`lab01`, nhân viên + `records.write`): `{medical_record_id, visit_id?, items: string[] | [{code}], priority?: "THUONG"|"KHAN", reason?, note?}` → tạo phiếu qua `fn_tao_chi_dinh_can_lam_sang` trên phiên khám của bác sĩ ở hồ sơ đang mở, trả `201` chi tiết phiếu kèm `items`. Lỗi: `8101` thiếu items, `8102` thiếu mã, `3105` chưa phụ trách, `4003`/`4009` hồ sơ đã đóng/hủy.
+- `GET /api/v1/lab-results/:record_id` (`lab02`, nhân viên hoặc bệnh nhân chủ hồ sơ + `labs.read`): trả `{medical_record_id, requests, results}` từ `v_chidinhcanlamsang_tong_quan`, `chitietchidinhcanlamsang` và `ketquacanlamsang`.
+- `PATCH /api/v1/lab-requests/:id/cancel` `{reason?}`, `PATCH /api/v1/lab-requests/:id/items/:code/cancel`, `POST /api/v1/lab-requests/:id/link-result` `{result_id, items?}` (bác sĩ phụ trách + `records.write`): gọi `fn_huy_chi_dinh`, `fn_huy_muc_chi_dinh`, `fn_ghi_ket_qua_chi_dinh`.
+
+### Biểu mẫu động (Slide 11) & Câu hỏi phân loại / Câu trả lời (`medrec01`, `medrec08`, `medrec10`)
+- `/api/v1/templates` (nhân viên + `catalogs.read` / `catalogs.write`): `GET /types`, `GET /all` (`GET /`), `GET /:id` (`fn_cau_truc_mau`), `POST /`, `PUT /:id`, `POST /:template_id/publish` (`fn_phat_hanh_mau`), `DELETE /:id`; `POST /:template_id/sections`, `PUT/DELETE /sections/:id`; `POST /sections/:section_id/questions` (tạo kèm `luachon` trong transaction), `PUT/DELETE /questions/:id`. Mẫu đã phát hành (`DANG_DUNG`/`NGUNG_DUNG`) bị khóa sửa/xóa cấu trúc (`409/4105` → `1010`).
+- `GET /api/v1/medical_records/classify-questions` (`medrec01`, `records.read`): gọi `fn_bo_cau_hoi_phan_loai()`, trả `{ma_mau: null, phan: []}` khi chưa có bộ câu hỏi `PHAN_LOAI` đang phát hành.
+- `GET /api/v1/medical_records/:id/answers` (`medrec08`, `records.read`): đọc toàn bộ phiếu trả lời gắn hồ sơ qua `phieutraloi` + `fn_doc_cau_tra_loi` (chặn bệnh nhân đọc chéo `403/3106`).
+- `PUT /api/v1/medical_records/:id/answers` (`medrec10`, `records.write`): `{form_id? | template_id?, answers}` (object `{"MA_CODE": value}` hoặc mảng `[{question_code, value}]`), gọi `fn_luu_cau_tra_loi` trong transaction trên hồ sơ đang mở (bác sĩ phụ trách hoặc bệnh nhân chủ hồ sơ). `medrec02` (`POST /medical_records/classify`) giữ lại chờ bác sĩ chốt quy tắc phân loại `CAP`/`MAN`.

@@ -62,6 +62,7 @@ export function LoginPage() {
       {error && <p role="alert" id="login-error" className="error">{error}</p>}
       <button disabled={pending} type="submit">{pending ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
     </form>
+    <p><Link to="/forgot-password">Quên mật khẩu?</Link></p>
     <p>Bạn chưa có tài khoản bệnh nhân? <Link to="/register">Đăng ký tài khoản</Link></p>
   </section>
 }

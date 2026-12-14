@@ -21,16 +21,17 @@ function setup({ lockRow = { id: '5', patient_id: '3', kind: 'MAN', status: 'dra
     if (sql.includes('FROM public.nhanvien')) return { rows: [{ branch_id: '1' }] };
     if (/^INSERT INTO public\.phienkham\s/.test(sql)) return { rows: [{ visit_id: '9' }] };
     if (sql.startsWith('INSERT INTO public.hosobenhan')) return { rows: [{ id: '5', patient_id: '3', kind: 'MAN', status: 'draft' }] };
+    if (sql.includes('fn_huy_ho_so')) return { rows: [{ cancelled: lockRow?.status !== 'cancelled' }] };
     return { rows: [], rowCount: 1 };
   };
   const client = { query: run, release() {} };
   const pool = { query: run, async connect() { return client; } };
   const authenticate = (req, _res, next) => {
     const who = req.get('x-who');
-    req.auth = who === 'patient' ? { patient_id: '3', account_id: '30' }
-      : who === 'other' ? { patient_id: '4', account_id: '40' }
-        : who === 'dual' ? { staff_id: '2', patient_id: '3', account_id: '20' }
-          : { staff_id: '2', account_id: '20' };
+    req.auth = who === 'patient' ? { patient_id: '3', person_id: '3', account_id: '30' }
+      : who === 'other' ? { patient_id: '4', person_id: '4', account_id: '40' }
+        : who === 'dual' ? { staff_id: '2', patient_id: '3', person_id: '2', account_id: '20' }
+          : { staff_id: '2', person_id: '2', account_id: '20' };
     next();
   };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
@@ -73,10 +74,19 @@ test('missing records are 404/4001; detail exposes the mapped shape', async (t) 
   assert.equal(body.data.status, 'pending');
 });
 
-test('list validates the status filter; search validates gender and independent year bounds', async (t) => {
+test('list validates the status filter, hides cancelled by default, and allows explicit status=cancelled', async (t) => {
   const { app, calls } = setup({ detail: null });
   const call = await serve(t, app);
   assert.deepEqual(pair(await call('GET', '/medical_records/all?status=bogus')), [400, pc('4009')]);
+  assert.equal((await call('GET', '/medical_records/all')).status, 200);
+  const defaultList = calls.findLast((c) => c.sql?.includes('SELECT r.* FROM'));
+  assert.match(defaultList.sql, /r\.status <> 'cancelled'/);
+  assert.equal((await call('GET', '/medical_records/all?status=cancelled')).status, 200);
+  const cancelledList = calls.findLast((c) => c.sql?.includes('SELECT r.* FROM'));
+  assert.doesNotMatch(cancelledList.sql, /r\.status <> 'cancelled'/);
+  assert.equal((await call('GET', '/medical_records/patients/3/history')).status, 200);
+  const historyQuery = calls.findLast((c) => c.sql?.includes('SELECT r.* FROM'));
+  assert.match(historyQuery.sql, /r\.status <> 'cancelled'/);
   assert.equal((await call('GET', '/medical_records/all?status=pending&patient_id=3')).status, 200);
   assert.deepEqual(pair(await call('GET', '/doctor/patients/search?gender=zzz')), [400, pc('2003')]);
   assert.deepEqual(pair(await call('GET', '/doctor/patients/search?min_year=2000&max_year=1990')), [400, pc('2003')]);
@@ -140,18 +150,18 @@ test('PATCH status only cancels; owner may cancel a pending record, others get 3
   assert.deepEqual(pair(await cancelled('PATCH', '/medical_records/5/status', { status: 'cancelled' }, 'patient')), [409, pc('4009')]);
 });
 
-test('delete is admin-only, removes the subtype first and maps RESTRICT to 409', async (t) => {
+test('delete is admin-only soft-cancel via fn_huy_ho_so with actor and optional reason', async (t) => {
   const plain = setup();
   const call = await serve(t, plain.app);
-  assert.deepEqual((await call('DELETE', '/medical_records/5')).body, { code: pc('1000'), message: 'OK', data: {} });
-  assert.deepEqual(plain.calls.filter(({ sql }) => sql?.startsWith('DELETE')).map(({ sql }) => sql.match(/public\.(\w+)/)[1]), ['benhanmaydayman', 'hosobenhan']);
+  assert.deepEqual((await call('DELETE', '/medical_records/5', { reason: 'Tao nham ho so' })).body, { code: pc('1000'), message: 'OK', data: {} });
+  assert.equal(plain.calls.some(({ sql }) => sql?.startsWith('DELETE')), false);
+  const cancelCall = plain.calls.find(({ sql }) => sql?.includes('fn_huy_ho_so'));
+  assert.ok(cancelCall);
+  assert.deepEqual(cancelCall.values, ['5', '2', 'Tao nham ho so']);
   assert.ok(plain.calls.some((entry) => entry.authorize === 'accounts.write'));
-  for (const code of ['23503', '23001']) {
-    const blocked = setup({ fail: { prefix: 'DELETE FROM public.hosobenhan', code } });
-    const response = await (await serve(t, blocked.app))('DELETE', '/medical_records/5');
-    assert.deepEqual(pair(response), [409, pc('2003')]);
-    assert.doesNotMatch(JSON.stringify(response.body), /synthetic/);
-  }
+  const already = await serve(t, setup({ lockRow: { id: '5', patient_id: '3', kind: 'MAN', status: 'cancelled', has_visit: false } }).app);
+  assert.deepEqual(pair(await already('DELETE', '/medical_records/5')), [409, pc('4009')]);
+  assert.deepEqual(pair(await call('DELETE', '/medical_records/5', { unknown: 1 })), [400, pc('2003')]);
   assert.deepEqual(pair(await (await serve(t, setup({ lockRow: null }).app))('DELETE', '/medical_records/5')), [404, pc('4001')]);
 });
 

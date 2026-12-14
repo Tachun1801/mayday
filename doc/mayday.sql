@@ -1249,9 +1249,15 @@ END) STORED,
     tien_su_gia_dinh text,
     tien_su_gia_dinh_ghi_ro text,
     da_dieu_tri_truoc_kham boolean,
+    thoi_diem_huy timestamp with time zone,
+    ma_nguoi_huy bigint,
+    ly_do_huy text,
     CONSTRAINT ck_hoso_giadinh_detail CHECK ((((NOT (tien_su_gia_dinh IS DISTINCT FROM 'Co'::text)) AND (tien_su_gia_dinh_ghi_ro IS NOT NULL) AND (btrim(tien_su_gia_dinh_ghi_ro) <> ''::text)) OR ((NOT (NOT (tien_su_gia_dinh IS DISTINCT FROM 'Co'::text))) AND (tien_su_gia_dinh_ghi_ro IS NULL)))),
+    CONSTRAINT ck_hosobenhan_huy CHECK (((thoi_diem_huy IS NULL) OR (trang_thai = 'cancelled'::text))),
+    CONSTRAINT ck_hosobenhan_huy_chi_tiet CHECK ((((ma_nguoi_huy IS NULL) AND (ly_do_huy IS NULL)) OR (thoi_diem_huy IS NOT NULL))),
     CONSTRAINT ck_hosobenhan_ket_qua CHECK ((ket_qua_dieu_tri_bao_hiem = ANY (ARRAY['Khoi benh'::text, 'Do'::text, 'Khong do'::text, 'Nang hon'::text, 'Chet'::text, 'Bien chung'::text]))),
     CONSTRAINT ck_hosobenhan_loai CHECK ((loai_benh_an = ANY (ARRAY['CAP'::text, 'MAN'::text]))),
+    CONSTRAINT ck_hosobenhan_ly_do_huy CHECK ((btrim(ly_do_huy) <> ''::text)),
     CONSTRAINT ck_hosobenhan_ngay_dieu_tri CHECK ((ngay_ket_thuc_dieu_tri_ngoai_tru >= ngay_bat_dau_dieu_tri_ngoai_tru)),
     CONSTRAINT ck_hosobenhan_thoi_gian CHECK (((thoi_gian_khoi_phat_tuan >= (0)::numeric) AND (thoi_gian_khoi_phat_tuan < 'Infinity'::numeric))),
     CONSTRAINT ck_hosobenhan_tien_su_gia_dinh CHECK ((tien_su_gia_dinh = ANY (ARRAY['Co'::text, 'Khong'::text, 'Khong ro'::text]))),
@@ -5008,3 +5014,635 @@ ALTER TABLE ONLY public.refreshtoken
 
 \unrestrict jkmOIwIdfBxOuYMZSSMQdQnZb35u9nKnd583E33RiJeX4bX5w4KW687fIVYx2Lt
 
+
+ALTER TABLE ONLY public.hosobenhan
+    ADD CONSTRAINT fk_hosobenhan_nguoi_huy FOREIGN KEY (ma_nguoi_huy) REFERENCES public.nguoi(ma_nguoi) ON DELETE RESTRICT;
+
+--
+-- Schema update synced read-only from shared PostgreSQL (62 tables, 6 views)
+--
+
+CREATE TABLE public.cauhoi (
+    ma_cau_hoi bigint NOT NULL,
+    ma_mau bigint NOT NULL,
+    ma_phan bigint NOT NULL,
+    ma_code character varying(50) NOT NULL,
+    noi_dung text NOT NULL,
+    loai_cau_hoi character varying(20) NOT NULL,
+    bat_buoc boolean DEFAULT true NOT NULL,
+    thu_tu integer NOT NULL,
+    don_vi character varying(30),
+    gia_tri_nho_nhat numeric,
+    gia_tri_lon_nhat numeric,
+    ma_cau_hoi_cha bigint,
+    dieu_kien_hien_thi jsonb,
+    CONSTRAINT ck_cau_hoi_cha CHECK (ma_cau_hoi_cha <> ma_cau_hoi),
+    CONSTRAINT ck_cau_hoi_code CHECK (ma_code::text ~ '^[A-Z0-9_]+$'::text),
+    CONSTRAINT ck_cau_hoi_dieu_kien CHECK (dieu_kien_hien_thi IS NULL OR ma_cau_hoi_cha IS NOT NULL AND jsonb_typeof(dieu_kien_hien_thi) = 'object'::text),
+    CONSTRAINT ck_cau_hoi_don_vi CHECK (btrim(don_vi::text) <> ''::text),
+    CONSTRAINT ck_cau_hoi_khoang_so CHECK (gia_tri_nho_nhat IS NULL AND gia_tri_lon_nhat IS NULL AND don_vi IS NULL OR loai_cau_hoi::text = 'SO'::text),
+    CONSTRAINT ck_cau_hoi_loai CHECK (loai_cau_hoi::text = ANY (ARRAY['CHU'::character varying, 'SO'::character varying, 'NGAY'::character varying, 'CO_KHONG'::character varying, 'CHON_MOT'::character varying, 'CHON_NHIEU'::character varying]::text[])),
+    CONSTRAINT ck_cau_hoi_min_max CHECK (gia_tri_nho_nhat <= gia_tri_lon_nhat),
+    CONSTRAINT ck_cau_hoi_noi_dung CHECK (btrim(noi_dung) <> ''::text),
+    CONSTRAINT ck_cau_hoi_thu_tu CHECK (thu_tu >= 1)
+);
+
+ALTER TABLE public.cauhoi ALTER COLUMN ma_cau_hoi ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.cauhoi_ma_cau_hoi_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.cautraloi (
+    ma_cau_tra_loi bigint NOT NULL,
+    ma_phieu bigint NOT NULL,
+    ma_mau bigint NOT NULL,
+    ma_cau_hoi bigint NOT NULL,
+    loai_cau_hoi character varying(20) NOT NULL,
+    gia_tri_chu text,
+    gia_tri_so numeric,
+    gia_tri_ngay date,
+    gia_tri_co_khong boolean,
+    ma_lua_chon bigint,
+    thoi_diem_cap_nhat timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_cau_tra_loi_gia_tri CHECK (num_nonnulls(gia_tri_chu, gia_tri_so, gia_tri_ngay, gia_tri_co_khong, ma_lua_chon) =
+CASE
+    WHEN loai_cau_hoi::text = 'CHON_NHIEU'::text THEN 0
+    ELSE 1
+END AND
+CASE loai_cau_hoi
+    WHEN 'CHU'::text THEN gia_tri_chu IS NOT NULL AND btrim(gia_tri_chu) <> ''::text
+    WHEN 'SO'::text THEN gia_tri_so IS NOT NULL AND gia_tri_so > '-Infinity'::numeric AND gia_tri_so < 'Infinity'::numeric
+    WHEN 'NGAY'::text THEN gia_tri_ngay IS NOT NULL
+    WHEN 'CO_KHONG'::text THEN gia_tri_co_khong IS NOT NULL
+    WHEN 'CHON_MOT'::text THEN ma_lua_chon IS NOT NULL
+    WHEN 'CHON_NHIEU'::text THEN true
+    ELSE false
+END)
+);
+
+ALTER TABLE public.cautraloi ALTER COLUMN ma_cau_tra_loi ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.cautraloi_ma_cau_tra_loi_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.cautraloiluachon (
+    ma_cau_tra_loi bigint NOT NULL,
+    ma_cau_hoi bigint NOT NULL,
+    loai_cau_hoi character varying(20) DEFAULT 'CHON_NHIEU'::character varying NOT NULL,
+    ma_lua_chon bigint NOT NULL,
+    CONSTRAINT ck_ctllc_loai CHECK (loai_cau_hoi::text = 'CHON_NHIEU'::text)
+);
+
+CREATE TABLE public.chidinhcanlamsang (
+    ma_chi_dinh bigint NOT NULL,
+    ma_phien_kham bigint NOT NULL,
+    ma_bac_si bigint NOT NULL,
+    muc_do_uu_tien character varying(10) DEFAULT 'THUONG'::character varying NOT NULL,
+    ly_do_chi_dinh text,
+    ghi_chu text,
+    trang_thai character varying(20) DEFAULT 'CHO_KET_QUA'::character varying NOT NULL,
+    thoi_diem_chi_dinh timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_cap_nhat timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_huy timestamp with time zone,
+    ma_nguoi_huy bigint,
+    ly_do_huy text,
+    CONSTRAINT ck_cdcls_ghi_chu CHECK (btrim(ghi_chu) <> ''::text),
+    CONSTRAINT ck_cdcls_huy CHECK (trang_thai::text = 'HUY'::text AND thoi_diem_huy >= thoi_diem_chi_dinh AND ma_nguoi_huy IS NOT NULL OR trang_thai::text <> 'HUY'::text AND thoi_diem_huy IS NULL AND ma_nguoi_huy IS NULL AND ly_do_huy IS NULL),
+    CONSTRAINT ck_cdcls_ly_do CHECK (btrim(ly_do_chi_dinh) <> ''::text),
+    CONSTRAINT ck_cdcls_ly_do_huy CHECK (btrim(ly_do_huy) <> ''::text),
+    CONSTRAINT ck_cdcls_thoi_gian CHECK (thoi_diem_cap_nhat >= thoi_diem_chi_dinh),
+    CONSTRAINT ck_cdcls_trang_thai CHECK (trang_thai::text = ANY (ARRAY['CHO_KET_QUA'::character varying, 'MOT_PHAN'::character varying, 'HOAN_THANH'::character varying, 'HUY'::character varying]::text[])),
+    CONSTRAINT ck_cdcls_uu_tien CHECK (muc_do_uu_tien::text = ANY (ARRAY['THUONG'::character varying, 'KHAN'::character varying]::text[]))
+);
+
+ALTER TABLE public.chidinhcanlamsang ALTER COLUMN ma_chi_dinh ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.chidinhcanlamsang_ma_chi_dinh_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.chitietchidinhcanlamsang (
+    ma_chi_tiet bigint NOT NULL,
+    ma_chi_dinh bigint NOT NULL,
+    ma_can_lam_sang character varying(30) NOT NULL,
+    trang_thai character varying(20) DEFAULT 'CHO_KET_QUA'::character varying NOT NULL,
+    ma_ket_qua_can_lam_sang bigint,
+    thoi_diem_co_ket_qua timestamp with time zone,
+    ghi_chu text,
+    CONSTRAINT ck_ctcdcls_ghi_chu CHECK (btrim(ghi_chu) <> ''::text),
+    CONSTRAINT ck_ctcdcls_ket_qua CHECK (trang_thai::text = 'CO_KET_QUA'::text AND ma_ket_qua_can_lam_sang IS NOT NULL AND thoi_diem_co_ket_qua IS NOT NULL OR trang_thai::text <> 'CO_KET_QUA'::text AND ma_ket_qua_can_lam_sang IS NULL AND thoi_diem_co_ket_qua IS NULL),
+    CONSTRAINT ck_ctcdcls_trang_thai CHECK (trang_thai::text = ANY (ARRAY['CHO_KET_QUA'::character varying, 'CO_KET_QUA'::character varying, 'HUY'::character varying]::text[]))
+);
+
+ALTER TABLE public.chitietchidinhcanlamsang ALTER COLUMN ma_chi_tiet ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.chitietchidinhcanlamsang_ma_chi_tiet_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.danhmuccanlamsang (
+    ma_can_lam_sang character varying(30) NOT NULL,
+    ten character varying(200) NOT NULL,
+    nhom character varying(100),
+    pham_vi character varying(6) DEFAULT 'CA_HAI'::character varying NOT NULL,
+    cot_ket_qua text[],
+    dang_su_dung boolean DEFAULT true NOT NULL,
+    mo_ta text,
+    CONSTRAINT ck_dmcls_ma CHECK (ma_can_lam_sang::text ~ '^[A-Z0-9_]+$'::text),
+    CONSTRAINT ck_dmcls_nhom CHECK (btrim(nhom::text) <> ''::text),
+    CONSTRAINT ck_dmcls_pham_vi CHECK (pham_vi::text = ANY (ARRAY['CAP'::character varying, 'MAN'::character varying, 'CA_HAI'::character varying]::text[])),
+    CONSTRAINT ck_dmcls_ten CHECK (btrim(ten::text) <> ''::text)
+);
+
+CREATE TABLE public.danhmucloaimau (
+    ma_loai_mau character varying(30) NOT NULL,
+    ten_loai character varying(150) NOT NULL,
+    mo_ta text,
+    CONSTRAINT ck_danh_muc_loai_mau_ma CHECK (ma_loai_mau::text ~ '^[A-Z0-9_]+$'::text),
+    CONSTRAINT ck_danh_muc_loai_mau_ten CHECK (btrim(ten_loai::text) <> ''::text)
+);
+
+CREATE TABLE public.danhmucloaithongbao (
+    ma_loai_thong_bao character varying(30) NOT NULL,
+    ten_loai character varying(150) NOT NULL,
+    mo_ta text,
+    CONSTRAINT ck_danh_muc_loai_thong_bao_ma CHECK (ma_loai_thong_bao::text ~ '^[A-Z0-9_]+$'::text),
+    CONSTRAINT ck_danh_muc_loai_thong_bao_ten CHECK (btrim(ten_loai::text) <> ''::text)
+);
+
+CREATE TABLE public.luachon (
+    ma_lua_chon bigint NOT NULL,
+    ma_cau_hoi bigint NOT NULL,
+    loai_cau_hoi character varying(20) NOT NULL,
+    ma_code character varying(50) NOT NULL,
+    noi_dung text NOT NULL,
+    thu_tu integer NOT NULL,
+    CONSTRAINT ck_lua_chon_code CHECK (ma_code::text ~ '^[A-Z0-9_]+$'::text),
+    CONSTRAINT ck_lua_chon_loai CHECK (loai_cau_hoi::text = ANY (ARRAY['CHON_MOT'::character varying, 'CHON_NHIEU'::character varying]::text[])),
+    CONSTRAINT ck_lua_chon_noi_dung CHECK (btrim(noi_dung) <> ''::text),
+    CONSTRAINT ck_lua_chon_thu_tu CHECK (thu_tu >= 1)
+);
+
+ALTER TABLE public.luachon ALTER COLUMN ma_lua_chon ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.luachon_ma_lua_chon_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.makhoiphuc (
+    ma_khoi_phuc bigint NOT NULL,
+    ma_tai_khoan bigint NOT NULL,
+    ma_hash bytea NOT NULL,
+    kenh_gui character varying(10) NOT NULL,
+    dia_chi_nhan character varying(255) NOT NULL,
+    dia_chi_ip inet,
+    thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_het_han timestamp with time zone NOT NULL,
+    so_lan_nhap_sai smallint DEFAULT 0 NOT NULL,
+    thoi_diem_su_dung timestamp with time zone,
+    thoi_diem_vo_hieu timestamp with time zone,
+    ly_do_vo_hieu text,
+    CONSTRAINT ck_ma_khoi_phuc_dia_chi CHECK (kenh_gui::text = 'SMS'::text AND dia_chi_nhan::text ~ '^[0-9]{10}$'::text OR kenh_gui::text = 'EMAIL'::text AND dia_chi_nhan::text ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'::text),
+    CONSTRAINT ck_ma_khoi_phuc_hash CHECK (octet_length(ma_hash) = 32),
+    CONSTRAINT ck_ma_khoi_phuc_het_han CHECK (thoi_diem_het_han > thoi_diem_tao),
+    CONSTRAINT ck_ma_khoi_phuc_kenh CHECK (kenh_gui::text = ANY (ARRAY['SMS'::character varying, 'EMAIL'::character varying]::text[])),
+    CONSTRAINT ck_ma_khoi_phuc_ly_do CHECK (ly_do_vo_hieu = ANY (ARRAY['CAP_MA_MOI'::text, 'NHAP_SAI_QUA_SO_LAN'::text])),
+    CONSTRAINT ck_ma_khoi_phuc_nhap_sai CHECK (so_lan_nhap_sai >= 0 AND so_lan_nhap_sai <= 5),
+    CONSTRAINT ck_ma_khoi_phuc_su_dung CHECK (thoi_diem_su_dung >= thoi_diem_tao),
+    CONSTRAINT ck_ma_khoi_phuc_vo_hieu CHECK (thoi_diem_vo_hieu IS NULL AND ly_do_vo_hieu IS NULL OR thoi_diem_vo_hieu IS NOT NULL AND ly_do_vo_hieu IS NOT NULL AND thoi_diem_vo_hieu >= thoi_diem_tao AND thoi_diem_su_dung IS NULL)
+);
+
+ALTER TABLE public.makhoiphuc ALTER COLUMN ma_khoi_phuc ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.makhoiphuc_ma_khoi_phuc_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.maubieu (
+    ma_mau bigint NOT NULL,
+    ma_code character varying(50) NOT NULL,
+    phien_ban integer DEFAULT 1 NOT NULL,
+    loai_mau character varying(30) NOT NULL,
+    ten_mau character varying(200) NOT NULL,
+    mo_ta text,
+    trang_thai character varying(20) DEFAULT 'NHAP'::character varying NOT NULL,
+    ma_nguoi_tao bigint,
+    thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_cap_nhat timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_phat_hanh timestamp with time zone,
+    CONSTRAINT ck_mau_bieu_code CHECK (ma_code::text ~ '^[A-Z0-9_]+$'::text),
+    CONSTRAINT ck_mau_bieu_phat_hanh CHECK (trang_thai::text = 'NHAP'::text AND thoi_diem_phat_hanh IS NULL OR trang_thai::text <> 'NHAP'::text AND thoi_diem_phat_hanh >= thoi_diem_tao),
+    CONSTRAINT ck_mau_bieu_phien_ban CHECK (phien_ban >= 1),
+    CONSTRAINT ck_mau_bieu_ten CHECK (btrim(ten_mau::text) <> ''::text),
+    CONSTRAINT ck_mau_bieu_thoi_gian CHECK (thoi_diem_cap_nhat >= thoi_diem_tao),
+    CONSTRAINT ck_mau_bieu_trang_thai CHECK (trang_thai::text = ANY (ARRAY['NHAP'::character varying, 'DANG_DUNG'::character varying, 'NGUNG_DUNG'::character varying]::text[]))
+);
+
+ALTER TABLE public.maubieu ALTER COLUMN ma_mau ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.maubieu_ma_mau_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.phanmau (
+    ma_phan bigint NOT NULL,
+    ma_mau bigint NOT NULL,
+    tieu_de character varying(200) NOT NULL,
+    mo_ta text,
+    thu_tu integer NOT NULL,
+    CONSTRAINT ck_phan_mau_thu_tu CHECK (thu_tu >= 1),
+    CONSTRAINT ck_phan_mau_tieu_de CHECK (btrim(tieu_de::text) <> ''::text)
+);
+
+ALTER TABLE public.phanmau ALTER COLUMN ma_phan ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.phanmau_ma_phan_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.phieuphanloai (
+    ma_phieu bigint NOT NULL,
+    loai_mau character varying(30) GENERATED ALWAYS AS ('PHAN_LOAI'::character varying(30)) STORED,
+    ket_qua_goi_y character varying(3) NOT NULL,
+    phien_ban_quy_tac character varying(30) NOT NULL,
+    thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    ma_nguoi_xac_nhan bigint,
+    thoi_diem_xac_nhan timestamp with time zone,
+    CONSTRAINT ck_phieu_phan_loai_ket_qua CHECK (ket_qua_goi_y::text = ANY (ARRAY['CAP'::character varying, 'MAN'::character varying]::text[])),
+    CONSTRAINT ck_phieu_phan_loai_quy_tac CHECK (btrim(phien_ban_quy_tac::text) <> ''::text),
+    CONSTRAINT ck_phieu_phan_loai_xac_nhan CHECK (ma_nguoi_xac_nhan IS NULL AND thoi_diem_xac_nhan IS NULL OR ma_nguoi_xac_nhan IS NOT NULL AND thoi_diem_xac_nhan >= thoi_diem_tao)
+);
+
+CREATE TABLE public.phieutraloi (
+    ma_phieu bigint NOT NULL,
+    ma_mau bigint NOT NULL,
+    loai_mau character varying(30) NOT NULL,
+    ma_benh_nhan bigint,
+    ma_ho_so bigint,
+    ma_nguoi_tra_loi bigint,
+    trang_thai character varying(20) DEFAULT 'DANG_TRA_LOI'::character varying NOT NULL,
+    thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_nop timestamp with time zone,
+    ma_subtype_phan_loai bigint GENERATED ALWAYS AS (
+CASE
+    WHEN (((loai_mau)::text = 'PHAN_LOAI'::text) AND ((trang_thai)::text = 'DA_NOP'::text)) THEN ma_phieu
+    ELSE NULL::bigint
+END) STORED,
+    CONSTRAINT ck_phieu_tra_loi_ho_so CHECK (ma_ho_so IS NULL OR ma_benh_nhan IS NOT NULL),
+    CONSTRAINT ck_phieu_tra_loi_nop CHECK (trang_thai::text = 'DANG_TRA_LOI'::text AND thoi_diem_nop IS NULL OR trang_thai::text = 'DA_NOP'::text AND thoi_diem_nop >= thoi_diem_tao),
+    CONSTRAINT ck_phieu_tra_loi_trang_thai CHECK (trang_thai::text = ANY (ARRAY['DANG_TRA_LOI'::character varying, 'DA_NOP'::character varying]::text[]))
+);
+
+ALTER TABLE public.phieutraloi ALTER COLUMN ma_phieu ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.phieutraloi_ma_phieu_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.thietbinhanthongbao (
+    ma_thiet_bi bigint NOT NULL,
+    ma_tai_khoan bigint NOT NULL,
+    ma_phien_dang_nhap bigint,
+    ma_ung_dung character varying(50) NOT NULL,
+    nha_cung_cap character varying(10) NOT NULL,
+    nen_tang character varying(10),
+    token text NOT NULL,
+    du_lieu_bo_sung jsonb,
+    thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_cap_nhat timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_vo_hieu timestamp with time zone,
+    ly_do_vo_hieu text,
+    CONSTRAINT ck_tbntb_cap_nhat CHECK (thoi_diem_cap_nhat >= thoi_diem_tao),
+    CONSTRAINT ck_tbntb_du_lieu CHECK (jsonb_typeof(du_lieu_bo_sung) = 'object'::text),
+    CONSTRAINT ck_tbntb_ly_do CHECK (ly_do_vo_hieu = ANY (ARRAY['DANG_XUAT'::text, 'THU_HOI_PHIEN'::text, 'KHOA_TAI_KHOAN'::text, 'TOKEN_HET_HIEU_LUC'::text, 'CHUYEN_TAI_KHOAN'::text, 'NGUOI_DUNG_TAT'::text])),
+    CONSTRAINT ck_tbntb_nen_tang CHECK (nen_tang::text = ANY (ARRAY['ANDROID'::character varying, 'IOS'::character varying, 'WEB'::character varying]::text[])),
+    CONSTRAINT ck_tbntb_nha_cung_cap CHECK (nha_cung_cap::text = ANY (ARRAY['FCM'::character varying, 'APNS'::character varying, 'WEB_PUSH'::character varying]::text[])),
+    CONSTRAINT ck_tbntb_token CHECK (btrim(token) <> ''::text AND length(token) <= 1024),
+    CONSTRAINT ck_tbntb_ung_dung CHECK (ma_ung_dung::text ~ '^[A-Z0-9_]+$'::text),
+    CONSTRAINT ck_tbntb_vo_hieu CHECK (thoi_diem_vo_hieu IS NULL AND ly_do_vo_hieu IS NULL OR thoi_diem_vo_hieu IS NOT NULL AND ly_do_vo_hieu IS NOT NULL AND thoi_diem_vo_hieu >= thoi_diem_tao)
+);
+
+ALTER TABLE public.thietbinhanthongbao ALTER COLUMN ma_thiet_bi ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.thietbinhanthongbao_ma_thiet_bi_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE public.thongbao (
+    ma_thong_bao bigint NOT NULL,
+    ma_tai_khoan bigint NOT NULL,
+    ma_loai_thong_bao character varying(30) NOT NULL,
+    ma_ung_dung character varying(50),
+    tieu_de character varying(200) NOT NULL,
+    noi_dung text,
+    du_lieu jsonb,
+    thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    thoi_diem_doc timestamp with time zone,
+    thoi_diem_xoa timestamp with time zone,
+    CONSTRAINT ck_thong_bao_doc CHECK (thoi_diem_doc >= thoi_diem_tao),
+    CONSTRAINT ck_thong_bao_du_lieu CHECK (jsonb_typeof(du_lieu) = 'object'::text),
+    CONSTRAINT ck_thong_bao_tieu_de CHECK (btrim(tieu_de::text) <> ''::text),
+    CONSTRAINT ck_thong_bao_ung_dung CHECK (ma_ung_dung::text ~ '^[A-Z0-9_]+$'::text),
+    CONSTRAINT ck_thong_bao_xoa CHECK (thoi_diem_xoa >= thoi_diem_tao)
+);
+
+ALTER TABLE public.thongbao ALTER COLUMN ma_thong_bao ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.thongbao_ma_thong_bao_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+ALTER TABLE ONLY public.cauhoi
+    ADD CONSTRAINT pk_cau_hoi PRIMARY KEY (ma_cau_hoi);
+
+ALTER TABLE ONLY public.cauhoi
+    ADD CONSTRAINT uq_cau_hoi_code UNIQUE (ma_mau, ma_code);
+
+ALTER TABLE ONLY public.cauhoi
+    ADD CONSTRAINT uq_cau_hoi_loai UNIQUE (ma_cau_hoi, loai_cau_hoi);
+
+ALTER TABLE ONLY public.cauhoi
+    ADD CONSTRAINT uq_cau_hoi_mau UNIQUE (ma_cau_hoi, ma_mau);
+
+ALTER TABLE ONLY public.cauhoi
+    ADD CONSTRAINT uq_cau_hoi_mau_loai UNIQUE (ma_cau_hoi, ma_mau, loai_cau_hoi);
+
+ALTER TABLE ONLY public.cauhoi
+    ADD CONSTRAINT uq_cau_hoi_thu_tu UNIQUE (ma_phan, thu_tu) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY public.cautraloi
+    ADD CONSTRAINT pk_cau_tra_loi PRIMARY KEY (ma_cau_tra_loi);
+
+ALTER TABLE ONLY public.cautraloi
+    ADD CONSTRAINT uq_cau_tra_loi_loai UNIQUE (ma_cau_tra_loi, ma_cau_hoi, loai_cau_hoi);
+
+ALTER TABLE ONLY public.cautraloi
+    ADD CONSTRAINT uq_cau_tra_loi_phieu_cau_hoi UNIQUE (ma_phieu, ma_cau_hoi);
+
+ALTER TABLE ONLY public.cautraloiluachon
+    ADD CONSTRAINT pk_cau_tra_loi_lua_chon PRIMARY KEY (ma_cau_tra_loi, ma_lua_chon);
+
+ALTER TABLE ONLY public.chidinhcanlamsang
+    ADD CONSTRAINT pk_chi_dinh_cls PRIMARY KEY (ma_chi_dinh);
+
+ALTER TABLE ONLY public.chitietchidinhcanlamsang
+    ADD CONSTRAINT pk_ct_chi_dinh_cls PRIMARY KEY (ma_chi_tiet);
+
+ALTER TABLE ONLY public.chitietchidinhcanlamsang
+    ADD CONSTRAINT uq_ctcdcls_muc UNIQUE (ma_chi_dinh, ma_can_lam_sang);
+
+ALTER TABLE ONLY public.danhmuccanlamsang
+    ADD CONSTRAINT pk_danh_muc_can_lam_sang PRIMARY KEY (ma_can_lam_sang);
+
+ALTER TABLE ONLY public.danhmucloaimau
+    ADD CONSTRAINT pk_danh_muc_loai_mau PRIMARY KEY (ma_loai_mau);
+
+ALTER TABLE ONLY public.danhmucloaithongbao
+    ADD CONSTRAINT pk_danh_muc_loai_thong_bao PRIMARY KEY (ma_loai_thong_bao);
+
+ALTER TABLE ONLY public.luachon
+    ADD CONSTRAINT pk_lua_chon PRIMARY KEY (ma_lua_chon);
+
+ALTER TABLE ONLY public.luachon
+    ADD CONSTRAINT uq_lua_chon_cau_hoi UNIQUE (ma_lua_chon, ma_cau_hoi);
+
+ALTER TABLE ONLY public.luachon
+    ADD CONSTRAINT uq_lua_chon_code UNIQUE (ma_cau_hoi, ma_code);
+
+ALTER TABLE ONLY public.luachon
+    ADD CONSTRAINT uq_lua_chon_thu_tu UNIQUE (ma_cau_hoi, thu_tu) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY public.makhoiphuc
+    ADD CONSTRAINT pk_ma_khoi_phuc PRIMARY KEY (ma_khoi_phuc);
+
+ALTER TABLE ONLY public.maubieu
+    ADD CONSTRAINT pk_mau_bieu PRIMARY KEY (ma_mau);
+
+ALTER TABLE ONLY public.maubieu
+    ADD CONSTRAINT uq_mau_bieu_loai UNIQUE (ma_mau, loai_mau);
+
+ALTER TABLE ONLY public.maubieu
+    ADD CONSTRAINT uq_mau_bieu_phien_ban UNIQUE (ma_code, phien_ban);
+
+ALTER TABLE ONLY public.phanmau
+    ADD CONSTRAINT pk_phan_mau PRIMARY KEY (ma_phan);
+
+ALTER TABLE ONLY public.phanmau
+    ADD CONSTRAINT uq_phan_mau_mau UNIQUE (ma_phan, ma_mau);
+
+ALTER TABLE ONLY public.phanmau
+    ADD CONSTRAINT uq_phan_mau_thu_tu UNIQUE (ma_mau, thu_tu) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY public.phieuphanloai
+    ADD CONSTRAINT pk_phieu_phan_loai PRIMARY KEY (ma_phieu);
+
+ALTER TABLE ONLY public.phieutraloi
+    ADD CONSTRAINT pk_phieu_tra_loi PRIMARY KEY (ma_phieu);
+
+ALTER TABLE ONLY public.phieutraloi
+    ADD CONSTRAINT uq_phieu_tra_loi_loai UNIQUE (ma_phieu, loai_mau);
+
+ALTER TABLE ONLY public.phieutraloi
+    ADD CONSTRAINT uq_phieu_tra_loi_mau UNIQUE (ma_phieu, ma_mau);
+
+ALTER TABLE ONLY public.thietbinhanthongbao
+    ADD CONSTRAINT pk_thiet_bi_nhan_thong_bao PRIMARY KEY (ma_thiet_bi);
+
+ALTER TABLE ONLY public.thongbao
+    ADD CONSTRAINT pk_thong_bao PRIMARY KEY (ma_thong_bao);
+
+ALTER TABLE ONLY public.cauhoi
+    ADD CONSTRAINT fk_cau_hoi_cha FOREIGN KEY (ma_cau_hoi_cha, ma_mau) REFERENCES cauhoi(ma_cau_hoi, ma_mau) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.cauhoi
+    ADD CONSTRAINT fk_cau_hoi_phan FOREIGN KEY (ma_phan, ma_mau) REFERENCES phanmau(ma_phan, ma_mau) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.cautraloi
+    ADD CONSTRAINT fk_cau_tra_loi_cau_hoi FOREIGN KEY (ma_cau_hoi, ma_mau, loai_cau_hoi) REFERENCES cauhoi(ma_cau_hoi, ma_mau, loai_cau_hoi) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.cautraloi
+    ADD CONSTRAINT fk_cau_tra_loi_lua_chon FOREIGN KEY (ma_lua_chon, ma_cau_hoi) REFERENCES luachon(ma_lua_chon, ma_cau_hoi) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.cautraloi
+    ADD CONSTRAINT fk_cau_tra_loi_phieu FOREIGN KEY (ma_phieu, ma_mau) REFERENCES phieutraloi(ma_phieu, ma_mau) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.cautraloiluachon
+    ADD CONSTRAINT fk_ctllc_cau_tra_loi FOREIGN KEY (ma_cau_tra_loi, ma_cau_hoi, loai_cau_hoi) REFERENCES cautraloi(ma_cau_tra_loi, ma_cau_hoi, loai_cau_hoi) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.cautraloiluachon
+    ADD CONSTRAINT fk_ctllc_lua_chon FOREIGN KEY (ma_lua_chon, ma_cau_hoi) REFERENCES luachon(ma_lua_chon, ma_cau_hoi) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.chidinhcanlamsang
+    ADD CONSTRAINT fk_cdcls_bac_si FOREIGN KEY (ma_bac_si) REFERENCES nhanvien(ma_nhan_vien) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.chidinhcanlamsang
+    ADD CONSTRAINT fk_cdcls_nguoi_huy FOREIGN KEY (ma_nguoi_huy) REFERENCES nguoi(ma_nguoi) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.chidinhcanlamsang
+    ADD CONSTRAINT fk_cdcls_phien_kham FOREIGN KEY (ma_phien_kham) REFERENCES phienkham(ma_phien_kham) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.chitietchidinhcanlamsang
+    ADD CONSTRAINT fk_ctcdcls_chi_dinh FOREIGN KEY (ma_chi_dinh) REFERENCES chidinhcanlamsang(ma_chi_dinh) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.chitietchidinhcanlamsang
+    ADD CONSTRAINT fk_ctcdcls_danh_muc FOREIGN KEY (ma_can_lam_sang) REFERENCES danhmuccanlamsang(ma_can_lam_sang) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.chitietchidinhcanlamsang
+    ADD CONSTRAINT fk_ctcdcls_ket_qua FOREIGN KEY (ma_ket_qua_can_lam_sang) REFERENCES ketquacanlamsang(ma_ket_qua_can_lam_sang) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.luachon
+    ADD CONSTRAINT fk_lua_chon_cau_hoi FOREIGN KEY (ma_cau_hoi, loai_cau_hoi) REFERENCES cauhoi(ma_cau_hoi, loai_cau_hoi) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.makhoiphuc
+    ADD CONSTRAINT fk_ma_khoi_phuc_tai_khoan FOREIGN KEY (ma_tai_khoan) REFERENCES taikhoan(ma_tai_khoan) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.maubieu
+    ADD CONSTRAINT fk_mau_bieu_loai FOREIGN KEY (loai_mau) REFERENCES danhmucloaimau(ma_loai_mau) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.maubieu
+    ADD CONSTRAINT fk_mau_bieu_nguoi_tao FOREIGN KEY (ma_nguoi_tao) REFERENCES nguoi(ma_nguoi) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.phanmau
+    ADD CONSTRAINT fk_phan_mau_mau FOREIGN KEY (ma_mau) REFERENCES maubieu(ma_mau) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.phieuphanloai
+    ADD CONSTRAINT fk_phieu_phan_loai_nguoi_xac_nhan FOREIGN KEY (ma_nguoi_xac_nhan) REFERENCES nhanvien(ma_nhan_vien) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.phieuphanloai
+    ADD CONSTRAINT fk_phieu_phan_loai_phieu FOREIGN KEY (ma_phieu, loai_mau) REFERENCES phieutraloi(ma_phieu, loai_mau) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.phieutraloi
+    ADD CONSTRAINT fk_phieu_tra_loi_benh_nhan FOREIGN KEY (ma_benh_nhan) REFERENCES benhnhan(ma_benh_nhan) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.phieutraloi
+    ADD CONSTRAINT fk_phieu_tra_loi_ho_so FOREIGN KEY (ma_ho_so, ma_benh_nhan) REFERENCES hosobenhan(ma_ho_so, ma_benh_nhan) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.phieutraloi
+    ADD CONSTRAINT fk_phieu_tra_loi_mau FOREIGN KEY (ma_mau, loai_mau) REFERENCES maubieu(ma_mau, loai_mau) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.phieutraloi
+    ADD CONSTRAINT fk_phieu_tra_loi_nguoi_tra_loi FOREIGN KEY (ma_nguoi_tra_loi) REFERENCES nguoi(ma_nguoi) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.phieutraloi
+    ADD CONSTRAINT fk_phieu_tra_loi_phan_loai FOREIGN KEY (ma_subtype_phan_loai) REFERENCES phieuphanloai(ma_phieu) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY public.thietbinhanthongbao
+    ADD CONSTRAINT fk_tbntb_phien FOREIGN KEY (ma_phien_dang_nhap, ma_tai_khoan) REFERENCES phiendangnhap(ma_phien_dang_nhap, ma_tai_khoan) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.thietbinhanthongbao
+    ADD CONSTRAINT fk_tbntb_tai_khoan FOREIGN KEY (ma_tai_khoan) REFERENCES taikhoan(ma_tai_khoan) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.thongbao
+    ADD CONSTRAINT fk_thong_bao_loai FOREIGN KEY (ma_loai_thong_bao) REFERENCES danhmucloaithongbao(ma_loai_thong_bao) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.thongbao
+    ADD CONSTRAINT fk_thong_bao_tai_khoan FOREIGN KEY (ma_tai_khoan) REFERENCES taikhoan(ma_tai_khoan) ON DELETE RESTRICT;
+
+CREATE VIEW public.v_chidinhcanlamsang_tong_quan AS
+ SELECT c.ma_chi_dinh,
+    c.ma_phien_kham,
+    pk.ma_ho_so,
+    h.ma_benh_nhan,
+    pk.loai_benh_an,
+    c.ma_bac_si,
+    c.muc_do_uu_tien,
+    c.trang_thai,
+    c.thoi_diem_chi_dinh,
+    count(i.ma_chi_tiet) FILTER (WHERE ((i.trang_thai)::text <> 'HUY'::text)) AS so_muc,
+    count(i.ma_chi_tiet) FILTER (WHERE ((i.trang_thai)::text = 'CO_KET_QUA'::text)) AS so_muc_co_ket_qua,
+    array_agg(i.ma_can_lam_sang ORDER BY i.ma_chi_tiet) FILTER (WHERE ((i.trang_thai)::text = 'CHO_KET_QUA'::text)) AS cac_muc_dang_cho
+   FROM (((chidinhcanlamsang c
+     JOIN phienkham pk ON ((pk.ma_phien_kham = c.ma_phien_kham)))
+     JOIN hosobenhan h ON ((h.ma_ho_so = pk.ma_ho_so)))
+     LEFT JOIN chitietchidinhcanlamsang i ON ((i.ma_chi_dinh = c.ma_chi_dinh)))
+  GROUP BY c.ma_chi_dinh, pk.ma_phien_kham, h.ma_ho_so;
+
+CREATE VIEW public.v_doi_chieu_phan_loai AS
+ SELECT p.ma_phieu,
+    p.ma_ho_so,
+    p.ma_benh_nhan,
+    m.ma_code AS ma_code_mau,
+    m.phien_ban AS phien_ban_mau,
+    k.phien_ban_quy_tac,
+    k.ket_qua_goi_y,
+    h.loai_benh_an AS ket_qua_bac_si_chot,
+    ((k.ket_qua_goi_y)::text = h.loai_benh_an) AS khop,
+    k.ma_nguoi_xac_nhan,
+    k.thoi_diem_xac_nhan
+   FROM (((phieuphanloai k
+     JOIN phieutraloi p ON ((p.ma_phieu = k.ma_phieu)))
+     JOIN maubieu m ON ((m.ma_mau = p.ma_mau)))
+     JOIN hosobenhan h ON ((h.ma_ho_so = p.ma_ho_so)))
+  WHERE (k.ma_nguoi_xac_nhan IS NOT NULL);
+
+CREATE VIEW public.v_hosobenhan_hieu_luc AS
+ SELECT ma_ho_so,
+    ma_benh_nhan,
+    loai_benh_an,
+    ma_subtype_cap,
+    ma_subtype_man,
+    thoi_diem_kham_lan_dau,
+    ngay_bat_dau_dieu_tri_ngoai_tru,
+    ngay_ket_thuc_dieu_tri_ngoai_tru,
+    chan_doan_tuyen_truoc,
+    chan_doan_ban_dau_phong_kham,
+    ket_qua_dieu_tri_bao_hiem,
+    thoi_gian_khoi_phat_tuan,
+    trang_thai,
+    tien_su_gia_dinh,
+    tien_su_gia_dinh_ghi_ro,
+    da_dieu_tri_truoc_kham,
+    thoi_diem_huy,
+    ma_nguoi_huy,
+    ly_do_huy
+   FROM hosobenhan
+  WHERE (trang_thai <> 'cancelled'::text);
+
+CREATE VIEW public.v_thietbinhanthongbao_hieu_luc AS
+ SELECT d.ma_thiet_bi,
+    d.ma_tai_khoan,
+    d.ma_ung_dung,
+    d.nha_cung_cap,
+    d.nen_tang,
+    d.token,
+    d.du_lieu_bo_sung,
+    d.ma_phien_dang_nhap
+   FROM ((thietbinhanthongbao d
+     JOIN taikhoan t ON ((t.ma_tai_khoan = d.ma_tai_khoan)))
+     LEFT JOIN phiendangnhap p ON ((p.ma_phien_dang_nhap = d.ma_phien_dang_nhap)))
+  WHERE ((d.thoi_diem_vo_hieu IS NULL) AND t.trang_thai_hoat_dong AND ((d.ma_phien_dang_nhap IS NULL) OR ((p.thoi_diem_thu_hoi IS NULL) AND (p.thoi_diem_het_han > clock_timestamp()))));

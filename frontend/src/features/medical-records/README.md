@@ -6,7 +6,8 @@ Review 30/11: `chronic-scales.js` tạo context nghiệm pháp gồm record/visi
 
 Staff routes `/medical-records`, `/:id`, `/:id/visits/:visitId`; chỉ assigned doctor có capability được sửa active record/own visit. Completed chỉ đọc; backend kiểm tra lại mọi thao tác.
 
-- RecordsPage/RecordWorkflow/RecordCancelAction: danh sách, chi tiết, chuyển trạng thái `draft → in_progress → completed` và hủy hồ sơ (`PATCH /medical_records/:id/status {status:"cancelled"}` cho bác sĩ phụ trách khi hồ sơ chưa đóng hoặc bệnh nhân khi còn `draft` chưa có phiên khám).
+- RecordsPage/RecordWorkflow/RecordCancelAction: danh sách, chi tiết, chuyển trạng thái `draft → in_progress → completed` và hủy hồ sơ (`PATCH /medical_records/:id/status {status:"cancelled"}` cho bác sĩ phụ trách khi hồ sơ chưa đóng hoặc bệnh nhân khi còn `draft` chưa có phiên khám; `adminMode` gọi `DELETE /medical_records/:id` hủy mềm kèm lý do cho quản trị viên có `accounts.write`).
+- LabRequestsPanel.jsx & lab-requests.js (Slide 7): đọc danh mục CLS (`/lab-requests/catalog`) và phiếu chỉ định + kết quả (`/lab-results/:id`) theo quyền `labs.read`; bác sĩ phụ trách trên hồ sơ mở có thể tạo phiếu chỉ định, gắn kết quả vào phiếu đang chờ/một phần và hủy phiếu/mục (có xác nhận).
 - ClinicalEditor/editor-fields/clinical-form: form CAP/MAN cố định, dirty fields, giữ decimal/false/zero/null và định dạng hiển thị `interval`; không ghi generated hoặc field phân công.
 - ClinicalHistory/clinical-fields: tiền sử, phiên, sinh hiệu/tổn thương theo loại; mỗi section mở theo yêu cầu qua `DeferredDetails` và đồng bộ `refreshKey` giữa `HistoryEditor` với `RemoteTable`.
 - VisitEntry/ClinicalResults/clinical-details: nhập và xem đơn/kết quả, đúng field/unit/precision, sau khi tạo mới thành công chỉ làm trống riêng form vừa lưu (`generation + 1`) và refresh bảng đơn/kết quả mà không làm mất draft form anh em; `PrescriptionCancelAction` hỗ trợ hủy đơn `'DANG_DIEU_TRI' → 'HUY'` (`N04`); chưa hỗ trợ sửa/hủy/ký kết quả xét nghiệm đã lưu.
@@ -16,4 +17,4 @@ Staff routes `/medical-records`, `/:id`, `/:id/visits/:visitId`; chỉ assigned 
 
 Shared useMutation + `ReadbackPanel` chống submit trùng, tách `conflict` (409) và `uncertain` (5xx/network/malformed) qua GET imperative thật; không tự retry POST. Prescription/lab details được dùng lại trong patient portal, không tự chỉ định điều trị. [Contract](../../../../doc/current-api.md).
 
-Tests clinical-form, record-workflow, rendering; browser CAP/MAN/RECOVERY với fake API. Chưa form động/clinical policy mở rộng hoặc DB/provider E2E.
+Tests clinical-form, record-workflow, lab-requests-ui, rendering; browser CAP/MAN/PATIENT/RECOVERY/CONSULTATION với fake API. Chưa có quy tắc phân loại tự động `medrec02` (chờ bác sĩ chốt).

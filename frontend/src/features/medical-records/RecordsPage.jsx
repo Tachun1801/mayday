@@ -1,10 +1,11 @@
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useId, useState } from 'react'
 import { DataTable, DetailView, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
-import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { useResource } from '../../shared/use-resource.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { LabResults, Prescriptions } from './ClinicalResults.jsx'
+import { LabRequestsPanel } from './LabRequestsPanel.jsx'
+import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
 import { RecordWorkflow } from './RecordWorkflow.jsx'
 import { RecordCancelAction } from './RecordCancelAction.jsx'
 import { ClinicalHistory } from './ClinicalHistory.jsx'
@@ -51,7 +52,7 @@ function AllRecordsFilterPanel() {
       <fieldset><legend>Bộ lọc hồ sơ bệnh án</legend>
         <label htmlFor={`${id}-status`}>Trạng thái
           <select id={`${id}-status`} value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">Tất cả</option>
+            <option value="">Tất cả (ẩn hồ sơ đã hủy)</option>
             <option value="pending">Chờ tiếp nhận (pending)</option>
             <option value="in_progress">Đang khám (in_progress)</option>
             <option value="completed">Hoàn tất (completed)</option>
@@ -110,7 +111,7 @@ function RecordDetail({ id }) {
   const visitLatch = recovery.forKey('record:create-visit')
   return <section><Link to="/medical-records">← Danh sách hồ sơ</Link><h1>Chi tiết hồ sơ</h1>
     {notice && <p role="status">{notice}</p>}
-    <DetailView path={path} fields={[...columns, ['chan_doan_ban_dau_phong_kham', 'Chẩn đoán ban đầu'], ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'], ['chi_tiet.chan_doan_chinh', 'Chẩn đoán chính đã ghi nhận (mạn)'], ['chi_tiet.nhap_vien', 'Nhập viện đã ghi nhận (cấp)']]}>
+    <DetailView path={path} fields={[...columns, ['thoi_diem_huy', 'Thời điểm hủy'], ['ly_do_huy', 'Lý do hủy'], ['chan_doan_ban_dau_phong_kham', 'Chẩn đoán ban đầu'], ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'], ['chi_tiet.chan_doan_chinh', 'Chẩn đoán chính đã ghi nhận (mạn)'], ['chi_tiet.nhap_vien', 'Nhập viện đã ghi nhận (cấp)']]}>
       {(record, reload) => <>
       <details><summary>Nội dung bệnh án đã lưu</summary><FieldDetails record={record} fields={Object.entries(editorFields.hosobenhan).map(([field, definition]) => [field, definition.label, { type: definition.type }])} />
         <FieldDetails record={record.chi_tiet} fields={Object.entries(editorFields[record.loai_benh_an === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman']).map(([field, definition]) => [field, definition.label, { type: definition.type }])} />
@@ -119,17 +120,17 @@ function RecordDetail({ id }) {
         setNotice(status === 'completed' ? 'Đã hoàn tất hồ sơ.' : status === 'in_progress' ? 'Đã bắt đầu khám.' : '')
         return reload(options)
       }} />
-      <RecordCancelAction record={record} onCancelled={() => {
-        setNotice('Đã hủy hồ sơ.')
-        return reload()
-      }} />
-      {can('accounts.write') && (
-        <ConfirmDeleteButton
-          path={`/medical_records/${encodeURIComponent(record.ma_ho_so)}`}
-          label="Xóa hồ sơ (Quản trị)"
-          confirmLabel={`Xác nhận xóa vĩnh viễn hồ sơ #${record.ma_ho_so} (chỉ xóa được khi chưa có phiên khám/đơn thuốc/tệp đính kèm)?`}
-          onDeleted={() => navigate('/medical-records', { replace: true })}
+      {can('accounts.write') ? (
+        <RecordCancelAction
+          record={record}
+          adminMode
+          onCancelled={() => navigate('/medical-records', { replace: true })}
         />
+      ) : (
+        <RecordCancelAction record={record} onCancelled={() => {
+          setNotice('Đã hủy hồ sơ.')
+          return reload()
+        }} />
       )}
       {can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai) && <>
         <ContentEditor title="Nhập và sửa bệnh án" path={`${path}/content`} reload={reload} expectedIdField="ma_ho_so" expectedId={record.ma_ho_so} groups={[
@@ -143,7 +144,9 @@ function RecordDetail({ id }) {
       ]} />
       <ClinicalHistory recordPath={path} type={record.loai_benh_an} writable={can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} />
       <Prescriptions recordPath={path} canCancel={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} recovery={recovery} />
+      <LabRequestsPanel recordId={record.ma_ho_so} recordType={record.loai_benh_an} writable={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} />
       <LabResults recordPath={path} />
+      <RecordAnswersPanel recordId={record.ma_ho_so} writable={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} />
       <MediaPanel key={id} recordPath={path} writable={can('media.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} recovery={recovery.forKey('record:media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
       {record.loai_benh_an === 'MAN' && <>
         <UasRecordSummary recordPath={path} />

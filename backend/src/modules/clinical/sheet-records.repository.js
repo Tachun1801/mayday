@@ -31,6 +31,7 @@ async function searchPatients(db, { word, gender, minYear, maxYear, limit, offse
 async function listRecords(db, { status, patientId, limit, offset }) {
   const values = [], where = [];
   if (status !== undefined) { values.push(status); where.push(`r.status = $${values.length}`); }
+  else where.push("r.status <> 'cancelled'");
   if (patientId !== undefined) { values.push(patientId); where.push(`r.patient_id = $${values.length}`); }
   values.push(limit, offset);
   return (await db.query(`SELECT r.* FROM (${RECORD}) r ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
@@ -38,7 +39,7 @@ async function listRecords(db, { status, patientId, limit, offset }) {
 }
 
 async function recordsOfPatient(db, patientId) {
-  return (await db.query(`SELECT r.* FROM (${RECORD}) r WHERE r.patient_id = $1 ORDER BY r.created_at DESC NULLS LAST, r.medical_record_id::bigint DESC LIMIT 1000`, [patientId])).rows;
+  return (await db.query(`SELECT r.* FROM (${RECORD}) r WHERE r.patient_id = $1 AND r.status <> 'cancelled' ORDER BY r.created_at DESC NULLS LAST, r.medical_record_id::bigint DESC LIMIT 1000`, [patientId])).rows;
 }
 
 async function readRecord(db, id) {
@@ -73,9 +74,9 @@ async function setLatestInstructions(client, id, staffId, instructions) {
     WHERE ma_ho_so = $1 AND ma_bac_si = $2 ORDER BY lan_kham_thu DESC, ma_phien_kham DESC LIMIT 1)`, [id, staffId, instructions]);
 }
 
-async function deleteRecord(client, id, kind) {
-  await client.query(`DELETE FROM public.${kind === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman'} WHERE ma_ho_so = $1`, [id]);
-  await client.query('DELETE FROM public.hosobenhan WHERE ma_ho_so = $1', [id]);
+async function cancelRecord(client, id, actorPersonId, reason = null) {
+  const { rows } = await client.query('SELECT public.fn_huy_ho_so($1::bigint, $2::bigint, $3::text) AS cancelled', [id, actorPersonId, reason]);
+  return rows[0]?.cancelled === true;
 }
 
-module.exports = { searchPatients, listRecords, recordsOfPatient, readRecord, lockRecord, isAssigned, createFirstVisit, setRecordStatus, setLatestInstructions, deleteRecord };
+module.exports = { searchPatients, listRecords, recordsOfPatient, readRecord, lockRecord, isAssigned, createFirstVisit, setRecordStatus, setLatestInstructions, cancelRecord };

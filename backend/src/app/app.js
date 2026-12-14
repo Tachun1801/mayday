@@ -5,7 +5,7 @@ const { createRequestLogMiddleware } = require('../shared/request-log');
 const { corsMiddleware } = require('./cors');
 const { createWritePolicy } = require('./write-policy');
 
-function createApp({ pool = null, authConfig = {}, mediaStorage = null, databaseWriteEnabled = false, corsOrigins = [], trustProxyHops = 0, logger, createRequestId } = {}) {
+function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSender = null, databaseWriteEnabled = false, corsOrigins = [], trustProxyHops = 0, logger, createRequestId } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxyHops);
@@ -24,7 +24,7 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, database
     const { createClinicalRouter } = require('../modules/clinical/clinical.routes');
     const { createAdministrationRouter } = require('../modules/administration/administration.routes');
     const { createMediaRouter } = require('../modules/media/media.routes');
-    const auth = createAuthModule({ pool, ...authConfig });
+    const auth = createAuthModule({ pool, ...authConfig, smsSender });
     app.use('/api/v1/auth', auth.router);
     app.use('/api/v1/profile', auth.profileRouter);
     const { createCapacity } = require('../modules/media/capacity');
@@ -50,6 +50,10 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, database
     app.use('/api/v1/uas7-scores', createSheetUasRouter(dependencies));
     const { createSheetPrescriptionRouter } = require('../modules/clinical/sheet-prescriptions.routes');
     app.use('/api/v1/prescriptions', createSheetPrescriptionRouter(dependencies));
+    const { createSheetLabRouters } = require('../modules/clinical/sheet-labs.routes');
+    const sheetLabs = createSheetLabRouters(dependencies);
+    app.use('/api/v1/lab-requests', sheetLabs.requests);
+    app.use('/api/v1/lab-results', sheetLabs.results);
     const { createSheetMediaRouter } = require('../modules/media/sheet-media.routes');
     app.use('/api/v1/image-attachments', createSheetMediaRouter(dependencies));
     const { createSheetLesionRouters } = require('../modules/clinical/sheet-lesions.routes');
@@ -57,6 +61,10 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, database
     app.use('/api/v1/lesion-episodes', sheetLesions.episodes);
     app.use('/api/v1/lesion-locations', sheetLesions.locations);
     app.use('/api/v1/lesion-photos', sheetLesions.photos);
+    const { createNotificationsRouter } = require('../modules/notifications/notifications.routes');
+    app.use('/api/v1/notifications', createNotificationsRouter(dependencies));
+    const { createFormsRouter } = require('../modules/forms/forms.routes');
+    app.use('/api/v1/templates', createFormsRouter(dependencies));
     app.use('/api/v1/admin', createAdministrationRouter({ ...dependencies, actionPermissions: authConfig.actionPermissions }));
     app.use('/api/v1/medical-records/:id/attachments', createMediaRouter(dependencies));
     app.use('/api/v1', createClinicalRouter(dependencies));

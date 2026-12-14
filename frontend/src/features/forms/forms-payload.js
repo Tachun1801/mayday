@@ -1,0 +1,145 @@
+const CODE_RE = /^[A-Z0-9_]+$/
+
+export const QUESTION_TYPES = Object.freeze([
+  ['CHU', 'Văn bản'],
+  ['SO', 'Số'],
+  ['NGAY', 'Ngày'],
+  ['CO_KHONG', 'Có / Không'],
+  ['CHON_MOT', 'Chọn một'],
+  ['CHON_NHIEU', 'Chọn nhiều'],
+])
+
+const STATUS_LABELS = new Map([
+  ['NHAP', 'Bản nháp (có thể sửa)'],
+  ['DANG_DUNG', 'Đang phát hành (khóa sửa cấu trúc)'],
+  ['NGUNG_DUNG', 'Ngừng sử dụng'],
+])
+
+const TYPE_LABELS = new Map(QUESTION_TYPES)
+
+export function templateStatusLabel(status) {
+  return STATUS_LABELS.get(status) || String(status || '')
+}
+
+export function questionTypeLabel(type) {
+  return TYPE_LABELS.get(type) || String(type || '')
+}
+
+function cleanPositiveInt(raw, label) {
+  const text = String(raw ?? '').trim()
+  if (!/^\d+$/.test(text) || Number(text) < 1) throw new Error(`${label} phải là số nguyên dương.`)
+  return Number(text)
+}
+
+export function buildTemplatePayload({ code, name, type = 'PHAN_LOAI', version = 1, description = '' }) {
+  const upper = String(code ?? '').trim().toUpperCase()
+  if (!upper || upper.length > 50 || !CODE_RE.test(upper)) {
+    throw new Error('Mã mẫu chỉ gồm chữ in hoa, số và dấu gạch dưới (VD: PHAN_LOAI_V1).')
+  }
+  const cleanName = String(name ?? '').trim()
+  if (!cleanName || cleanName.length > 200) throw new Error('Vui lòng nhập tên biểu mẫu (tối đa 200 ký tự).')
+  const cleanType = String(type || 'PHAN_LOAI').trim().toUpperCase()
+  if (!CODE_RE.test(cleanType)) throw new Error('Loại biểu mẫu không hợp lệ.')
+  const parsedVersion = cleanPositiveInt(version, 'Phiên bản')
+  const payload = { code_template: upper, name: cleanName, type: cleanType, version: parsedVersion }
+  const desc = String(description ?? '').trim()
+  if (desc) payload.description = desc
+  return payload
+}
+
+export function buildSectionPayload({ title, order, description = '' }) {
+  const cleanTitle = String(title ?? '').trim()
+  if (!cleanTitle || cleanTitle.length > 200) throw new Error('Vui lòng nhập tiêu đề phần (tối đa 200 ký tự).')
+  const parsedOrder = cleanPositiveInt(order, 'Thứ tự phần')
+  const payload = { title: cleanTitle, order: parsedOrder }
+  const desc = String(description ?? '').trim()
+  if (desc) payload.description = desc
+  return payload
+}
+
+export function buildQuestionPayload({
+  code,
+  content,
+  type,
+  required = true,
+  order,
+  unit = '',
+  minValue = '',
+  maxValue = '',
+  optionsText = '',
+}) {
+  const upper = String(code ?? '').trim().toUpperCase()
+  if (!upper || upper.length > 50 || !CODE_RE.test(upper)) {
+    throw new Error('Mã câu hỏi chỉ gồm chữ in hoa, số và dấu gạch dưới.')
+  }
+  const cleanContent = String(content ?? '').trim()
+  if (!cleanContent) throw new Error('Vui lòng nhập nội dung câu hỏi.')
+  const cleanType = String(type ?? '').trim().toUpperCase()
+  if (!TYPE_LABELS.has(cleanType)) throw new Error('Loại câu hỏi không hợp lệ.')
+  const parsedOrder = cleanPositiveInt(order, 'Thứ tự câu hỏi')
+  const payload = {
+    code: upper,
+    content: cleanContent,
+    type: cleanType,
+    required: Boolean(required),
+    order: parsedOrder,
+  }
+  if (cleanType === 'SO') {
+    const cleanUnit = String(unit ?? '').trim()
+    if (cleanUnit) payload.unit = cleanUnit
+    const minStr = String(minValue ?? '').trim()
+    const maxStr = String(maxValue ?? '').trim()
+    if (minStr !== '') {
+      const parsedMin = Number(minStr)
+      if (!Number.isFinite(parsedMin)) throw new Error('Giá trị nhỏ nhất không hợp lệ.')
+      payload.min_value = parsedMin
+    }
+    if (maxStr !== '') {
+      const parsedMax = Number(maxStr)
+      if (!Number.isFinite(parsedMax)) throw new Error('Giá trị lớn nhất không hợp lệ.')
+      payload.max_value = parsedMax
+    }
+    if (payload.min_value !== undefined && payload.max_value !== undefined && payload.min_value > payload.max_value) {
+      throw new Error('Giá trị nhỏ nhất phải nhỏ hơn hoặc bằng giá trị lớn nhất.')
+    }
+  }
+  if (cleanType === 'CHON_MOT' || cleanType === 'CHON_NHIEU') {
+    const lines = String(optionsText ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    if (!lines.length) throw new Error('Câu hỏi trắc nghiệm cần ít nhất một lựa chọn (dạng MA_CODE|Nội dung).')
+    payload.options = lines.map((line, index) => {
+      const [rawCode, ...rest] = line.split('|')
+      const optCode = String(rawCode ?? '').trim().toUpperCase()
+      const optContent = rest.join('|').trim() || optCode
+      if (!optCode || !CODE_RE.test(optCode)) throw new Error(`Mã lựa chọn không hợp lệ ở dòng ${index + 1}.`)
+      return { code: optCode, content: optContent, order: index + 1 }
+    })
+  }
+  return payload
+}
+
+export function buildAnswersPayload({ formId = null, templateId = null, questions = [], values = {} }) {
+  const answers = {}
+  for (const question of questions) {
+    const code = question.ma_code
+    const raw = values[code]
+    if (raw === undefined || raw === null || raw === '') continue
+    if (question.loai === 'SO') {
+      const num = Number(raw)
+      if (!Number.isFinite(num)) throw new Error(`Giá trị số không hợp lệ cho câu ${code}.`)
+      answers[code] = num
+    } else if (question.loai === 'CO_KHONG') {
+      if (raw === true || raw === 'true') answers[code] = true
+      else if (raw === false || raw === 'false') answers[code] = false
+    } else if (question.loai === 'CHON_NHIEU') {
+      if (Array.isArray(raw) && raw.length > 0) answers[code] = raw
+    } else {
+      const text = String(raw).trim()
+      if (text) answers[code] = text
+    }
+  }
+  if (!Object.keys(answers).length) throw new Error('Vui lòng nhập ít nhất một câu trả lời trước khi lưu.')
+  const payload = { answers }
+  if (formId) payload.form_id = String(formId)
+  else if (templateId) payload.template_id = String(templateId)
+  return payload
+}

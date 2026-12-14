@@ -51,14 +51,14 @@ function createClinicalRepository(pool) {
     const values = [];
     const where = recordScope(principal, values);
     return list('SELECT h.*, h.ngay_bat_dau_dieu_tri_ngoai_tru::text AS ngay_bat_dau_dieu_tri_ngoai_tru, h.ngay_ket_thuc_dieu_tri_ngoai_tru::text AS ngay_ket_thuc_dieu_tri_ngoai_tru, EXISTS (SELECT 1 FROM public.phienkham has_v WHERE has_v.ma_ho_so = h.ma_ho_so) AS has_visit',
-      'FROM public.hosobenhan h', where, values, 'h.ma_ho_so DESC', paging);
+      'FROM public.hosobenhan h', `h.trang_thai <> 'cancelled' AND ${where}`, values, 'h.ma_ho_so DESC', paging);
   }
 
   async function patientRecords(principal, patientId, paging) {
     const values = [patientId];
     const where = recordScope(principal, values);
     return list('SELECT h.*, h.ngay_bat_dau_dieu_tri_ngoai_tru::text AS ngay_bat_dau_dieu_tri_ngoai_tru, h.ngay_ket_thuc_dieu_tri_ngoai_tru::text AS ngay_ket_thuc_dieu_tri_ngoai_tru, EXISTS (SELECT 1 FROM public.phienkham has_v WHERE has_v.ma_ho_so = h.ma_ho_so) AS has_visit',
-      'FROM public.hosobenhan h', `h.ma_benh_nhan = $1 AND ${where}`, values, 'h.ma_ho_so DESC', paging);
+      'FROM public.hosobenhan h', `h.ma_benh_nhan = $1 AND h.trang_thai <> 'cancelled' AND ${where}`, values, 'h.ma_ho_so DESC', paging);
   }
 
   async function record(principal, id) {

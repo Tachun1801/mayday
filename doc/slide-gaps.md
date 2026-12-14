@@ -12,18 +12,18 @@ Chi tiết đối chiếu toàn bộ nằm ở [requirements-review.md](requirem
 
 | Nhóm | Không làm | Mục |
 |---|---|---|
-| Xác thực (slide 2) | `forgot_password`, `reset_password` (logout và refresh-token đã làm 08/12) | [Slide 2](#slide-2-xác-thực-và-profile) |
+| Xác thực (slide 2) | ~~`forgot_password`, `reset_password`~~ **Đã làm 14/12** (`makhoiphuc` + Telegram Bot OTP; trả `503` khi chưa cấu hình Telegram). `logout` và `refresh-token` đã làm 08/12 | [Slide 2](#slide-2-xác-thực-và-profile) |
 | Profile (slide 2) | `work_place`, sửa riêng `year_of_birth`, `department_id`/`room_id` của nhân viên | [Slide 2](#slide-2-xác-thực-và-profile) |
 | Admin (slide 3) | `assign_user`, `parent_role_id`, `role_permission_id`, `DELETE /roles` | [Slide 3](#slide-3-quản-trị-người-dùng-vai-trò-quyền) |
 | Topology (slide 4) | `created_at`/`updated_at`, `department_id` và `description` của phòng, quy tắc SET NULL và chặn xóa theo nhân viên | [Slide 4](#slide-4-chi-nhánh-khoa-phòng) |
-| Biểu mẫu động (template), xuất hiện ở slide 4, 5 | 11 API template, section, question | [Biểu mẫu động](#biểu-mẫu-động-template-section-question) |
-| Bệnh án (slide 5) | `medrec01`, `02`, `03`, `08`, `10`, các field không có cột | [Slide 5](#slide-5-bệnh-nhân-và-hồ-sơ-bệnh-án) |
+| Biểu mẫu động (template), xuất hiện ở slide 4, 5, 11 | **Đã làm 14/12** (11 API Slide 11 + publish trên `maubieu`/`phanmau`/`cauhoi`/`luachon`) | [Biểu mẫu động](#biểu-mẫu-động-template-section-question) |
+| Bệnh án (slide 5) | `medrec02` (chờ quy tắc lâm sàng CAP/MAN của bác sĩ), `medrec03`, các field không có cột. **`medrec01`, `08`, `10`, `14` (hủy mềm) đã làm 14/12** | [Slide 5](#slide-5-bệnh-nhân-và-hồ-sơ-bệnh-án) |
 | UAS7 (slide 6) | `note`, `created_at`; ngày chấm khác hôm nay | [Slide 6](#slide-6-điểm-uas7) |
-| Đơn thuốc, xét nghiệm (slide 7) | `lab01`, `lab02`; `frequency`/`instruction` của đơn thuốc; `dosage`/`duration` bắt buộc | [Slide 7](#slide-7-đơn-thuốc-và-cận-lâm-sàng) |
+| Đơn thuốc, xét nghiệm (slide 7) | ~~`lab01`, `lab02`~~ **Đã làm 14/12** (`danhmuccanlamsang`/`chidinhcanlamsang`). Còn lệch: `frequency`/`instruction` của đơn thuốc; `dosage`/`duration` bắt buộc | [Slide 7](#slide-7-đơn-thuốc-và-cận-lâm-sàng) |
 | Ảnh, tệp đính kèm (slide 8) | `ansimg01`, `ansimg03`, `ansimg04`; `question_id`, `file_path`, ảnh đã gắn vào hồ sơ đã đóng | [Slide 8](#slide-8-ảnh-và-tệp-đính-kèm) |
 | Theo dõi tổn thương (slide 9) | `context_tags`, `context_other`, `local_auas`, `annotated_url`; `taken_at` bắt buộc; đợt không gắn hồ sơ chỉ đọc | [Slide 9](#slide-9-theo-dõi-tổn-thương-da) |
-| Thông báo đẩy (slide 10) | 4 API token/thông báo | [Slide 10](#slide-10-thông-báo-đẩy) |
-| Biểu mẫu động (slide 11) | 11 API template, section, question | [Slide 11](#slide-11-bộ-tạo-mẫu-phiếu-khám-động) |
+| Thông báo đẩy (slide 10) | **Đã làm 14/12** (4 API `token01`, `notif01/02/04` + `read-all` trên `thongbao`/`thietbinhanthongbao`; gửi push FCM thật vẫn chờ credentials Firebase) | [Slide 10](#slide-10-thông-báo-đẩy) |
+| Biểu mẫu động (slide 11) | **Đã làm 14/12** (11 API + `publish` + `types`) | [Slide 11](#slide-11-bộ-tạo-mẫu-phiếu-khám-động) |
 | Giới hạn chung | Không có mã lỗi riêng cho vài tình huống; DB không UNIQUE tên chi nhánh | [Giới hạn chung](#giới-hạn-chung) |
 
 Đã xét đủ slide 1–11. Slide 9, 10, 11 xem phần cuối.

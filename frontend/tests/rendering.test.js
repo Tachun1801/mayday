@@ -460,3 +460,62 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
   assert.match(adminFac, /Phòng khám toàn hệ thống/)
   assert.doesNotMatch(render('FacilitiesPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['facilities.read'] } }), /Chi nhánh toàn hệ thống/)
 })
+
+test('DB-62 auth UI: LoginPage links to /forgot-password and ForgotPasswordPage renders OTP request form', () => {
+  const loginHtml = render('LoginPage', {}, null)
+  assert.match(loginHtml, /href="\/forgot-password"/)
+  const forgotHtml = render('ForgotPasswordPage', {}, null)
+  assert.match(forgotHtml, /Quên mật khẩu/)
+  assert.match(forgotHtml, /name="login"/)
+  assert.match(forgotHtml, /Gửi mã OTP/)
+  assert.doesNotMatch(forgotHtml, /qua SMS/)
+})
+
+test('DB-62 notifications UI: inbox renders filters and workspaces include Thông báo links', () => {
+  const inbox = render('NotificationsPage', {}, { token: 't', user: { account_id: '20', patient_id: '11' } })
+  assert.match(inbox, /Hộp thông báo/)
+  assert.match(inbox, /name="unread_only"/)
+  assert.match(inbox, /Đánh dấu đọc tất cả/)
+  const staffNav = render('Workspace', {}, { token: 't', expiresAt: Date.now() + 60000, user: { staff_id: '7', full_name: 'Dr', allowed_actions: ['records.read'] } })
+  assert.match(staffNav, /href="\/notifications"/)
+  const patientNav = render('PatientWorkspace', {}, { token: 't', expiresAt: Date.now() + 60000, user: { patient_id: '11', full_name: 'BN' } })
+  assert.match(patientNav, /href="\/portal\/notifications"/)
+})
+
+test('DB-62 medrec14 UI: RecordCancelAction supports admin soft-cancel mode and hides for cancelled records', () => {
+  const adminCancel = render('RecordCancelAction', {
+    record: { ma_ho_so: '21', trang_thai: 'in_progress' },
+    adminMode: true,
+  }, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } })
+  assert.match(adminCancel, /Hủy hồ sơ \(Quản trị\)/)
+  assert.doesNotMatch(adminCancel, /xóa vĩnh viễn/i)
+  const adminCancelled = render('RecordCancelAction', {
+    record: { ma_ho_so: '21', trang_thai: 'cancelled' },
+    adminMode: true,
+  }, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } })
+  assert.equal(adminCancelled, '')
+})
+
+test('DB-62 lab requests UI: writable staff sees order form while read-only/patient view hides write form and gates on labs.read', () => {
+  const staffHtml = render('LabRequestsPanel', { recordId: '21', recordType: 'MAN', writable: true }, { token: 't', user: { staff_id: '7', allowed_actions: ['labs.read', 'records.write'] } })
+  assert.match(staffHtml, /Tạo phiếu chỉ định mới/)
+  assert.match(staffHtml, /name="priority"/)
+  const noLabPerm = render('LabRequestsPanel', { recordId: '21', recordType: 'MAN', writable: false }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.read'] } })
+  assert.equal(noLabPerm, '')
+  const readOnlyHtml = render('LabRequestsPanel', { recordId: '21', recordType: 'MAN', writable: false }, { token: 't', user: { patient_id: '11', allowed_actions: ['labs.read'] } })
+  assert.match(readOnlyHtml, /Phiếu chỉ định cận lâm sàng/)
+  assert.doesNotMatch(readOnlyHtml, /Tạo phiếu chỉ định mới/)
+})
+
+test('DB-62 forms UI: TemplatesPage gates writes on catalogs.write and RecordAnswersPanel respects writable flag', () => {
+  const readOnlyTpl = render('TemplatesPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['catalogs.read'] } })
+  assert.match(readOnlyTpl, /Biểu mẫu khám động/)
+  assert.doesNotMatch(readOnlyTpl, /maubieu|phanmau/)
+  assert.doesNotMatch(readOnlyTpl, /Tạo biểu mẫu nháp mới/)
+  const writableTpl = render('TemplatesPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['catalogs.read', 'catalogs.write'] } })
+  assert.match(writableTpl, /Tạo biểu mẫu nháp mới/)
+  const staffNav = render('Workspace', {}, { token: 't', expiresAt: Date.now() + 60000, user: { staff_id: '7', full_name: 'Dr', allowed_actions: ['catalogs.read'] } })
+  assert.match(staffNav, /href="\/templates"/)
+  const ansReadOnly = render('RecordAnswersPanel', { recordId: '21', writable: false }, { token: 't', user: { patient_id: '11' } })
+  assert.match(ansReadOnly, /Câu trả lời biểu mẫu động/)
+})

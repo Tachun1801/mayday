@@ -4,11 +4,13 @@ const { Router } = require('express');
 const { HttpError } = require('../../shared/errors');
 const { createSheetRecordService } = require('./sheet-records.service');
 const { createSheetRecordControllers } = require('./sheet-records.controller');
+const { createRecordFormsHandlers } = require('../forms/forms.routes');
 
 const denied = () => new HttpError(403, '3101', 'Permission denied');
 
 function createSheetRecordRouters({ pool, authenticate, authorize, patientSignupRoleId }) {
   const controller = createSheetRecordControllers(createSheetRecordService({ pool, patientSignupRoleId }));
+  const recordForms = createRecordFormsHandlers({ pool });
   const staffOnly = (req, _res, next) => (req.auth?.staff_id ? next() : next(denied()));
   const anyone = (req, _res, next) => (req.auth?.staff_id || req.auth?.patient_id ? next() : next(denied()));
 
@@ -22,8 +24,11 @@ function createSheetRecordRouters({ pool, authenticate, authorize, patientSignup
   // ---- medrec* ----
   const records = Router();
   records.use(authenticate);
+  records.get('/classify-questions', anyone, authorize('records.read'), recordForms.classifyQuestions);
   records.get('/all', staffOnly, authorize('records.read'), controller.listRecords);
   records.get('/patients/:id/history', anyone, authorize('records.read'), controller.history);
+  records.get('/:id/answers', anyone, authorize('records.read'), recordForms.getAnswers);
+  records.put('/:id/answers', anyone, authorize('records.write'), recordForms.putAnswers);
   records.get('/:id', anyone, authorize('records.read'), controller.getRecord);
   records.get('/:id/summary', anyone, authorize('records.read'), controller.summary);
   records.post('/:id/accept', staffOnly, authorize('records.write'), controller.accept);

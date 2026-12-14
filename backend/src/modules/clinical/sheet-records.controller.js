@@ -2,8 +2,8 @@
 const { fullShape, listShape, historyShape, summaryShape, statusShape } = require('./sheet-records.mapper');
 
 const ok = (res, data, status = 200) => res.status(status).json({ code: '1000', message: 'OK', data });
-const PUT_RULES = { fields: ['status', 'instructions'], statuses: ['completed', 'cancelled'] };
-const PATCH_RULES = { fields: ['status'], statuses: ['cancelled'] };
+const PUT_RULES = { fields: ['status', 'instructions', 'reason'], statuses: ['completed', 'cancelled'] };
+const PATCH_RULES = { fields: ['status', 'reason'], statuses: ['cancelled'] };
 
 function createSheetRecordControllers(service) {
   return {
@@ -16,7 +16,7 @@ function createSheetRecordControllers(service) {
     async accept(req, res) { ok(res, await service.accept(req.auth, req.params.id)); },
     async finalize(req, res) { ok(res, fullShape(await service.close(req.auth, req.params.id, req.body, PUT_RULES))); },
     async cancel(req, res) { ok(res, statusShape(await service.close(req.auth, req.params.id, req.body, PATCH_RULES))); },
-    async remove(req, res) { ok(res, await service.remove(req.params.id)); },
+    async remove(req, res) { ok(res, await service.remove(req.auth, req.params.id, req.body)); },
   };
 }
 

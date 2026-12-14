@@ -32,6 +32,10 @@ test('read-only application denies every mutation family before database and pro
   const base = `http://127.0.0.1:${server.address().port}/api/v1`;
   const cases = [
     ['POST', '/auth/signup'], ['PUT', '/auth/me'], ['POST', '/auth/change-password'],
+    ['POST', '/auth/forgot-password'], ['POST', '/auth/verify-otp'], ['POST', '/auth/reset-password'],
+    ['POST', '/notifications/register_token'], ['PUT', '/notifications/read-all'], ['DELETE', '/notifications/10'],
+    ['POST', '/lab-requests'], ['PATCH', '/lab-requests/5/cancel'],
+    ['POST', '/templates'], ['POST', '/templates/1/publish'], ['PUT', '/medical_records/21/answers'], ['DELETE', '/medical_records/21'],
     ['POST', '/patient-consultations'], ['PATCH', '/patient-consultations/21'], ['POST', '/patient-consultations/21/accept'],
     ['POST', '/intakes'], ['POST', '/patients/11/intakes'], ['POST', '/patients/11/first-contact'], ['PATCH', '/patients/11'],
     ['PATCH', '/medical-records/21/status'], ['PATCH', '/medical-records/21/content'], ['POST', '/medical-records/21/visits'],

@@ -6,6 +6,8 @@ import { useResource } from '../../shared/use-resource.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { FieldDetails, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
 import { Prescriptions, LabResults } from '../medical-records/ClinicalResults.jsx'
+import { LabRequestsPanel } from '../medical-records/LabRequestsPanel.jsx'
+import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
 import { UasRecordSummary } from '../medical-records/UasSummary.jsx'
 import { RecordCancelAction } from '../medical-records/RecordCancelAction.jsx'
 import { MediaPanel } from '../media/MediaPanel.jsx'
@@ -26,6 +28,7 @@ export function PatientWorkspace() {
       <NavLink to="/portal/records">Hồ sơ của tôi</NavLink>
       <NavLink to="/portal/uas">Nhật ký UAS</NavLink>
       <NavLink to="/portal/screening">Sàng lọc báo động đỏ</NavLink>
+      <NavLink to="/portal/notifications">Thông báo</NavLink>
       <NavLink to="/portal/profile">Tài khoản của tôi</NavLink>
     </nav>
     {session.user.staff_id && <p><Link to="/patients">Chuyển sang khu vực nhân viên</Link></p>}
@@ -42,6 +45,7 @@ export function PatientHome() {
       <Link to="/portal/records"><h2>Hồ sơ của tôi</h2><p>Xem các lần khám, lời dặn, đơn thuốc, kết quả và ảnh đã lưu.</p><span>Mở hồ sơ →</span></Link>
       <Link to="/portal/uas"><h2>Nhật ký UAS hôm nay</h2><p>Ghi điểm sẩn phù và ngứa khi bạn có hồ sơ mề đay mạn đang theo dõi.</p><span>Mở nhật ký →</span></Link>
       <Link to="/portal/screening"><h2>Sàng lọc báo động đỏ</h2><p>Ghi nhận 4 dấu hiệu cảnh báo cấp tính và xem điều hướng từ hệ thống.</p><span>Mở sàng lọc →</span></Link>
+      <Link to="/portal/notifications"><h2>Hộp thông báo</h2><p>Xem nhắc tái khám, đơn thuốc, kết quả xét nghiệm và đánh dấu đã đọc.</p><span>Mở thông báo →</span></Link>
       <Link to="/portal/profile"><h2>Thông tin cá nhân</h2><p>Cập nhật thông tin liên hệ và đổi mật khẩu tài khoản của bạn.</p><span>Mở tài khoản →</span></Link>
     </div>
     <p>Bạn có thể gửi khai báo trực tuyến để vào hàng đợi bác sĩ tiếp nhận, hoặc cung cấp tên đăng nhập cùng số điện thoại tại cơ sở y tế.</p>
@@ -95,7 +99,10 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
     ]} renderDetails={(visit) => <FieldDetails record={visit} fields={[
       ['tom_tat_buoi_kham', 'Tóm tắt buổi khám'], ['dan_do', 'Lời dặn của bác sĩ'], ['huong_xu_tri_lan_sau', 'Hướng xử trí lần sau đã ghi nhận'],
     ]} />} />
-    <Prescriptions recordPath={recordPath} /><LabResults recordPath={recordPath} />
+    <Prescriptions recordPath={recordPath} />
+    <LabRequestsPanel recordId={record.ma_ho_so} recordType={record.loai_benh_an} writable={false} />
+    <LabResults recordPath={recordPath} />
+    <RecordAnswersPanel recordId={record.ma_ho_so} writable={Boolean(active && (!hasActions || hasAllowedAction(session.user, 'records.write')))} />
     <MediaPanel key={recordPath} recordPath={recordPath} writable={mediaWritable} recovery={recovery.forKey('media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
     {record.loai_benh_an === 'MAN' && <>
       <UasRecordSummary recordPath={recordPath} />

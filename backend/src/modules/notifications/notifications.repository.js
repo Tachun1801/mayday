@@ -1,0 +1,76 @@
+function createNotificationsRepository(pool) {
+  return {
+    async registerDevice({ accountId, appCode, provider, token, platform, sessionId, metadata }) {
+      const { rows } = await pool.query(
+        'SELECT public.fn_dang_ky_thiet_bi($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::bigint, $7::jsonb)::text AS device_id',
+        [accountId, appCode, provider, token, platform, sessionId || null, metadata ? JSON.stringify(metadata) : null],
+      );
+      return rows[0].device_id;
+    },
+
+    async listForAccount(accountId, { limit, offset, unreadOnly, type }) {
+      const values = [accountId];
+      const where = ['ma_tai_khoan = $1', 'thoi_diem_xoa IS NULL'];
+      if (unreadOnly) where.push('thoi_diem_doc IS NULL');
+      if (type) {
+        values.push(type);
+        where.push(`ma_loai_thong_bao = $${values.length}`);
+      }
+      const counts = await pool.query(
+        `SELECT count(*)::text AS total,
+          count(*) FILTER (WHERE thoi_diem_doc IS NULL)::text AS unread_count
+         FROM public.thongbao WHERE ${where.join(' AND ')}`,
+        values,
+      );
+      const { rows } = await pool.query(
+        `SELECT ma_thong_bao::text AS id, ma_loai_thong_bao AS type, ma_ung_dung AS app_code,
+          tieu_de AS title, noi_dung AS content, du_lieu AS data,
+          thoi_diem_doc AS read_at, thoi_diem_tao AS created_at
+         FROM public.thongbao
+         WHERE ${where.join(' AND ')}
+         ORDER BY thoi_diem_tao DESC, ma_thong_bao DESC
+         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, limit, offset],
+      );
+      return {
+        items: rows.map((row) => ({ ...row, is_read: row.read_at !== null })),
+        total: Number(counts.rows[0]?.total || 0),
+        unread_count: Number(counts.rows[0]?.unread_count || 0),
+      };
+    },
+
+    async findActiveOwner(id) {
+      const { rows } = await pool.query(
+        'SELECT ma_tai_khoan::text AS account_id, thoi_diem_doc AS read_at FROM public.thongbao WHERE ma_thong_bao = $1 AND thoi_diem_xoa IS NULL',
+        [id],
+      );
+      return rows[0] || null;
+    },
+
+    async markRead(id, accountId) {
+      const { rows } = await pool.query(
+        'SELECT public.fn_danh_dau_da_doc($1::bigint, $2::bigint) AS updated',
+        [id, accountId],
+      );
+      return rows[0]?.updated === true;
+    },
+
+    async markAllRead(accountId, appCode) {
+      const { rows } = await pool.query(
+        'SELECT public.fn_danh_dau_doc_tat_ca($1::bigint, $2::text) AS marked',
+        [accountId, appCode],
+      );
+      return Number(rows[0]?.marked || 0);
+    },
+
+    async softDelete(id, accountId) {
+      const { rows } = await pool.query(
+        'SELECT public.fn_xoa_thong_bao($1::bigint, $2::bigint) AS deleted',
+        [id, accountId],
+      );
+      return rows[0]?.deleted === true;
+    },
+  };
+}
+
+module.exports = { createNotificationsRepository };
