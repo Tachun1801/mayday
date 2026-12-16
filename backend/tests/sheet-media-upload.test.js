@@ -94,7 +94,8 @@ test('img01 errors: 6001, 6002, 6003, 2001, 2003 and record state', async (t) =>
   assert.deepEqual(pair(await post(base, form({ file: Buffer.alloc(MAX_IMAGE_BYTES + 1) }))), [413, pc('6003')]);
   assert.deepEqual(pair(await post(base, form({ fields: {} }))), [400, pc('2001')]);
   assert.deepEqual(pair(await post(base, form({ fields: { medical_record_id: 'abc' } }))), [400, pc('2003')]);
-  for (const field of ['question_id', 'category', 'description']) assert.deepEqual(pair(await post(base, form({ fields: { medical_record_id: '21', [field]: 'x' } }))), [400, pc('2003')]);
+  assert.deepEqual(pair(await post(base, form({ fields: { medical_record_id: '21', question_id: 'x' } }))), [400, pc('2003')]);
+  assert.deepEqual(pair(await post(base, form({ fields: { medical_record_id: '21', category: 'x'.repeat(101) } }))), [400, pc('2003')]);
   assert.deepEqual(pair(await post(base, JSON.stringify({}), { 'Content-Type': 'application/json' })), [415, pc('6002')]);
   const data = form(); data.append('file', new Blob([PNG], { type: 'image/png' }), 'b.png');
   assert.deepEqual(pair(await post(base, data)), [400, pc('2003')]);

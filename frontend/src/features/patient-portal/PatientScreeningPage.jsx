@@ -107,10 +107,10 @@ export function PatientScreeningPage() {
     <h1>Sàng lọc báo động đỏ</h1>
     <p>Ghi nhận 4 dấu hiệu sàng lọc ban đầu cho tài khoản bệnh nhân của bạn. Biểu mẫu chỉ lưu dữ liệu và trả kết quả điều hướng từ cơ sở dữ liệu, không thay thế tư vấn y tế trực tiếp.</p>
     {latestResult && (
-      <div role="status" className="clinical-detail">
+      <div role="status" className={`clinical-detail ${latestResult.co_nguy_co_phan_ve ? 'danger-callout' : ''}`}>
         <h2>Kết quả lượt sàng lọc #{latestResult.id || latestResult.ma_luot_sang_loc}</h2>
         <p>
-          Nguy cơ phản vệ: {latestResult.co_nguy_co_phan_ve ? 'Có (NGUY_CO_PHAN_VE)' : 'Không (CHUYEN_BUOC_1)'} · Điều hướng đã lưu: {latestResult.ket_qua_dieu_huong}
+          Nguy cơ phản vệ: <strong>{latestResult.co_nguy_co_phan_ve ? 'Có (NGUY_CO_PHAN_VE)' : 'Không (CHUYEN_BUOC_1)'}</strong> · Điều hướng đã lưu: <strong>{latestResult.ket_qua_dieu_huong}</strong>
         </p>
         {latestResult.ket_qua_dieu_huong === 'CHUYEN_BUOC_1' && <Link to="/portal/consultations/new">Tiếp tục gửi khai báo và ảnh vết thương</Link>}
       </div>
@@ -135,7 +135,7 @@ export function PatientScreeningPage() {
           </label>
         ))}
 
-        {hasDanger && <fieldset>
+        {hasDanger && <fieldset className="danger-fieldset">
           <legend>Xác nhận liên hệ cấp cứu (khi có dấu hiệu cảnh báo)</legend>
           <label htmlFor={`${id}-confirm-call`}>Bạn có xác nhận muốn gọi hỗ trợ cấp cứu không?
             <select

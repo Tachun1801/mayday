@@ -12,6 +12,9 @@ function createConsultationUow(pool, { createRepositories = createConsultationTx
           return work(repos);
         });
       } catch (error) {
+        if (error.code === '42501') {
+          throw new HttpError(403, '3103', 'Doctor permission required for this template');
+        }
         if (['23505', '40001', '40P01'].includes(error.code)) {
           throw new HttpError(409, '2003', 'Conflicting clinical consultation data');
         }

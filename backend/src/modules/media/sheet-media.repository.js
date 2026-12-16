@@ -7,7 +7,8 @@ async function accountExists(db, accountId) {
 
 async function listUserAttachments(db, principal, userId) {
   const values = [userId], where = recordScope(principal, values);
-  return (await db.query(`SELECT t.ma_tep_dinh_kem::text AS id, t.ma_ho_so::text AS medical_record_id, t.dinh_dang_tep AS file_type, t.thoi_diem_tao AS created_at
+  return (await db.query(`SELECT t.ma_tep_dinh_kem::text AS id, t.ma_ho_so::text AS medical_record_id, t.dinh_dang_tep AS file_type,
+    t.phan_loai_muc_dich AS category, t.mo_ta_tep AS description, t.thoi_diem_tao AS created_at
     FROM public.tepdinhkem t JOIN public.hosobenhan h ON h.ma_ho_so = t.ma_ho_so
     WHERE t.ma_tai_khoan = $1 AND ${where} ORDER BY t.ma_tep_dinh_kem DESC LIMIT 1000`, values)).rows;
 }
@@ -24,7 +25,8 @@ async function deleteAttachment(client, attachmentId) {
 
 async function findUploaded(db, attachmentId) {
   const { rows } = await db.query(`SELECT t.ma_tep_dinh_kem::text AS id, t.ma_tai_khoan::text AS user_id, t.ma_ho_so::text AS medical_record_id,
-    t.ten_tep_goc AS file_name, t.dinh_dang_tep AS file_type, t.thoi_diem_tao AS created_at FROM public.tepdinhkem t WHERE t.ma_tep_dinh_kem = $1`, [attachmentId]);
+    t.ten_tep_goc AS file_name, t.dinh_dang_tep AS file_type, t.phan_loai_muc_dich AS category, t.mo_ta_tep AS description,
+    t.thoi_diem_tao AS created_at FROM public.tepdinhkem t WHERE t.ma_tep_dinh_kem = $1`, [attachmentId]);
   return rows[0] || null;
 }
 

@@ -23,9 +23,12 @@ function createErrorHandler({ logger = defaultLogger } = {}) {
     if (error.type === 'entity.too.large') {
       return res.status(413).json({ code: publicCode('2003'), message: 'Request body too large', data: null });
     }
-    if (error.expose === true && Number.isInteger(error.status) && ((error.status >= 400 && error.status < 500) || (error instanceof HttpError && error.status === 503 && ['9902', '9903'].includes(error.code)))) {
-      if (error.status === 503 && typeof logger === 'function') {
-        logger(buildErrorLogEntry(error, req, 503));
+    const isAllowed5xx = error instanceof HttpError
+      && ((error.status === 503 && ['9002', '9902', '9903'].includes(error.code))
+        || (error.status === 502 && error.code === '9001'));
+    if (error.expose === true && Number.isInteger(error.status) && ((error.status >= 400 && error.status < 500) || isAllowed5xx)) {
+      if (error.status >= 500 && typeof logger === 'function') {
+        logger(buildErrorLogEntry(error, req, error.status));
       }
       const body = { message: error.message, data: null };
       body.code = /^\d{4}$/.test(String(error.code ?? '')) ? publicCode(error.code) : statusCode(error.status);

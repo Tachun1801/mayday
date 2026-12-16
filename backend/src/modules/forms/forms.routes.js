@@ -26,6 +26,8 @@ function createFormsRouter({ pool, authenticate, authorize }) {
 
   router.post('/:template_id/sections', authorize('catalogs.write'), controller.createSection);
   router.post('/:template_id/publish', authorize('catalogs.write'), controller.publishTemplate);
+  router.patch('/:id/visibility', authorize('catalogs.write'), controller.updateVisibility);
+  router.post('/:id/copy', authorize('catalogs.write'), controller.copyTemplate);
   router.get('/:id', authorize('catalogs.read'), controller.getTemplate);
   router.put('/:id', authorize('catalogs.write'), controller.updateTemplate);
   router.delete('/:id', authorize('catalogs.write'), controller.deleteTemplate);
@@ -37,8 +39,12 @@ function createRecordFormsHandlers({ pool }) {
   const controller = createFormsController(createFormsService(pool));
   return {
     classifyQuestions: controller.classifyQuestions,
+    classify: controller.classify,
+    confirmClassification: controller.confirmClassification,
+    listClassifications: controller.listClassifications,
     getAnswers: controller.getAnswers,
     putAnswers: controller.putAnswers,
+    submitForm: controller.submitForm,
   };
 }
 

@@ -78,13 +78,15 @@ export function RecordCancelAction({ record, onCancelled, adminMode = false }) {
 
   return <div>
     {confirming ? (
-      <div role="status">
-        <p>Xác nhận chuyển hồ sơ #{record.ma_ho_so} sang trạng thái đã hủy (lưu trữ chỉ đọc, không xóa vật lý)?</p>
+      <div role="status" className="confirm-inline-box">
+        <p style={{ margin: 0 }}>Xác nhận chuyển hồ sơ #{record.ma_ho_so} sang trạng thái đã hủy (lưu trữ chỉ đọc, không xóa vật lý)?</p>
         <label htmlFor={`${id}-reason`}>Lý do hủy (tùy chọn)
           <input id={`${id}-reason`} name="reason" maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Tạo nhầm hồ sơ" />
         </label>
-        <button type="button" className="danger" disabled={pending} onClick={executeCancel}>{pending ? 'Đang hủy…' : 'Xác nhận hủy hồ sơ'}</button>
-        <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(false)}>Không hủy</button>
+        <div className="confirm-actions-row">
+          <button type="button" className="danger" disabled={pending} onClick={executeCancel}>{pending ? 'Đang hủy…' : 'Xác nhận hủy hồ sơ'}</button>
+          <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(false)}>Không hủy</button>
+        </div>
       </div>
     ) : (
       <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(true)}>{triggerLabel}</button>

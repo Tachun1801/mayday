@@ -38,13 +38,48 @@ function createAdministrationWriteRepository(client) {
         WHERE a.ma_vai_tro = $1 AND nv.ma_chi_nhanh IS DISTINCT FROM $2::bigint) AS outside_scope`, [roleId, branchId]);
       return rows[0]?.outside_scope !== false;
     },
+    async resolvePlacement(branchId, departmentId = null, roomId = null) {
+      if (departmentId == null && roomId == null) return { department_id: null, room_id: null };
+      let resolvedDeptId = departmentId ?? null;
+      if (roomId != null) {
+        const { rows } = await client.query(
+          'SELECT ma_phong_kham::text AS id, ma_khoa_phong::text AS department_id FROM public.phongkham WHERE ma_phong_kham = $1 AND ma_chi_nhanh = $2',
+          [roomId, branchId],
+        );
+        const room = rows[0];
+        if (!room || !room.department_id) return null;
+        if (resolvedDeptId !== null && room.department_id !== String(resolvedDeptId)) return null;
+        resolvedDeptId = room.department_id;
+      }
+      if (resolvedDeptId != null) {
+        const { rows } = await client.query(
+          'SELECT ma_khoa_phong::text AS id FROM public.khoaphong WHERE ma_khoa_phong = $1 AND ma_chi_nhanh = $2',
+          [resolvedDeptId, branchId],
+        );
+        if (!rows[0]) return null;
+      }
+      return { department_id: resolvedDeptId, room_id: roomId ?? null };
+    },
     async createStaff(input, actor, hash) {
+      const placement = await this.resolvePlacement(actor.branch_id, input.department_id, input.room_id);
+      if (!placement) return null;
       const person = await client.query('INSERT INTO public.nguoi (ho_ten, so_dien_thoai, gioi_tinh) VALUES ($1, $2, $3) RETURNING ma_nguoi::text AS id', [input.full_name, input.phone, input.gender ?? null]);
       const personId = person.rows[0].id;
-      await client.query('INSERT INTO public.nhanvien (ma_nhan_vien, ma_chi_nhanh) VALUES ($1, $2)', [personId, actor.branch_id]);
+      if (placement.department_id === null && placement.room_id === null) {
+        await client.query('INSERT INTO public.nhanvien (ma_nhan_vien, ma_chi_nhanh) VALUES ($1, $2)', [personId, actor.branch_id]);
+      } else {
+        await client.query('INSERT INTO public.nhanvien (ma_nhan_vien, ma_chi_nhanh, ma_khoa_phong, ma_phong_kham) VALUES ($1, $2, $3, $4)', [personId, actor.branch_id, placement.department_id, placement.room_id]);
+      }
       const { rows } = await client.query(`INSERT INTO public.taikhoan (ma_nguoi, ma_vai_tro, ten_dang_nhap, mat_khau_ma_hoa, trang_thai_hoat_dong)
         VALUES ($1, $2, $3, $4, $5) RETURNING ma_tai_khoan::text AS account_id`, [personId, input.role_id, input.username, hash, input.is_active !== false]);
       return { account_id: rows[0].account_id, person_id: personId };
+    },
+    async assignStaff(personId, branchId, departmentId, roomId) {
+      await client.query(
+        'UPDATE public.nhanvien SET ma_chi_nhanh = $1, ma_khoa_phong = $2, ma_phong_kham = $3 WHERE ma_nhan_vien = $4',
+        [branchId, departmentId, roomId, personId],
+      );
+      return { branch_id: branchId, department_id: departmentId, room_id: roomId };
     },
     async createPatient(input, hash) {
       const created = await insertPatientAccount(client, input.role_id, { ...input, birth_date: null }, hash);

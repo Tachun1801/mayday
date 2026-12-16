@@ -41,7 +41,7 @@ function FirstContact({ reset, recovery }) {
     setSelectedPendingKey(null)
     reset()
   }
-  return <section><Link to="/patients">← Danh sách bệnh nhân</Link><h1>Tiếp nhận tài khoản bệnh nhân lần đầu</h1>
+  return <section><Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link><h1>Tiếp nhận tài khoản bệnh nhân lần đầu</h1>
     <p>Chỉ tra cứu khi khớp chính xác tên đăng nhập và số điện thoại bệnh nhân cung cấp. Không hiển thị danh sách toàn bộ bệnh nhân hoặc hồ sơ của bác sĩ khác.</p>
     {unresolved.length > 1 && (
       <div role="status">
@@ -105,7 +105,7 @@ function FirstIntake({ candidate, contact, reset, recovery }) {
       <label htmlFor={`${id}-type`}>Loại bệnh án<select id={`${id}-type`} name="type" required defaultValue={visitSnapshot.type || 'CAP'}><option value="CAP">Mề đay cấp</option><option value="MAN">Mề đay mạn</option></select></label>
       <label htmlFor={`${id}-date`}>Ngày khám<input id={`${id}-date`} name="date" type="date" required defaultValue={visitSnapshot.date || ''} /></label>
       <RoomPicker id={`${id}-room`} name="room" defaultValue={visitSnapshot.room || ''} />
-      <p>Backend kiểm tra lại thông tin, khóa bệnh nhân và chỉ tiếp nhận lần đầu một lần. Bác sĩ là chính tài khoản đang đăng nhập; phòng phải cùng chi nhánh.</p>
+      <p>Mỗi tài khoản bệnh nhân chỉ tiếp nhận lần đầu một lần và gắn với bác sĩ đang đăng nhập tại phòng khám cùng chi nhánh.</p>
       <button type="submit">Xác nhận tiếp nhận lần đầu</button>
     </fieldset><MutationStatus mutation={mutation} readback={readback} />
     <button className="secondary" type="button" onClick={reset} disabled={mutation.pending || mutation.requiresReadback}>Tra cứu lại thông tin</button>

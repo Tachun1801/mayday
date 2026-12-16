@@ -14,8 +14,12 @@ function parseFacilityBody(kind, body, creating) {
   object(body, [...Object.keys(columns), ...Object.keys(definition.createFields ?? {}), ...(definition.refused ?? [])]);
   for (const field of definition.refused ?? []) if (Object.hasOwn(body, field)) throw unsupported(field);
   if (!creating && definition.createFields) for (const field of Object.keys(definition.createFields)) if (Object.hasOwn(body, field)) throw unsupported(field);
-  if (creating) required(body, definition.createRequired);
-  else if (!Object.keys(body).length) throw missing();
+  if (creating) {
+    required(body, definition.createRequired);
+    for (const group of definition.createAnyOf ?? []) {
+      if (!group.some((field) => body[field] != null && body[field] !== '')) throw missing();
+    }
+  } else if (!Object.keys(body).length) throw missing();
   const values = {};
   for (const [name, [column, convert]] of Object.entries(columns)) {
     if (Object.hasOwn(body, name)) values[column] = convert(body[name]);

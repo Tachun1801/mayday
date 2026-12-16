@@ -84,30 +84,42 @@ export function ForgotPasswordPage() {
   }
 
   return <section className="login-panel">
+    <div className="step-pills" aria-hidden="true">
+      <span className={`step-pill ${step === 'request' ? 'active' : 'done'}`}>1. Nhận mã xác minh</span>
+      <span className={`step-pill ${step === 'reset' ? 'active' : ''}`}>2. Đặt mật khẩu mới</span>
+    </div>
     <p className="eyebrow">Khôi phục tài khoản</p>
     <h1>Quên mật khẩu</h1>
-    <p>Hệ thống gửi mã xác minh OTP 6 chữ số qua Telegram Bot cho tài khoản đã đăng ký SĐT (hiệu lực 5 phút, tối đa 5 lần nhập sai).</p>
+    <p>Nhập số điện thoại hoặc tên đăng nhập để nhận mã xác minh OTP 6 chữ số qua Telegram (mã có hiệu lực trong 5 phút).</p>
     {notice && <p role="status">{notice}</p>}
     {step === 'request' ? (
       <form onSubmit={submitRequest} aria-busy={pending} aria-describedby={error ? 'recovery-error' : undefined}>
-        <label htmlFor="recovery-login">Số điện thoại hoặc tên đăng nhập</label>
-        <input id="recovery-login" name="login" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" required maxLength={100} />
+        <label htmlFor="recovery-login">Số điện thoại hoặc tên đăng nhập
+          <input id="recovery-login" name="login" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" required maxLength={100} placeholder="Nhập SĐT 10 số hoặc tên đăng nhập" />
+        </label>
         {error && <p role="alert" id="recovery-error" className="error">{error}</p>}
         <button disabled={pending} type="submit">{pending ? 'Đang gửi mã OTP…' : 'Gửi mã OTP'}</button>
       </form>
     ) : (
       <form onSubmit={submitReset} aria-busy={pending} aria-describedby={error ? 'recovery-error' : undefined}>
-        <label htmlFor="recovery-otp">Mã OTP 6 chữ số</label>
-        <input id="recovery-otp" name="otp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))} required />
-        <label htmlFor="recovery-new-password">Mật khẩu mới (6–72 byte)</label>
-        <input id="recovery-new-password" name="new_password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
-        <label htmlFor="recovery-confirm-password">Xác nhận mật khẩu mới</label>
-        <input id="recovery-confirm-password" name="confirm_password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+        <label htmlFor="recovery-otp">Mã OTP 6 chữ số
+          <input id="recovery-otp" className="otp-input" name="otp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))} placeholder="000000" required />
+        </label>
+        <label htmlFor="recovery-new-password">Mật khẩu mới (tối thiểu 6 ký tự)
+          <input id="recovery-new-password" name="new_password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Nhập mật khẩu mới" required />
+        </label>
+        <label htmlFor="recovery-confirm-password">Xác nhận mật khẩu mới
+          <input id="recovery-confirm-password" name="confirm_password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Nhập lại mật khẩu mới" required />
+        </label>
         {error && <p role="alert" id="recovery-error" className="error">{error}</p>}
-        <button disabled={pending} type="submit">{pending ? 'Đang đặt lại mật khẩu…' : 'Xác nhận đặt lại mật khẩu'}</button>
-        <button type="button" className="secondary" disabled={pending} onClick={() => { setStep('request'); setError(''); setNotice('') }}>Gửi lại mã khác</button>
+        <div className="confirm-actions-row">
+          <button disabled={pending} type="submit">{pending ? 'Đang đặt lại mật khẩu…' : 'Xác nhận đặt lại mật khẩu'}</button>
+          <button type="button" className="secondary" disabled={pending} onClick={() => { setStep('request'); setError(''); setNotice('') }}>Gửi lại mã khác</button>
+        </div>
       </form>
     )}
-    <p><Link to="/login">← Quay lại đăng nhập</Link></p>
+    <div className="auth-links">
+      <p><Link to="/login">← Quay lại đăng nhập</Link></p>
+    </div>
   </section>
 }

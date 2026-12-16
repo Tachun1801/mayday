@@ -39,12 +39,27 @@ function createClinicalRepository(pool) {
     return result.rows[0] || null;
   }
 
-  async function facilities(principal, kind, paging) {
+  async function facilities(principal, kind, paging, filters) {
     if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
     const definitions = { branches: ['chinhanh', 'ma_chi_nhanh'], departments: ['khoaphong', 'ma_khoa_phong'], rooms: ['phongkham', 'ma_phong_kham'] };
     const [table, key] = definitions[kind];
-    return list('SELECT f.*', `FROM public.${table} f`,
-      'f.ma_chi_nhanh = (SELECT nv.ma_chi_nhanh FROM public.nhanvien nv WHERE nv.ma_nhan_vien = $1)', [principal.staff_id], `f.${key}`, paging);
+    const params = [principal.staff_id];
+    let where = 'f.ma_chi_nhanh = (SELECT nv.ma_chi_nhanh FROM public.nhanvien nv WHERE nv.ma_nhan_vien = $1)';
+    if (kind === 'rooms') {
+      if (filters?.departmentId) {
+        params.push(filters.departmentId);
+        where += ` AND f.ma_khoa_phong = $${params.length}`;
+      }
+      return list(
+        'SELECT f.*, f.ma_khoa_phong::text AS department_id, kp.ten_khoa_phong, kp.ten_khoa_phong AS department_name',
+        'FROM public.phongkham f LEFT JOIN public.khoaphong kp ON kp.ma_khoa_phong = f.ma_khoa_phong',
+        where,
+        params,
+        `f.${key}`,
+        paging,
+      );
+    }
+    return list('SELECT f.*', `FROM public.${table} f`, where, params, `f.${key}`, paging);
   }
 
   async function records(principal, paging) {
@@ -69,6 +84,9 @@ function createClinicalRepository(pool) {
       EXISTS (SELECT 1 FROM public.phienkham assigned_v WHERE assigned_v.ma_ho_so = h.ma_ho_so AND assigned_v.ma_bac_si = $${values.length}::bigint) AS assigned_to_current_doctor
       FROM public.hosobenhan h WHERE h.ma_ho_so = $1 AND ${where}`, values);
     if (!rows[0]) return null;
+    if (rows[0].loai_benh_an === 'TUY_CHINH') {
+      return { ...rows[0], chi_tiet: null };
+    }
     const subtype = rows[0].loai_benh_an === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman';
     const detail = await pool.query(`SELECT detail.* FROM public.${subtype} detail JOIN public.hosobenhan h ON h.ma_ho_so = detail.ma_ho_so WHERE h.ma_ho_so = $1 AND ${where}`, values);
     return { ...rows[0], chi_tiet: detail.rows[0] || null };
@@ -89,6 +107,9 @@ function createClinicalRepository(pool) {
       FROM public.phienkham v JOIN public.hosobenhan h ON h.ma_ho_so = v.ma_ho_so
       WHERE h.ma_ho_so = $1 AND v.ma_phien_kham = $2 AND ${where}`, values);
     if (!rows[0]) return null;
+    if (rows[0].loai_benh_an === 'TUY_CHINH') {
+      return { ...rows[0], chi_tiet: null };
+    }
     const subtype = rows[0].loai_benh_an === 'CAP' ? 'phienkhamcap' : 'phienkhamman';
     const detail = await pool.query(`SELECT detail.* FROM public.${subtype} detail
       JOIN public.phienkham v ON v.ma_phien_kham = detail.ma_phien_kham

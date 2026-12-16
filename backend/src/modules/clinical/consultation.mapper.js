@@ -22,6 +22,10 @@ function toDomainRecord(row) {
   if (row.has_visit !== undefined || row.hasVisit !== undefined) {
     domain.hasVisit = Boolean(row.has_visit ?? row.hasVisit);
   }
+  const initialTemplateRaw = row.initial_template_id ?? row.ma_mau_ban_dau ?? row.initialTemplateId ?? null;
+  if (initialTemplateRaw != null) {
+    domain.initialTemplateId = String(initialTemplateRaw);
+  }
   return domain;
 }
 

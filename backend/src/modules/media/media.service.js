@@ -11,15 +11,37 @@ function writable(record) {
   if (!record) throw new HttpError(404, '4001', 'Medical record not found');
   if (!['draft', 'in_progress'].includes(record.status)) throw new HttpError(409, record.status === 'completed' ? '4003' : '4009', 'Medical record is not writable');
 }
+function parseAttachmentMeta(meta = {}) {
+  const rawCat = meta?.category;
+  const rawDesc = meta?.description;
+  let category = null;
+  if (rawCat !== undefined && rawCat !== null) {
+    if (typeof rawCat !== 'string' || rawCat.includes('\0') || [...rawCat.trim()].length > 100) {
+      throw new HttpError(400, '2003', 'Invalid attachment category');
+    }
+    const trimmed = rawCat.trim();
+    category = trimmed.length ? trimmed : null;
+  }
+  let description = null;
+  if (rawDesc !== undefined && rawDesc !== null) {
+    if (typeof rawDesc !== 'string' || rawDesc.includes('\0') || [...rawDesc.trim()].length > 2000) {
+      throw new HttpError(400, '2003', 'Invalid attachment description');
+    }
+    const trimmed = rawDesc.trim();
+    description = trimmed.length ? trimmed : null;
+  }
+  return { category, description };
+}
 const storageError = () => new HttpError(503, '9903', 'Image storage unavailable or upload outcome requires readback');
 function createMediaService(pool, storage, { warn = () => console.warn('Image storage reconciliation required') } = {}) {
   function available() { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); }
   async function cleanup(publicId) { try { await storage.destroy(publicId); } catch { warn(); } }
   return {
-    async upload(principal, recordId, buffer, mime, encodedName) {
+    async upload(principal, recordId, buffer, mime, encodedName, meta = {}) {
       id(recordId);
       if (!principal?.account_id || (!principal.patient_id && !principal.staff_id)) throw new HttpError(403, '3101', 'Permission denied');
       const accountId = id(String(principal.account_id));
+      const cleanMeta = parseAttachmentMeta(meta);
       const info = image(buffer, mime), original = filename(encodedName, info.format);
       available();
       writable(await repository.uploadRecord(pool, recordId, principal));
@@ -34,7 +56,7 @@ function createMediaService(pool, storage, { warn = () => console.warn('Image st
           // Upload is outside the transaction. Recheck under the same parent
           // lock used by clinical completion before persisting any metadata.
           writable(await repository.uploadRecord(client, recordId, principal, true));
-          const result = await repository.insertAttachment(client, recordId, accountId, original, asset);
+          const result = await repository.insertAttachment(client, recordId, accountId, original, asset, cleanMeta);
           metadataReady = true;
           return result;
         });
@@ -52,10 +74,11 @@ function createMediaService(pool, storage, { warn = () => console.warn('Image st
     },
     // All-or-nothing batch upload: uploads all assets first (cleaning up prior uploads on mid-batch failure), then persists
     // all metadata in one locked transaction so a concurrent record completion rolls back DB rows and cleans up every asset.
-    async uploadBatch(principal, recordId, entries) {
+    async uploadBatch(principal, recordId, entries, meta = {}) {
       id(recordId);
       if (!principal?.account_id || (!principal.patient_id && !principal.staff_id)) throw new HttpError(403, '3101', 'Permission denied');
       const accountId = id(String(principal.account_id));
+      const cleanMeta = parseAttachmentMeta(meta);
       const validated = entries.map(({ buffer, mime, encodedName }) => {
         const info = image(buffer, mime);
         return { buffer, info, original: filename(encodedName, info.format) };
@@ -82,7 +105,7 @@ function createMediaService(pool, storage, { warn = () => console.warn('Image st
           writable(await repository.uploadRecord(client, recordId, principal, true));
           const created = [];
           for (const item of uploaded) {
-            created.push(await repository.insertAttachment(client, recordId, accountId, item.original, item.asset));
+            created.push(await repository.insertAttachment(client, recordId, accountId, item.original, item.asset, cleanMeta));
           }
           metadataReady = true;
           return created;

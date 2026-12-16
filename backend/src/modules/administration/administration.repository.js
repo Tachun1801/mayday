@@ -1,7 +1,7 @@
 const QUERIES = Object.freeze({
   accounts: {
     from: 'public.taikhoan a JOIN public.nguoi n ON n.ma_nguoi = a.ma_nguoi JOIN public.nhanvien s ON s.ma_nhan_vien = a.ma_nguoi',
-    columns: 'a.ma_tai_khoan::text AS account_id, a.ma_nguoi::text AS person_id, a.ten_dang_nhap AS username, n.ho_ten AS full_name, a.ma_vai_tro::text AS role_id, a.trang_thai_hoat_dong AS is_active, s.ma_chi_nhanh::text AS branch_id',
+    columns: 'a.ma_tai_khoan::text AS account_id, a.ma_nguoi::text AS person_id, a.ten_dang_nhap AS username, n.ho_ten AS full_name, a.ma_vai_tro::text AS role_id, a.trang_thai_hoat_dong AS is_active, s.ma_chi_nhanh::text AS branch_id, s.ma_khoa_phong::text AS department_id, (SELECT kp.ten_khoa_phong FROM public.khoaphong kp WHERE kp.ma_khoa_phong = s.ma_khoa_phong) AS department_name, s.ma_phong_kham::text AS room_id, (SELECT pk.ten_phong_kham FROM public.phongkham pk WHERE pk.ma_phong_kham = s.ma_phong_kham) AS room_name',
     order: 'a.ma_tai_khoan',
   },
   roles: {
@@ -14,7 +14,10 @@ const QUERIES = Object.freeze({
 
 // All accounts the actor may administer: staff of the actor's branch plus every patient account (patients have no branch).
 const USER_FROM = `public.taikhoan a JOIN public.nguoi n ON n.ma_nguoi = a.ma_nguoi
-  LEFT JOIN public.nhanvien s ON s.ma_nhan_vien = a.ma_nguoi LEFT JOIN public.benhnhan b ON b.ma_benh_nhan = a.ma_nguoi`;
+  LEFT JOIN public.vaitro vt ON vt.ma_vai_tro = a.ma_vai_tro
+  LEFT JOIN public.nhanvien s ON s.ma_nhan_vien = a.ma_nguoi LEFT JOIN public.benhnhan b ON b.ma_benh_nhan = a.ma_nguoi
+  LEFT JOIN public.chinhanh cn ON cn.ma_chi_nhanh = s.ma_chi_nhanh
+  LEFT JOIN public.khoaphong kp ON kp.ma_khoa_phong = s.ma_khoa_phong LEFT JOIN public.phongkham pk ON pk.ma_phong_kham = s.ma_phong_kham`;
 const USER_SCOPE = `((s.ma_nhan_vien IS NOT NULL AND s.ma_chi_nhanh = (SELECT actor.ma_chi_nhanh FROM public.nhanvien actor WHERE actor.ma_nhan_vien = $1))
   OR (s.ma_nhan_vien IS NULL AND b.ma_benh_nhan IS NOT NULL))`;
 
@@ -39,8 +42,13 @@ function createAdministrationRepository(pool) {
     },
     async user(staffId, id) {
       const { rows } = await pool.query(`SELECT a.ma_tai_khoan::text AS user_id, a.ten_dang_nhap AS username, n.ho_ten AS full_name,
-          n.so_dien_thoai AS phone, a.ma_vai_tro::text AS role_id, a.trang_thai_hoat_dong AS is_active, n.gioi_tinh AS gender,
-          n.ngay_sinh::text AS birth_date, s.ma_chi_nhanh::text AS branch_id, a.ma_nguoi::text AS person_id,
+          n.so_dien_thoai AS phone, a.ma_vai_tro::text AS role_id, vt.ten_vai_tro AS role_name, vt.ten_hien_thi AS role_display_name,
+          a.trang_thai_hoat_dong AS is_active, n.gioi_tinh AS gender,
+          n.ngay_sinh::text AS birth_date, n.duong_dan_anh_dai_dien AS avatar_path,
+          s.ma_chi_nhanh::text AS branch_id, cn.ten_chi_nhanh AS branch_name,
+          s.ma_khoa_phong::text AS department_id, kp.ten_khoa_phong AS department_name,
+          s.ma_phong_kham::text AS room_id, pk.ten_phong_kham AS room_name,
+          a.ma_nguoi::text AS person_id,
           (s.ma_nhan_vien IS NULL) AS is_patient
         FROM ${USER_FROM} WHERE ${USER_SCOPE} AND a.ma_tai_khoan = $2`, [staffId, id]);
       return rows[0] || null;

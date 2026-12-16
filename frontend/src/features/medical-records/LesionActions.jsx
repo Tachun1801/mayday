@@ -103,7 +103,7 @@ export function LesionPhotoMilestoneForm({ photo, listPath = '', writable, onUpd
     mutation.save(payload)
   }
 
-  return <details><summary>Đổi mốc tiến triển nhanh (PATCH /lesion-photos/{photoId}/milestone)</summary>
+  return <details><summary>Đổi nhanh mốc tiến triển và triệu chứng</summary>
     <form key={JSON.stringify(photo)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
         <legend>Cập nhật mốc ảnh #{photoId}</legend>

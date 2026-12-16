@@ -72,4 +72,37 @@ function readConfig(env = process.env, filePath = resolve(__dirname, '../../.env
   });
 }
 
-module.exports = { readConfig };
+function readAiConfig(env = process.env, filePath = resolve(__dirname, '../../.env')) {
+  let local = {};
+  try {
+    const content = readFileSync(filePath, 'utf8').split(/\r?\n/)
+      .filter((line) => !line.trim().startsWith('#')).join('\n').trim();
+    if (content && !/^postgres(?:ql)?:\/\//.test(content)) local = parseEnv(content);
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error('Cannot read AI integration configuration');
+    }
+  }
+  const values = { ...local, ...env };
+  const rawUrl = (values.AI_PREDICT_URL || '').trim();
+  const timeoutText = (values.AI_PREDICT_TIMEOUT_MS || '5000').trim();
+  if (!/^\d+$/.test(timeoutText) || Number(timeoutText) < 500 || Number(timeoutText) > 30000) {
+    throw new Error('AI_PREDICT_TIMEOUT_MS must be an integer between 500 and 30000');
+  }
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) {
+      throw new Error();
+    }
+  } catch {
+    throw new Error('AI_PREDICT_URL must be a valid HTTP(S) URL');
+  }
+  return Object.freeze({
+    predictUrl: rawUrl,
+    timeoutMs: Number(timeoutText),
+  });
+}
+
+module.exports = { readConfig, readAiConfig };

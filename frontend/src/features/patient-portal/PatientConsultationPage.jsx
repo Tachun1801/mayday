@@ -5,6 +5,7 @@ import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useResource } from '../../shared/use-resource.js'
 import { FieldDetails, ResourceState } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { ClassificationAssistant } from '../forms/ClassificationAssistant.jsx'
 import { useSession } from '../auth/context.js'
 import {
   PERSONAL_HISTORY_GROUPS,
@@ -112,6 +113,7 @@ export function PatientConsultationPage() {
   const patientId = session?.user?.patient_id
   const recovery = useMutationRecovery('patient-consultations').forKey('create')
   const [localError, setLocalError] = useState('')
+  const [suggestedType, setSuggestedType] = useState('')
   const mutation = useMutation('/patient-consultations', 'POST', (data) => {
     navigate(`/portal/records/${encodeURIComponent(data.record_id)}`)
   }, {
@@ -149,14 +151,15 @@ export function PatientConsultationPage() {
   }
 
   return <section>
-    <Link to="/portal/records">← Hồ sơ của tôi</Link>
+    <Link className="page-back-link" to="/portal/records">← Hồ sơ của tôi</Link>
     <h1>Gửi khai báo ban đầu cho bác sĩ</h1>
     <p>Tạo hồ sơ chờ bác sĩ tiếp nhận. Sau khi lưu khai báo, bạn sẽ được chuyển ngay tới trang chi tiết hồ sơ để tải ảnh vết thương (tổn thương da) lên hệ thống.</p>
-    <p role="note">Lưu ý phạm vi lưu trữ hiện hành: hệ thống lưu các trường thời gian khởi phát, tiền sử gia đình, tình trạng đã điều trị, 7 nhóm tiền sử bản thân và ảnh đính kèm. Mô tả triệu chứng chi tiết trong phiên khám do bác sĩ ghi nhận sau khi tiếp nhận hồ sơ; với hồ sơ mề đay mạn (MAN), bạn có thể bổ sung thêm đợt/vị trí tổn thương và thuốc dùng gần thời điểm xuất hiện ở bước tiếp theo.</p>
-    <form key={recovery.generation} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+    <p role="note" className="clinical-detail">Sau khi tiếp nhận hồ sơ, bác sĩ sẽ thăm khám và ghi nhận triệu chứng chuyên môn chi tiết; với hồ sơ mề đay mạn (MAN), bạn có thể bổ sung thêm đợt/vị trí tổn thương và thuốc dùng gần thời điểm xuất hiện ở bước tiếp theo.</p>
+    <ClassificationAssistant onSuggested={(res) => { if (res?.suggested_type) setSuggestedType(res.suggested_type) }} />
+    <form key={`${recovery.generation}-${suggestedType}`} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
         <legend>Thông tin tự khai báo</legend>
-        <SelfReportFields id={id} includeType snapshot={snapshot} />
+        <SelfReportFields id={id} includeType snapshot={{ ...snapshot, ...(suggestedType ? { loai_benh_an: suggestedType } : {}) }} />
         <button type="submit">{mutation.pending ? 'Đang gửi khai báo…' : 'Tạo hồ sơ và tiếp tục gửi ảnh'}</button>
       </fieldset>
       {localError && <p role="alert" className="error">{localError}</p>}

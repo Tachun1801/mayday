@@ -62,8 +62,12 @@ export function NotificationsPage() {
   }
 
   return <section>
-    <h1>Hộp thông báo</h1>
-    <p>Chưa đọc: <strong>{unreadCount}</strong> / Tổng: <strong>{total}</strong></p>
+    <div className="page-header-row">
+      <h1>Hộp thông báo</h1>
+      <span className={`badge ${unreadCount > 0 ? 'badge-in-progress' : 'badge-completed'} tabular-nums`}>
+        Chưa đọc: {unreadCount} / Tổng: {total}
+      </span>
+    </div>
     <div className="filters">
       <label htmlFor={`${id}-type`}>Loại thông báo
         <select id={`${id}-type`} name="type" value={type} onChange={(e) => { setType(e.target.value); setPage(1) }}>
@@ -85,15 +89,15 @@ export function NotificationsPage() {
     {!state.loading && !state.error && (
       items.length === 0 ? <p role="status">Chưa có thông báo nào phù hợp bộ lọc.</p> : (
         <>
-          <ul>
+          <ul className="card-list">
             {items.map((item) => (
-              <li key={item.id}>
+              <li key={item.id} className={item.is_read ? '' : 'unread-item'}>
                 <div>
-                  <strong>{item.title}</strong> ({notificationTypeLabel(item.type)}) — <span>{item.is_read ? 'Đã đọc' : 'Chưa đọc'}</span>
-                  {item.content && <p>{item.content}</p>}
+                  <strong>{item.title}</strong> ({notificationTypeLabel(item.type)}) — <span className={`badge ${item.is_read ? 'badge-neutral' : 'badge-in-progress'}`}>{item.is_read ? 'Đã đọc' : 'Chưa đọc'}</span>
+                  {item.content && <p style={{ margin: '0.35rem 0' }}>{item.content}</p>}
                   <small>Tạo lúc: {showValue(item.created_at)}</small>
                 </div>
-                <div>
+                <div className="confirm-actions-row">
                   {!item.is_read && (
                     <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => runAction(`read:${item.id}`, `/notifications/${encodeURIComponent(item.id)}/read`, 'PUT', 'Đã đánh dấu đã đọc.')}>
                       Đánh dấu đã đọc
@@ -106,7 +110,7 @@ export function NotificationsPage() {
               </li>
             ))}
           </ul>
-          <Pagination page={page} limit={20} total={total} onPage={setPage} />
+          <Pagination page={page} limit={20} total={total} onChange={setPage} title="thông báo" />
         </>
       )
     )}

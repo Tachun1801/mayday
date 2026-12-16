@@ -13,17 +13,17 @@ Chi tiết đối chiếu toàn bộ nằm ở [requirements-review.md](requirem
 | Nhóm | Không làm | Mục |
 |---|---|---|
 | Xác thực (slide 2) | ~~`forgot_password`, `reset_password`~~ **Đã làm 14/12** (`makhoiphuc` + Telegram Bot OTP; trả `503` khi chưa cấu hình Telegram). `logout` và `refresh-token` đã làm 08/12 | [Slide 2](#slide-2-xác-thực-và-profile) |
-| Profile (slide 2) | `work_place`, sửa riêng `year_of_birth`, `department_id`/`room_id` của nhân viên | [Slide 2](#slide-2-xác-thực-và-profile) |
-| Admin (slide 3) | `assign_user`, `parent_role_id`, `role_permission_id`, `DELETE /roles` | [Slide 3](#slide-3-quản-trị-người-dùng-vai-trò-quyền) |
-| Topology (slide 4) | `created_at`/`updated_at`, `department_id` và `description` của phòng, quy tắc SET NULL và chặn xóa theo nhân viên | [Slide 4](#slide-4-chi-nhánh-khoa-phòng) |
-| Biểu mẫu động (template), xuất hiện ở slide 4, 5, 11 | **Đã làm 14/12** (11 API Slide 11 + publish trên `maubieu`/`phanmau`/`cauhoi`/`luachon`) | [Biểu mẫu động](#biểu-mẫu-động-template-section-question) |
-| Bệnh án (slide 5) | `medrec02` (chờ quy tắc lâm sàng CAP/MAN của bác sĩ), `medrec03`, các field không có cột. **`medrec01`, `08`, `10`, `14` (hủy mềm) đã làm 14/12** | [Slide 5](#slide-5-bệnh-nhân-và-hồ-sơ-bệnh-án) |
-| UAS7 (slide 6) | `note`, `created_at`; ngày chấm khác hôm nay | [Slide 6](#slide-6-điểm-uas7) |
+| Profile (slide 2) | `work_place`, sửa riêng `year_of_birth`. **`department_id`/`room_id` của nhân viên, Profile v2 (`staff_info`/`patient_info`) và Avatar (`nguoi.duong_dan_anh_dai_dien`) đã làm 16/12** | [Slide 2](#slide-2-xác-thực-và-profile) |
+| Admin (slide 3) | `parent_role_id`, `role_permission_id`, `DELETE /roles`, chuyển chi nhánh. **`assign_user` (`PUT /admin/users/:id/assign` khoa/phòng cùng chi nhánh) đã làm 16/12** | [Slide 3](#slide-3-quản-trị-người-dùng-vai-trò-quyền) |
+| Topology (slide 4) | `created_at`/`updated_at`, `description` của phòng. **Phòng thuộc khoa (`department_id`, `?department_id=`), xóa khoa `SET NULL` và chặn xóa phòng còn nhân viên đã làm 16/12** | [Slide 4](#slide-4-chi-nhánh-khoa-phòng) |
+| Biểu mẫu động (template), xuất hiện ở slide 4, 5, 11 | **Đã làm 14/12 & 16/12** (11 API Slide 11 + `publish` + mẫu bệnh án `BENH_AN` công khai/riêng tư `pham_vi_chia_se` + sao chép `POST /templates/:id/copy`) | [Biểu mẫu động](#biểu-mẫu-động-template-section-question) |
+| Bệnh án (slide 5) | Các field không có cột (`created_by`, `completed_at`, `updated_at`, `work_place`, `chief_complaint`). **`medrec01`, `08`, `10`, `14` đã làm 14/12; `medrec02` (gợi ý + bác sĩ xác nhận trên `phieuphanloai` / `v_doi_chieu_phan_loai`) & `medrec03` (`TUY_CHINH` + `ma_mau_ban_dau`) đã làm 16/12** | [Slide 5](#slide-5-bệnh-nhân-và-hồ-sơ-bệnh-án) |
+| UAS7 (slide 6) | `note`, `created_at`; ngày chấm khác hôm nay. **Đánh giá mức độ hoạt động bệnh của bác sĩ (`danhgiamucdohoatdongbenh`) đã làm 16/12** | [Slide 6](#slide-6-điểm-uas7) |
 | Đơn thuốc, xét nghiệm (slide 7) | ~~`lab01`, `lab02`~~ **Đã làm 14/12** (`danhmuccanlamsang`/`chidinhcanlamsang`). Còn lệch: `frequency`/`instruction` của đơn thuốc; `dosage`/`duration` bắt buộc | [Slide 7](#slide-7-đơn-thuốc-và-cận-lâm-sàng) |
-| Ảnh, tệp đính kèm (slide 8) | `ansimg01`, `ansimg03`, `ansimg04`; `question_id`, `file_path`, ảnh đã gắn vào hồ sơ đã đóng | [Slide 8](#slide-8-ảnh-và-tệp-đính-kèm) |
+| Ảnh, tệp đính kèm & AI (slide 8) | `ansimg01`, `ansimg03`, `ansimg04`; `question_id`, `file_path`, ảnh đã gắn vào hồ sơ đã đóng. **`category`/`description` trên `img01` và adapter `POST /ai/predict/image` đã làm 16/12** | [Slide 8](#slide-8-ảnh-và-tệp-đính-kèm) |
 | Theo dõi tổn thương (slide 9) | `context_tags`, `context_other`, `local_auas`, `annotated_url`; `taken_at` bắt buộc; đợt không gắn hồ sơ chỉ đọc | [Slide 9](#slide-9-theo-dõi-tổn-thương-da) |
-| Thông báo đẩy (slide 10) | **Đã làm 14/12** (4 API `token01`, `notif01/02/04` + `read-all` trên `thongbao`/`thietbinhanthongbao`; gửi push FCM thật vẫn chờ credentials Firebase) | [Slide 10](#slide-10-thông-báo-đẩy) |
-| Biểu mẫu động (slide 11) | **Đã làm 14/12** (11 API + `publish` + `types`) | [Slide 11](#slide-11-bộ-tạo-mẫu-phiếu-khám-động) |
+| Thông báo đẩy (slide 10) | **Đã làm 14/12 & 16/12** (4 API `token01`, `notif01/02/04` + `read-all` + tự phát thông báo vào `thongbao` từ các sự kiện lâm sàng; gửi push FCM thật vẫn chờ credentials Firebase) | [Slide 10](#slide-10-thông-báo-đẩy) |
+| Biểu mẫu động (slide 11) | **Đã làm 14/12 & 16/12** (11 API + `publish` + `types` + `visibility` + `copy`) | [Slide 11](#slide-11-bộ-tạo-mẫu-phiếu-khám-động) |
 | Giới hạn chung | Không có mã lỗi riêng cho vài tình huống; DB không UNIQUE tên chi nhánh | [Giới hạn chung](#giới-hạn-chung) |
 
 Đã xét đủ slide 1–11. Slide 9, 10, 11 xem phần cuối.
@@ -33,8 +33,9 @@ Chi tiết đối chiếu toàn bộ nằm ở [requirements-review.md](requirem
 | Mục trong Sheet | Thiếu gì | API hiện tại |
 |---|---|---|
 | ~~`logout`~~ | **Đã làm 08/12:** dùng `phiendangnhap`/`refreshtoken` có sẵn, không đổi cấu trúc DB | `POST /api/v1/auth/logout` (thu hồi phiên của token đang dùng), `POST /api/v1/auth/refresh-token` (xoay vòng) |
-| `forgot_password`, `reset_password` (OTP) | Không có bảng OTP, không có cột email, chưa có nhà cung cấp SMS | Không có route |
-| `create_staff`: `department_id`, `room_id` | `nhanvien` chỉ có `ma_chi_nhanh` | Gửi vào bị 400/`2003` |
+| ~~`forgot_password`, `reset_password` (OTP)~~ | **Đã làm 14/12:** `makhoiphuc` + Telegram Bot OTP (`503/9903` khi chưa cấu hình Telegram) | `POST /api/v1/auth/forgot-password`, `verify-otp`, `reset-password` |
+| ~~`create_staff`: `department_id`, `room_id`~~ | **Đã làm 16/12:** `nhanvien` có `ma_khoa_phong`, `ma_phong_kham` | `POST /api/v1/admin/staff` và `POST /api/v1/auth/admin/create-staff` nhận tùy chọn `department_id`, `room_id` cùng chi nhánh |
+| ~~`GET/PUT/DELETE /profile/avatar`~~ | **Đã làm 16/12:** `nguoi.duong_dan_anh_dai_dien` + Cloudinary private | `GET/PUT/POST/DELETE /api/v1/profile/avatar` và `GET /api/v1/users/:id/avatar` |
 | `GET/PUT /profile`: `work_place` | Không có cột nơi làm việc | GET không trả; PUT gửi vào bị 400/`2003` |
 | `PUT /profile`: `year_of_birth` | `nguoi.ngay_sinh` là ngày đầy đủ; sửa riêng năm phải bịa ngày và tháng | GET trả năm lấy từ `ngay_sinh`; PUT bị 400/`2003`. Sửa ngày sinh dùng `PUT /auth/me` với `birth_date` |
 | `next_of_kin_name` | Cột `nguoi_nha_ho_ten_dia_chi` gộp tên và địa chỉ | Dùng cột đó như một chuỗi, không tách địa chỉ |
@@ -46,7 +47,7 @@ Chi tiết đối chiếu toàn bộ nằm ở [requirements-review.md](requirem
 
 | Mục trong slide/Sheet | Thiếu gì hoặc xung đột | API hiện tại |
 |---|---|---|
-| `assign_user` (`PUT /admin/users/:id/assign`: branch, department, room) | `nhanvien` không có khoa/phòng; `department_id` lại bắt buộc. Chuyển chi nhánh chưa được owner cho phép | Không có route |
+| ~~`assign_user` (`PUT /admin/users/:id/assign`: branch, department, room)~~ | **Đã làm 16/12:** cập nhật `nhanvien.ma_khoa_phong`, `ma_phong_kham` cùng chi nhánh (vẫn chặn chuyển chi nhánh khác `403/3101`) | `PUT /api/v1/admin/users/:id/assign` |
 | `POST /roles` `parent_role_id` (cây vai trò) | `vaitro` không có cột cha | Gửi vào bị 400/`2003` |
 | `DELETE /roles/:id` | Sheet không có tab này | Không có route. Vai trò test tạo qua API phải xóa trực tiếp trong DB riêng |
 | `DELETE /admin/users/:id`: "xóa bác sĩ có lịch sử vẫn giữ bệnh án, `created_by = NULL`" | Các FK tới `nguoi`/`nhanvien` là RESTRICT (`phienkham`, `vaitroquyenhan.ma_nguoi_gan`...), không có cột `created_by` SET NULL | Xóa được tài khoản chưa có dữ liệu liên quan; còn lại 409/`2003` |
@@ -61,25 +62,17 @@ Ghi chú (không phải phần thiếu): admin thấy, sửa, xóa cả tài kho
 | Mục trong slide/Sheet | Thiếu gì hoặc xung đột | API hiện tại |
 |---|---|---|
 | `created_at`, `updated_at` của chi nhánh, khoa, phòng | `chinhanh`, `khoaphong`, `phongkham` không có cột thời gian | Không trả hai field này |
-| Phòng thuộc khoa: `department_id` (bắt buộc ở `POST /rooms`), lọc `GET /rooms?department_id`, đổi khoa ở `PUT` | `phongkham` chỉ có `ma_chi_nhanh`, không có cột khoa | Gửi `department_id` bị 400/`2003`; phòng dùng `branch_id` (không đổi được sau khi tạo). Client làm đúng Sheet sẽ thất bại ở `POST /rooms` |
+| ~~Phòng thuộc khoa: `department_id`, lọc `GET /rooms?department_id`, đổi khoa ở `PUT`~~ | **Đã làm 16/12:** `phongkham.ma_khoa_phong` gắn `khoaphong` cùng chi nhánh | `POST /rooms` nhận `department_id` (tự suy `branch_id`) hoặc `branch_id`; `GET /rooms?department_id=`, `PUT /rooms/:id` và `/facilities/rooms` hỗ trợ đầy đủ |
 | `description` của phòng | `phongkham` không có cột mô tả | Gửi vào bị 400/`2003` |
-| Xóa khoa thì phòng trực thuộc `SET NULL` | Không có quan hệ khoa-phòng | `DELETE /departments/:id` chỉ xóa khoa |
-| Xóa phòng bị chặn khi còn nhân viên (`users.room_id`) | `nhanvien` không có cột phòng | Chỉ bị chặn khi phòng đã dùng trong phiên khám (FK RESTRICT) |
+| ~~Xóa khoa thì phòng trực thuộc `SET NULL`~~ | **Đã làm 16/12:** FK `ON DELETE SET NULL` trên `phongkham.ma_khoa_phong` và `nhanvien.ma_khoa_phong` | `DELETE /departments/:id` xóa khoa và tự `SET NULL` |
+| ~~Xóa phòng bị chặn khi còn nhân viên (`users.room_id`)~~ | **Đã làm 16/12:** FK `ON DELETE RESTRICT` trên `nhanvien.ma_phong_kham` | Chặn `409/2003` khi phòng còn nhân viên hoặc phiên khám |
 | Chi nhánh trùng tên → lỗi | DB không có UNIQUE tên chi nhánh | Kiểm tra trong transaction; hai yêu cầu đồng thời có thể cùng thành công |
 | `loai_khoa` (NOT NULL) không có trong Sheet | Cột bắt buộc ở DB | Nhận `department_type` tùy chọn, mặc định `Chuyen khoa` |
 | Chỉ dành cho Admin, quản lý nhiều chi nhánh | RBAC theo capability, không có khái niệm admin toàn hệ thống | Cần `accounts.read/write`, mọi chi nhánh. Trái với phạm vi chi nhánh ở `/facilities/*` |
 
 ## Biểu mẫu động (template, section, question)
 
-DDL (`doc/mayday.sql`, 46 bảng) **không có** bảng nào lưu biểu mẫu, mục, câu hỏi, lựa chọn hay câu trả lời động. Các bảng lâm sàng hiện có (`benhanmaydaycap`, `benhanmaydayman`, `phienkham*`, `tiensubanthan`, `dacdiemsanphu`...) là cột cố định cho từng nội dung, không thay thế được. Các API sau **không xây, không có route**:
-
-| API (Sheet) | Lý do |
-|---|---|
-| `POST/GET/GET :id/PUT/DELETE /templates`, `GET /templates/all` (bảng tuần của Sheet xếp ở tuần 4) | Thiếu bảng `template` |
-| `POST /templates/:template_id/sections`, `PUT/DELETE /templates/sections/:id` (tuần 5) | Thiếu bảng `section` |
-| `POST /templates/sections/:section_id/questions`, `PUT/DELETE /templates/questions/:id` (tuần 5) | Thiếu bảng `question`, `option` |
-
-Cần owner quyết định: cấp bảng cho biểu mẫu động vào DB chung, hoặc bỏ nhóm API này khỏi phạm vi.
+**Đã làm 14/12 & 16/12** trên bộ bảng mới của DB 62 bảng (`danhmucloaimau`, `maubieu`, `phanmau`, `cauhoi`, `luachon`, `phieutraloi`, `cautraloi`, `cautraloiluachon`, `phieuphanloai`, `v_doi_chieu_phan_loai`): đủ 11 API Slide 11 (`POST/GET/PUT/DELETE /templates`, `publish`, `sections`, `questions`), chia sẻ công khai/riêng tư (`pham_vi_chia_se`, `PATCH /templates/:id/visibility`, `fn_danh_sach_mau_benh_an`), sao chép mẫu công khai (`POST /templates/:id/copy`), câu hỏi/gợi ý phân loại (`medrec01`, `medrec02`) và hồ sơ bệnh án tùy chỉnh `TUY_CHINH` (`medrec03`, `medrec08`, `medrec10`). Chi tiết tại [current-api.md](current-api.md).
 
 ## Slide 5: bệnh nhân và hồ sơ bệnh án
 
@@ -87,11 +80,11 @@ Slide 5 là "Phần 4: Quản lý Bệnh nhân và Hồ sơ Bệnh án" (`docpat
 
 | Mục trong slide/Sheet | Thiếu gì | API hiện tại |
 |---|---|---|
-| `medrec01` `GET /medical_records/classify-questions` | Không có bảng câu hỏi phân loại/template | Không có route |
-| `medrec02` `POST /medical_records/classify` → `template_id` | Không có bảng template/câu hỏi | Không có route |
-| `medrec08` `GET /:id/answers`, `medrec10` `PUT /:id/answers` | Không có bảng câu trả lời động (UNIQUE(record, question)) | Không có route |
-| `medrec03` `POST /medical_records` (bắt buộc `template_id`, tùy chọn `answers`) | Không có chỗ lưu `template_id` và câu trả lời. `loai_benh_an` (CAP/MAN) là NOT NULL nhưng Sheet không có field này | Không có route. Hồ sơ tạo qua `POST /patient-consultations` (route cũ), hiện ở `/medical_records/all` với trạng thái `pending` |
-| `template_id` của `medrec04/05/11` | `hosobenhan` không có cột | Không trả field này |
+| ~~`medrec01` `GET /medical_records/classify-questions`~~ | **Đã làm 14/12:** `fn_bo_cau_hoi_phan_loai()` | `GET /api/v1/medical_records/classify-questions` |
+| ~~`medrec02` `POST /medical_records/classify`~~ | **Đã làm 16/12:** lưu phiếu `PHAN_LOAI` + gợi ý vào `phieuphanloai`, bác sĩ chốt qua `confirm-classification` (`v_doi_chieu_phan_loai`) | `POST /api/v1/medical_records/classify`, `POST /:id/confirm-classification`, `GET /:id/classifications` |
+| ~~`medrec08` `GET /:id/answers`, `medrec10` `PUT /:id/answers`~~ | **Đã làm 14/12 & 16/12:** `phieutraloi` + `fn_doc_cau_tra_loi` / `fn_luu_cau_tra_loi` / `fn_nop_phieu` | `GET|PUT|POST /api/v1/medical_records/:id/answers`, `POST /:id/forms/:formId/submit` |
+| ~~`medrec03` `POST /medical_records`~~ | **Đã làm 16/12:** mẫu `BENH_AN` (`DANG_DUNG`) tạo hồ sơ `loai_benh_an = 'TUY_CHINH'`, `ma_mau_ban_dau = ma_mau` kèm `answers` (cũng hỗ trợ `"CAP"`/`"MAN"`) | `POST /api/v1/medical_records` |
+| `template_id` của `medrec04/05/11` | Hồ sơ `CAP`/`MAN` cố định không gắn mẫu; hồ sơ `TUY_CHINH` có `ma_mau_ban_dau` | Trả `template_id`, `template_name` cho hồ sơ `TUY_CHINH`; ẩn trên `CAP`/`MAN` |
 | `created_by` | Không có cột người tạo | Không trả |
 | `completed_at`, `updated_at` | Không có cột thời gian hoàn tất/cập nhật | Không trả |
 | `created_at` lúc tạo hồ sơ | Không có cột thời điểm tạo | Chỉ trả "ngày khám" (`thoi_diem_kham_lan_dau` hoặc ngày khám sớm nhất, khớp nhãn "Ngày khám" của summary/history); hồ sơ chưa khám trả `null` |
@@ -155,9 +148,10 @@ Không làm:
 - `img01` `POST /api/v1/image-attachments/upload` (1 ảnh `file`, dùng `media.service.upload` + `capacity.middleware`) và `POST /api/v1/image-attachments/upload-multiple` (1..10 ảnh `images`, quá 10 ảnh `400/6004` → `1008`, dùng `media.service.uploadBatch` nguyên tử toàn batch + `capacity.batchMiddleware` giới hạn 1 batch đồng thời trên tiến trình để kiểm soát RAM).
 - `GET /api/v1/image-attachments/view/:id`: luồng ảnh binary có kiểm quyền (`media.read` + `recordScope`), header `Cache-Control: private, no-store`.
   - `medical_record_id` bắt buộc (`2001`) vì `tepdinhkem.ma_ho_so` NOT NULL, Sheet ghi tùy chọn.
-  - Từ chối `400/2003`: `question_id` (không có cột), `category`, `description` (không có cột), và `file_path` không bao giờ trả (AGENTS.md §8). `media_type` khác `image` trả `6002`.
+  - Từ chối `400/2003`: `question_id` (không có cột), và `file_path` không bao giờ trả (AGENTS.md §8). Từ 16/12 chấp nhận tùy chọn `category` (`phan_loai_muc_dich`, ≤ 100 ký tự) và `description` (`mo_ta_tep`, ≤ 2000 ký tự). `media_type` khác `image` trả `6002`.
   - Chỉ nhận ảnh JPEG/PNG/WebP tới 5 MiB (Sheet cho 10 MB, video, audio): sai loại `415/6002`, quá lớn `413/6003`, thiếu tệp `400/6001`, nhiều tệp `2003`.
-  - Trả 201, code `1000` (Sheet ghi `1001`, không dùng): `{id, user_id, medical_record_id, file_url, file_name, file_type, media_type: "image", created_at}`; `file_type` trả đúng giá trị lưu (`png`), `file_url` là đường dẫn có kiểm quyền. Không có `question_id`, `category`, `description`, `file_path`.
+  - Trả 201, code `1000` (Sheet ghi `1001`, không dùng): `{id, user_id, medical_record_id, file_url, file_name, file_type, media_type: "image", created_at}` (kèm `category`, `description` khi có giá trị); `file_type` trả đúng giá trị lưu (`png`), `file_url` là đường dẫn có kiểm quyền. Không có `question_id`, `file_path`.
+  - Từ 16/12 bổ sung proxy `POST /api/v1/ai/predict/image` chuyển ảnh tới dịch vụ AI ngoài khi cấu hình `AI_PREDICT_URL` (`503/9002` khi chưa cấu hình, `502/9001` khi upstream lỗi).
   - Hồ sơ không tồn tại `404/4001`, hồ sơ của bệnh nhân khác `403/3106`, bác sĩ không có phiên khám trên hồ sơ `403/3105` (tra cứu không khóa trước, rồi route cũ vẫn kiểm tra phạm vi và khóa lại).
   - Đường ghi thật lên kho ảnh không được chạy thử trên DB riêng (kho ảnh `null`); chỉ kiểm thử bằng kho ảnh giả.
 - `img03` `GET /api/v1/image-attachments/user/:user_id`: `user_id` là mã tài khoản (`tepdinhkem.ma_tai_khoan`). Bệnh nhân chỉ xem của mình (`3106`, kiểm tra trước khi kiểm tra tồn tại); tài khoản không tồn tại `404/3007`. Nhân viên chỉ thấy ảnh của hồ sơ họ được phép xem (cùng phạm vi `recordScope` của route media cũ, hẹp hơn quyền đọc rộng của slide 5). Danh sách tối đa 1000 dòng, mới nhất trước.
@@ -213,21 +207,16 @@ Khác biệt so với Sheet:
 
 ## Slide 10: thông báo đẩy
 
-Không làm API nào trong 4 API (token01 `POST /api/v1/notifications/`, notif01 `GET /notifications/`, notif02 `PUT /notifications/:id/read`, notif04 `DELETE /notifications/:id`).
-
-- `doc/mayday.sql` không có bảng thông báo hay token FCM (không có `notifications`, `user_fcm_tokens` hay bảng tương đương); slide yêu cầu lưu vào hai bảng này. AGENTS.md §3.1 cũng ghi rõ đây là khoảng trống chưa giải quyết và không được tạo bảng thay thế.
-- Cả 4 API đều cần lưu trữ (token thiết bị, lịch sử thông báo, cờ `is_read`) nên không thể làm trên DB hiện tại, kể cả bằng cách ghi vào DB riêng, vì sẽ phải đổi schema.
-- Việc gửi push thật (FCM) cũng chưa có nhà cung cấp cấu hình; theo AGENTS.md không được báo gửi thành công khi nhà cung cấp chưa xác nhận.
-- Mã lỗi Sheet liên quan, để dùng khi có bảng: `9101` thiếu FCM token, `9102` không tìm thấy thông báo, `3106` thông báo của người khác.
+**Đã làm 14/12 & 16/12** trên `thongbao`, `danhmucloaithongbao` và `thietbinhanthongbao`:
+- Đủ 4 API (`token01` `POST /api/v1/notifications/register_token` & `POST /api/v1/notifications/`, `notif01` `GET /notifications`, `notif02` `PUT /notifications/:id/read` + `PUT /notifications/read-all`, `notif04` `DELETE /notifications/:id`).
+- Từ 16/12 tự động ghi thông báo trong ứng dụng vào `thongbao` (`notifications.publisher.js`) khi bác sĩ tiếp nhận/chốt/hủy hồ sơ, kê đơn thuốc, chỉ định CLS hoặc ghi kết quả xét nghiệm.
+- Còn lại ngoài DB: gửi push thật qua Firebase Cloud Messaging (FCM) chờ credentials nhà cung cấp (không giả lập gửi push thật khi chưa có nhà cung cấp).
 
 ## Slide 11: bộ tạo mẫu phiếu khám động
 
-Không làm API nào trong 11 API (tmpl01–tmpl05, sec01–sec03, ques01–ques03).
-
-- `doc/mayday.sql` không có bảng `templates`, `template_sections`, `questions`, `question_options` hay bảng tương đương (không có bảng nào khớp tên mẫu, phần, câu hỏi, lựa chọn). AGENTS.md §3.1 ghi đây là khoảng trống chưa giải quyết; các bảng lâm sàng chuyên biệt hiện có không thay thế được biểu mẫu động và không được tạo bảng thay thế.
-- Cả 11 API ghi hoặc đọc cây Template → Section → Question → Option, nên không có chỗ lưu. Làm trên DB riêng cũng phải thêm bảng (đổi schema), nên bỏ qua.
-- Liên quan slide 5: `POST /medical_records` không làm vì `template_id` không có chỗ lưu; slide 11 cũng cần cột đó để chặn xóa template đang dùng (tmpl05, `1009`).
-- Mã lỗi Sheet liên quan, để dùng khi có bảng: `4101` không thấy mẫu, `4102` trùng `code_template`, `4103` không thấy section, `4104` không thấy question, `4105` mẫu đang dùng không xóa được.
+**Đã làm 14/12 & 16/12** trên `danhmucloaimau`, `maubieu`, `phanmau`, `cauhoi`, `luachon`:
+- Đủ 11 API (`tmpl01–tmpl05`, `sec01–sec03`, `ques01–ques03`) + `GET /templates/types` + `POST /templates/:template_id/publish`.
+- Từ 16/12 hỗ trợ đầy đủ mẫu bệnh án bác sĩ (`BENH_AN`) với ngữ cảnh `mayday.ma_nguoi`, chế độ `RIENG_TU` / `CONG_KHAI` (`PATCH /templates/:id/visibility`), danh sách lọc theo quyền sở hữu (`fn_danh_sach_mau_benh_an`) và sao chép mẫu công khai (`POST /templates/:id/copy`), đồng thời liên kết trực tiếp với `hosobenhan.ma_mau_ban_dau` và `phienkham.ma_mau` (`TUY_CHINH`).
 
 
 

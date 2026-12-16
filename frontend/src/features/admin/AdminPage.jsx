@@ -1,9 +1,10 @@
 import { RemoteTable } from '../../shared/ui/DataView.jsx'
+import { SectionJumpBar } from '../../shared/ui/SectionJumpBar.jsx'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useState } from 'react'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
-import { AccountEditor, RoleCreateForm, RolePermissionEditor, StaffCreateForm } from './AdminForms.jsx'
+import { AccountEditor, RoleCreateForm, RolePermissionEditor, StaffAssignForm, StaffCreateForm } from './AdminForms.jsx'
 import { AccountSessionsPanel } from './SessionPanel.jsx'
 import { PermissionCreateForm, PermissionEditor } from './PermissionAdminForms.jsx'
 import { PatientUsersPanel } from './PatientUsersPanel.jsx'
@@ -25,22 +26,32 @@ export function AdminPage() {
   const reloadRoles = () => setRolesRevision((value) => value + 1)
   const reloadPermissions = () => setPermissionsRevision((value) => value + 1)
   return <section><h1>Quản trị tài khoản và quyền</h1>
-    {canAccountsWrite && <StaffCreateForm reload={reloadAccounts} recovery={staffLatch} />}
-    {canPermissionsWrite && <RoleCreateForm reload={reloadRoles} recovery={roleLatch} />}
-    {canPermissionsWrite && <PermissionCreateForm reload={reloadPermissions} recovery={permissionLatch} />}
-    {canAccountsRead && <>
+    <SectionJumpBar
+      allowToggleAll={Boolean(canAccountsWrite || canPermissionsWrite)}
+      sections={[
+        (canAccountsWrite || canPermissionsWrite) && { id: 'adm-create', label: 'Tạo mới nhanh' },
+        canAccountsRead && { id: 'adm-accounts', label: 'Tài khoản nhân viên & bệnh nhân' },
+        canPermissionsRead && { id: 'adm-rbac', label: 'Vai trò & Quyền hạn' },
+      ]}
+    />
+    {(canAccountsWrite || canPermissionsWrite) && <div id="adm-create" className="jump-section">
+      {canAccountsWrite && <StaffCreateForm reload={reloadAccounts} recovery={staffLatch} />}
+      {canPermissionsWrite && <RoleCreateForm reload={reloadRoles} recovery={roleLatch} />}
+      {canPermissionsWrite && <PermissionCreateForm reload={reloadPermissions} recovery={permissionLatch} />}
+    </div>}
+    {canAccountsRead && <div id="adm-accounts" className="jump-section">
       <RemoteTable title="Tài khoản nhân viên" path="/admin/accounts" refreshKey={accountsRevision} idField="account_id" columns={[
-        ['account_id', 'Mã tài khoản'], ['username', 'Tên đăng nhập'], ['full_name', 'Họ tên'], ['role_id', 'Mã vai trò'], ['is_active', 'Hoạt động'], ['branch_id', 'Mã chi nhánh'],
-      ]} renderDetails={(account) => <><AccountEditor account={account} reload={reloadAccounts} /><AccountSessionsPanel accountId={account.account_id} /></>} />
+        ['account_id', 'Mã tài khoản'], ['username', 'Tên đăng nhập'], ['full_name', 'Họ tên'], ['role_id', 'Mã vai trò'], ['department_name', 'Khoa'], ['room_name', 'Phòng khám'], ['is_active', 'Hoạt động'], ['branch_id', 'Mã chi nhánh'],
+      ]} renderDetails={(account) => <><AccountEditor account={account} reload={reloadAccounts} /><StaffAssignForm key={`assign-${account.account_id}-${account.department_id || ''}-${account.room_id || ''}`} account={account} reload={reloadAccounts} /><AccountSessionsPanel accountId={account.account_id} /></>} />
       <PatientUsersPanel refreshKey={accountsRevision} onChanged={reloadAccounts} />
-    </>}
-    {canPermissionsRead && <>
+    </div>}
+    {canPermissionsRead && <div id="adm-rbac" className="jump-section">
       <RemoteTable title="Vai trò" path="/admin/roles" refreshKey={rolesRevision} idField="ma_vai_tro" columns={[
         ['ma_vai_tro', 'Mã vai trò'], ['ten_vai_tro', 'Tên vai trò'], ['ten_hien_thi', 'Tên hiển thị'],
       ]} renderDetails={(role) => <RolePermissionEditor roleId={role.ma_vai_tro} />} />
       <RemoteTable title="Quyền" path="/admin/permissions" refreshKey={permissionsRevision} idField="ma_quyen_han" columns={[
         ['ma_quyen_han', 'Mã quyền'], ['ten_quyen_han', 'Tên quyền'], ['nhom_quyen', 'Nhóm'],
       ]} renderDetails={(permission) => <PermissionEditor permission={permission} reload={reloadPermissions} />} />
-    </>}
+    </div>}
   </section>
 }

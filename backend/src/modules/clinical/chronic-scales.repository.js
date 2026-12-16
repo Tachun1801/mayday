@@ -173,8 +173,38 @@ async function listPatientRedFlagScreenings(pool, patientId, paging) {
   return { items: rows, total: Number(countRows[0]?.total || 0), page: paging.page, limit: paging.limit };
 }
 
+async function insertUasAssessment(client, visitId, assessorId, input) {
+  const { rows } = await client.query(
+    `INSERT INTO public.danhgiamucdohoatdongbenh
+      (ma_phien_kham_man, du_du_lieu_7_ngay, ma_nguoi_danh_gia,
+       hss7_san_phu_khong_dung_thuoc, hss7_san_phu_dung_thuoc_deu, hss7_san_phu_dung_thuoc_khong_deu,
+       iss7_ngua_khong_dung_thuoc, iss7_ngua_dung_thuoc_deu, iss7_ngua_dung_thuoc_khong_deu,
+       uas7_tong_khong_dung_thuoc, uas7_tong_dung_thuoc_deu, uas7_tong_dung_thuoc_khong_deu,
+       ghi_chu)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+     RETURNING ma_danh_gia_hoat_dong::text AS assessment_id, ma_phien_kham_man::text AS visit_id`,
+    [
+      visitId,
+      input.du_du_lieu_7_ngay,
+      assessorId,
+      input.hss7_san_phu_khong_dung_thuoc,
+      input.hss7_san_phu_dung_thuoc_deu,
+      input.hss7_san_phu_dung_thuoc_khong_deu,
+      input.iss7_ngua_khong_dung_thuoc,
+      input.iss7_ngua_dung_thuoc_deu,
+      input.iss7_ngua_dung_thuoc_khong_deu,
+      input.uas7_tong_khong_dung_thuoc,
+      input.uas7_tong_dung_thuoc_deu,
+      input.uas7_tong_dung_thuoc_khong_deu,
+      input.ghi_chu,
+    ],
+  );
+  return rows[0];
+}
+
 module.exports = {
   insertProms,
+  insertUasAssessment,
   insertDailyAas,
   listProvocationTypes,
   findProvocationTypesByIds,

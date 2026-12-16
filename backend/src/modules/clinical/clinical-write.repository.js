@@ -37,6 +37,22 @@ async function lockVisit(client, recordId, visitId, staffId) {
 }
 async function insertVisit(client, recordId, staffId, type, input) {
   await checkStaffRoom(client, staffId, input.ma_phong_kham);
+  if (type === 'TUY_CHINH') {
+    const templateId = input.ma_mau;
+    const { rows } = await client.query(`INSERT INTO public.phienkham
+      (ma_ho_so, ma_bac_si, ma_phong_kham, loai_benh_an, ma_mau, ngay_kham, lan_kham_thu)
+      SELECT $1, $2, $3, $4, $5, $6, COALESCE(MAX(lan_kham_thu), 0) + 1
+      FROM public.phienkham WHERE ma_ho_so = $1 RETURNING ma_phien_kham::text AS visit_id`,
+    [recordId, staffId, input.ma_phong_kham, type, templateId, input.ngay_kham]);
+    const visitId = String(rows[0].visit_id);
+    await client.query(
+      `INSERT INTO public.phieutraloi (ma_mau, loai_mau, ma_benh_nhan, ma_ho_so, ma_phien_kham, ma_nguoi_tra_loi)
+       SELECT $1, 'BENH_AN', h.ma_benh_nhan, h.ma_ho_so, $2, $3
+       FROM public.hosobenhan h WHERE h.ma_ho_so = $4`,
+      [templateId, visitId, staffId, recordId],
+    );
+    return { visit_id: visitId };
+  }
   // The caller holds the parent record lock before reading MAX. The existing
   // UNIQUE(record, visit number) is still the final guard against other writers.
   const { rows } = await client.query(`INSERT INTO public.phienkham

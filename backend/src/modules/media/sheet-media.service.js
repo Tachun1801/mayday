@@ -18,13 +18,12 @@ function createSheetMediaService(pool, storage, { warn = () => console.warn('Ima
   const uploads = createMediaService(pool, storage, { warn });
   return {
     // img01: reuses the legacy upload (byte checks, writable-record check, storage outside the transaction, lost-commit recovery).
-    // The Sheet's question_id, category, description and non-image media_type have no column or no safe storage and are refused.
+    // category -> phan_loai_muc_dich and description -> mo_ta_tep; question_id and non-image media_type have no column and are refused.
     async upload(auth, fields, file, encodedName) {
       principalOf(auth);
-      const refused = ['question_id', 'category', 'description'].find((key) => Object.hasOwn(fields, key));
-      if (refused) throw new HttpError(400, '2003', `${refused} is not supported`);
+      if (Object.hasOwn(fields, 'question_id')) throw new HttpError(400, '2003', 'question_id is not supported');
       if (Object.hasOwn(fields, 'media_type') && fields.media_type !== 'image') throw new HttpError(400, '6002', 'Only image files are supported');
-      if (Object.keys(fields).some((key) => !['medical_record_id', 'media_type'].includes(key))) throw new HttpError(400, '2003', 'Invalid parameter value');
+      if (Object.keys(fields).some((key) => !['medical_record_id', 'media_type', 'category', 'description'].includes(key))) throw new HttpError(400, '2003', 'Invalid parameter value');
       if (!file) throw new HttpError(400, '6001', 'Image file is required');
       if (fields.medical_record_id === undefined || fields.medical_record_id === '') throw new HttpError(400, '2001', 'Missing required parameter');
       const recordId = id(fields.medical_record_id);
@@ -34,16 +33,18 @@ function createSheetMediaService(pool, storage, { warn = () => console.warn('Ima
       const isOwner = auth.patient_id && String(auth.patient_id) === owner.patient_id;
       const isAssigned = auth.staff_id && await staffHasVisit(db(), recordId, String(auth.staff_id));
       if (!isOwner && !isAssigned) throw auth.staff_id ? new HttpError(403, '3105', 'Doctor not assigned to this record') : foreign();
-      const created = await uploads.upload(auth, recordId, file.buffer, file.mimetype, encodedName);
+      const created = await uploads.upload(auth, recordId, file.buffer, file.mimetype, encodedName, {
+        category: fields.category,
+        description: fields.description,
+      });
       return repository.findUploaded(db(), created.id);
     },
     // Sheet `POST /api/image-attachments/upload-multiple`: validates all files upfront and persists the batch atomically via uploadBatch.
     async uploadMultiple(auth, fields, files, encodeName) {
       const account = principalOf(auth);
-      const refused = ['question_id', 'category', 'description'].find((key) => Object.hasOwn(fields, key));
-      if (refused) throw new HttpError(400, '2003', `${refused} is not supported`);
+      if (Object.hasOwn(fields, 'question_id')) throw new HttpError(400, '2003', 'question_id is not supported');
       if (Object.hasOwn(fields, 'media_type') && fields.media_type !== 'image') throw new HttpError(400, '6002', 'Only image files are supported');
-      if (Object.keys(fields).some((key) => !['medical_record_id', 'user_id', 'media_type'].includes(key))) throw new HttpError(400, '2003', 'Invalid parameter value');
+      if (Object.keys(fields).some((key) => !['medical_record_id', 'user_id', 'media_type', 'category', 'description'].includes(key))) throw new HttpError(400, '2003', 'Invalid parameter value');
       if (Object.hasOwn(fields, 'user_id') && fields.user_id !== '') {
         if (id(fields.user_id) !== account) throw foreign();
       }
@@ -60,7 +61,10 @@ function createSheetMediaService(pool, storage, { warn = () => console.warn('Ima
       if (!['draft', 'in_progress'].includes(owner.status)) throw new HttpError(409, owner.status === 'completed' ? '4003' : '4009', 'Medical record is not writable');
       const created = await uploads.uploadBatch(auth, recordId, files.map((file) => ({
         buffer: file.buffer, mime: file.mimetype, encodedName: encodeName(file.originalname),
-      })));
+      })), {
+        category: fields.category,
+        description: fields.description,
+      });
       const results = [];
       for (const item of created) results.push(await repository.findUploaded(db(), item.id));
       return results;

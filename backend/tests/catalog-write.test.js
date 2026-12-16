@@ -14,7 +14,7 @@ test('facility create injects branch, does not accept organization identifiers, 
   const db = fixture(); await db.save({ staff_id: '7' }, 'departments', null, { ten_khoa_phong: 'Synthetic Department', loai_khoa: 'Synthetic type' });
   const insert = db.calls.find(({ sql }) => sql.startsWith('INSERT'));
   assert.match(insert.sql, /ma_chi_nhanh/); assert.equal(insert.values.at(-1), '9'); assert.ok(!insert.sql.includes('Synthetic'));
-  for (const input of [{ ten_phong_kham: 'Synthetic', ma_chi_nhanh: '99' }, { ten_phong_kham: 'Synthetic', ma_khoa_phong: '22' }]) {
+  for (const input of [{ ten_phong_kham: 'Synthetic', ma_chi_nhanh: '99' }, { ten_phong_kham: 'Synthetic', ma_khoa_phong: 'invalid' }]) {
     const other = fixture(); await assert.rejects(other.save({ staff_id: '7' }, 'rooms', null, input), (error) => error.status === 400); assert.equal(other.calls.length, 0);
   }
 });

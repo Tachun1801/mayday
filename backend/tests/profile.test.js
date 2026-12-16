@@ -22,10 +22,23 @@ test('GET profile maps DDL columns to Sheet fields and omits unsupported work_pl
   const { service } = fixture();
   const data = await service.read(patient);
   assert.deepEqual(data, {
-    user_id: '10', full_name: 'Synthetic Patient', phone: '0912345678', role_id: '4', gender: 'female', year_of_birth: 1990,
+    user_id: '10', full_name: 'Synthetic Patient', phone: '0912345678', role_id: '4',
+    role_name: null, role_display_name: null, user_type: 'patient', is_active: '1',
+    has_avatar: false, avatar_url: null,
+    gender: 'female', year_of_birth: 1990,
     hamlet_address: 'Thon 1', commune_address: 'Xa A', city_address: 'Tinh B', career: 'Nong dan', ethnic: 'Kinh',
     health_insurance_number: 'HS123', health_insurance_validate: '2027-01-31', next_of_kin_name: 'Nguoi nha',
     next_of_kin_phone: '0987654321', first_visit: '2026-01-02T03:04:05.000Z',
+    outpatient_start_date: null, outpatient_end_date: null,
+    patient_info: {
+      year_of_birth: '1990', career: 'Nong dan', ethnic: 'Kinh',
+      hamlet_address: 'Thon 1', commune_address: 'Xa A', city_address: 'Tinh B',
+      health_insurance_number: 'HS123', health_insurance_validate: '2027-01-31',
+      next_of_kin_name: 'Nguoi nha', next_of_kin_phone: '0987654321',
+      first_visit: '2026-01-02T03:04:05.000Z',
+      outpatient_start_date: null, outpatient_end_date: null,
+    },
+    staff_info: null,
   });
   assert.ok(!('work_place' in data));
   assert.ok(!('first_visit' in await service.read(staff)));

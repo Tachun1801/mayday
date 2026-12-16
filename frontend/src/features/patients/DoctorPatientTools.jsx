@@ -122,14 +122,14 @@ export function DoctorCreatePatientForm({ onCreated }) {
         <legend>Thông tin bệnh nhân & tài khoản</legend>
         <label htmlFor={`${id}-name`}>Họ và tên<input id={`${id}-name`} name="full_name" required maxLength={150} /></label>
         <label htmlFor={`${id}-phone`}>Số điện thoại VN (làm tên đăng nhập)<input id={`${id}-phone`} name="phone" required pattern="0[35789][0-9]{8}" maxLength={10} inputMode="numeric" /></label>
-        <label htmlFor={`${id}-pass`}>Mật khẩu ban đầu (6–72 byte)<input id={`${id}-pass`} name="password" type="password" required minLength={6} maxLength={72} autoComplete="new-password" /></label>
+        <label htmlFor={`${id}-pass`}>Mật khẩu ban đầu (tối thiểu 6 ký tự)<input id={`${id}-pass`} name="password" type="password" required minLength={6} maxLength={72} autoComplete="new-password" /></label>
         <label htmlFor={`${id}-confirm`}>Xác nhận mật khẩu<input id={`${id}-confirm`} name="confirm_password" type="password" required minLength={6} maxLength={72} autoComplete="new-password" /></label>
         <label htmlFor={`${id}-gender`}>Giới tính
           <select id={`${id}-gender`} name="gender" defaultValue="">
             <option value="">Chưa nhập</option>
             <option value="male">Nam</option>
             <option value="female">Nữ</option>
-            <option value="other">Khác (lưu rỗng theo DB)</option>
+            <option value="other">Khác / chưa ghi nhận</option>
           </select>
         </label>
         <label htmlFor={`${id}-career`}>Nghề nghiệp

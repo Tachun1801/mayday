@@ -1,3 +1,11 @@
+const { HttpError } = require('../../shared/errors');
+const { isBigintId } = require('../../shared/ids');
+
+async function setActorContext(client, auth) {
+  const actorId = auth?.staff_id || auth?.person_id || '';
+  await client.query("SELECT set_config('mayday.ma_nguoi', $1::text, true)", [String(actorId)]);
+}
+
 function createFormsRepository(pool) {
   return {
     async listTypes() {
@@ -7,17 +15,36 @@ function createFormsRepository(pool) {
       return rows;
     },
 
-    async listTemplates({ type, status }) {
+    async listTemplates(dbOrFilter, maybeFilter) {
+      const db = maybeFilter ? dbOrFilter : pool;
+      const { type, status } = maybeFilter || dbOrFilter || {};
       const values = [];
       const where = [];
-      if (type) { values.push(type); where.push(`loai_mau = $${values.length}`); }
-      if (status) { values.push(status); where.push(`trang_thai = $${values.length}`); }
-      const { rows } = await pool.query(
+      let sourceSql;
+      if (type === 'BENH_AN') {
+        sourceSql = 'public.fn_danh_sach_mau_benh_an()';
+      } else if (type) {
+        values.push(type);
+        where.push(`loai_mau = $${values.length}`);
+        sourceSql = 'public.maubieu';
+      } else {
+        sourceSql = `(
+          SELECT * FROM public.maubieu WHERE loai_mau <> 'BENH_AN'
+          UNION ALL
+          SELECT * FROM public.fn_danh_sach_mau_benh_an()
+        ) AS visible_templates`;
+      }
+      if (status) {
+        values.push(status);
+        where.push(`trang_thai = $${values.length}`);
+      }
+      const { rows } = await db.query(
         `SELECT ma_mau::text AS id, ma_code AS code, phien_ban AS version, loai_mau AS type,
           ten_mau AS name, mo_ta AS description, trang_thai AS status,
+          pham_vi_chia_se AS visibility,
           ma_nguoi_tao::text AS created_by, thoi_diem_tao AS created_at,
           thoi_diem_cap_nhat AS updated_at, thoi_diem_phat_hanh AS published_at
-         FROM public.maubieu
+         FROM ${sourceSql}
          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
          ORDER BY ma_code, phien_ban DESC`,
         values,
@@ -29,6 +56,7 @@ function createFormsRepository(pool) {
       const { rows } = await db.query(
         `SELECT ma_mau::text AS id, ma_code AS code, phien_ban AS version, loai_mau AS type,
           ten_mau AS name, mo_ta AS description, trang_thai AS status,
+          pham_vi_chia_se AS visibility,
           ma_nguoi_tao::text AS created_by, thoi_diem_tao AS created_at,
           thoi_diem_cap_nhat AS updated_at, thoi_diem_phat_hanh AS published_at
          FROM public.maubieu WHERE ma_mau = $1${lock ? ' FOR UPDATE' : ''}`,
@@ -38,34 +66,72 @@ function createFormsRepository(pool) {
     },
 
     async getTemplateTree(db, id) {
-      const { rows } = await db.query('SELECT public.fn_cau_truc_mau($1::bigint) AS template', [id]);
-      return rows[0]?.template || null;
+      const { rows } = await db.query(
+        `SELECT public.fn_cau_truc_mau(m.ma_mau) AS template,
+          m.loai_mau AS type,
+          m.trang_thai AS status,
+          m.pham_vi_chia_se AS visibility,
+          m.ma_nguoi_tao::text AS created_by
+         FROM public.maubieu m
+         WHERE m.ma_mau = $1`,
+        [id],
+      );
+      const row = rows[0];
+      if (!row) return null;
+      if (!row.template) {
+        if (row.type === 'BENH_AN') {
+          throw new HttpError(403, '3103', 'Doctor permission required for this template');
+        }
+        return null;
+      }
+      if (row.visibility === undefined && row.created_by === undefined) return row.template;
+      return {
+        ...row.template,
+        pham_vi_chia_se: row.visibility ?? row.template.pham_vi_chia_se ?? null,
+        visibility: row.visibility ?? row.template.visibility ?? row.template.pham_vi_chia_se ?? null,
+        ma_nguoi_tao: row.created_by ?? row.template.ma_nguoi_tao ?? null,
+        created_by: row.created_by ?? row.template.created_by ?? row.template.ma_nguoi_tao ?? null,
+      };
     },
 
-    async createTemplate(db, { code, version, type, name, description, createdBy }) {
+    async createTemplate(db, { code, version, type, name, description, createdBy, visibility = null }) {
       const { rows } = await db.query(
-        `INSERT INTO public.maubieu (ma_code, phien_ban, loai_mau, ten_mau, mo_ta, ma_nguoi_tao)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO public.maubieu (ma_code, phien_ban, loai_mau, ten_mau, mo_ta, ma_nguoi_tao, pham_vi_chia_se)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING ma_mau::text AS id, ma_code AS code, phien_ban AS version, loai_mau AS type,
            ten_mau AS name, mo_ta AS description, trang_thai AS status,
+           pham_vi_chia_se AS visibility,
            ma_nguoi_tao::text AS created_by, thoi_diem_tao AS created_at`,
-        [code, version, type, name, description, createdBy],
+        [code, version, type, name, description, createdBy, visibility],
       );
       return rows[0];
     },
 
     async updateTemplate(db, id, changes) {
-      const cols = { name: 'ten_mau', description: 'mo_ta' };
+      const cols = { name: 'ten_mau', description: 'mo_ta', visibility: 'pham_vi_chia_se' };
       const fields = Object.keys(changes);
       const sets = fields.map((f, idx) => `${cols[f]} = $${idx + 1}`);
       const values = [...fields.map((f) => changes[f]), id];
       const { rows } = await db.query(
         `UPDATE public.maubieu SET ${sets.join(', ')} WHERE ma_mau = $${values.length}
          RETURNING ma_mau::text AS id, ma_code AS code, phien_ban AS version, loai_mau AS type,
-           ten_mau AS name, mo_ta AS description, trang_thai AS status, thoi_diem_cap_nhat AS updated_at`,
+           ten_mau AS name, mo_ta AS description, trang_thai AS status,
+           pham_vi_chia_se AS visibility, thoi_diem_cap_nhat AS updated_at`,
         values,
       );
       return rows[0] || null;
+    },
+
+    async updateVisibility(db, id, visibility) {
+      return this.updateTemplate(db, id, { visibility });
+    },
+
+    async copyTemplate(client, sourceId, newCode = null) {
+      const { rows } = await client.query(
+        'SELECT public.fn_sao_chep_mau_benh_an($1::bigint, $2::text)::text AS id',
+        [sourceId, newCode],
+      );
+      return rows[0]?.id || null;
     },
 
     async publishTemplate(client, id) {
@@ -223,6 +289,7 @@ function createFormsRepository(pool) {
     async listRecordAnswers(recordId) {
       const { rows } = await pool.query(
         `SELECT p.ma_phieu::text AS form_id, p.ma_mau::text AS template_id, p.loai_mau AS type,
+          p.ma_phien_kham::text AS visit_id,
           p.trang_thai AS status, p.thoi_diem_tao AS created_at, p.thoi_diem_nop AS submitted_at,
           public.fn_doc_cau_tra_loi(p.ma_phieu) AS answers
          FROM public.phieutraloi p
@@ -235,25 +302,27 @@ function createFormsRepository(pool) {
 
     async findRecordFormById(client, formId, recordId) {
       const { rows } = await client.query(
-        'SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, trang_thai AS status FROM public.phieutraloi WHERE ma_phieu = $1 AND ma_ho_so = $2 FOR UPDATE',
+        'SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, ma_phien_kham::text AS visit_id, trang_thai AS status FROM public.phieutraloi WHERE ma_phieu = $1 AND ma_ho_so = $2 FOR UPDATE',
         [formId, recordId],
       );
       return rows[0] || null;
     },
 
-    async findDraftFormForTemplate(client, recordId, templateId) {
+    async findDraftFormForTemplate(client, recordId, templateId, visitId = null) {
       const { rows } = await client.query(
-        `SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, trang_thai AS status
-         FROM public.phieutraloi WHERE ma_ho_so = $1 AND ma_mau = $2 AND trang_thai = 'DANG_TRA_LOI'
+        `SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, ma_phien_kham::text AS visit_id, trang_thai AS status
+         FROM public.phieutraloi
+         WHERE ma_ho_so = $1 AND ma_mau = $2 AND trang_thai = 'DANG_TRA_LOI'
+           AND ($3::bigint IS NULL OR ma_phien_kham = $3)
          ORDER BY ma_phieu DESC LIMIT 1 FOR UPDATE`,
-        [recordId, templateId],
+        [recordId, templateId, visitId],
       );
       return rows[0] || null;
     },
 
     async findSingleDraftFormForRecord(client, recordId) {
       const { rows } = await client.query(
-        `SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, trang_thai AS status
+        `SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, ma_phien_kham::text AS visit_id, trang_thai AS status
          FROM public.phieutraloi WHERE ma_ho_so = $1 AND trang_thai = 'DANG_TRA_LOI'
          ORDER BY ma_phieu DESC LIMIT 2 FOR UPDATE`,
         [recordId],
@@ -261,7 +330,27 @@ function createFormsRepository(pool) {
       return rows;
     },
 
-    async createRecordForm(client, { templateId, type, patientId, recordId, responderId }) {
+    async findDoctorLatestVisit(client, recordId, staffId) {
+      const { rows } = await client.query(
+        `SELECT ma_phien_kham::text AS visit_id
+         FROM public.phienkham
+         WHERE ma_ho_so = $1 AND ma_bac_si = $2
+         ORDER BY lan_kham_thu DESC, ma_phien_kham DESC LIMIT 1`,
+        [recordId, staffId],
+      );
+      return rows[0]?.visit_id || null;
+    },
+
+    async createRecordForm(client, { templateId, type, patientId, recordId, visitId = null, responderId }) {
+      if (visitId != null) {
+        const { rows } = await client.query(
+          `INSERT INTO public.phieutraloi (ma_mau, loai_mau, ma_benh_nhan, ma_ho_so, ma_phien_kham, ma_nguoi_tra_loi)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, ma_phien_kham::text AS visit_id, trang_thai AS status`,
+          [templateId, type, patientId, recordId, visitId, responderId],
+        );
+        return rows[0];
+      }
       const { rows } = await client.query(
         `INSERT INTO public.phieutraloi (ma_mau, loai_mau, ma_benh_nhan, ma_ho_so, ma_nguoi_tra_loi)
          VALUES ($1, $2, $3, $4, $5)
@@ -269,6 +358,30 @@ function createFormsRepository(pool) {
         [templateId, type, patientId, recordId, responderId],
       );
       return rows[0];
+    },
+
+    async resolveAnswersQuestionCodes(client, templateId, answersMap) {
+      const numericIds = Object.keys(answersMap).filter((k) => isBigintId(k));
+      if (!numericIds.length) return answersMap;
+      const params = templateId ? [numericIds, templateId] : [numericIds];
+      const { rows } = await client.query(
+        `SELECT ma_cau_hoi::text AS id, ma_code AS code
+         FROM public.cauhoi
+         WHERE ma_cau_hoi = ANY($1::bigint[])${templateId ? ' AND ma_mau = $2' : ''}`,
+        params,
+      );
+      const codeById = new Map(rows.map((r) => [String(r.id), r.code]));
+      const resolved = {};
+      for (const [key, value] of Object.entries(answersMap)) {
+        if (isBigintId(key)) {
+          const mapped = codeById.get(key);
+          if (!mapped) throw new HttpError(404, '4008', 'Unknown question identifier');
+          resolved[mapped] = value;
+        } else {
+          resolved[key] = value;
+        }
+      }
+      return resolved;
     },
 
     async saveAnswers(client, formId, answersMap) {
@@ -286,7 +399,58 @@ function createFormsRepository(pool) {
       );
       return rows[0]?.answers || {};
     },
+
+    async submitForm(client, formId) {
+      await client.query('SELECT public.fn_nop_phieu($1::bigint)', [formId]);
+    },
+
+    async createClassificationForm(client, { patientId = null, responderId = null }) {
+      const { rows } = await client.query(
+        'SELECT public.fn_tao_phieu_phan_loai($1::bigint, $2::bigint)::text AS form_id',
+        [patientId, responderId],
+      );
+      return rows[0]?.form_id || null;
+    },
+
+    async submitClassificationForm(client, { formId, suggestedType, ruleVersion }) {
+      await client.query(
+        'SELECT public.fn_nop_phieu_phan_loai($1::bigint, $2::text, $3::text)',
+        [formId, suggestedType, ruleVersion],
+      );
+    },
+
+    async confirmClassification(client, { formId, recordId, staffId }) {
+      await client.query(
+        'SELECT public.fn_xac_nhan_phan_loai($1::bigint, $2::bigint, $3::bigint)',
+        [formId, recordId, staffId],
+      );
+    },
+
+    async findClassificationComparison(db, formId) {
+      const { rows } = await db.query(
+        `SELECT ma_phieu::text AS ma_phieu, ma_ho_so::text AS ma_ho_so, ma_benh_nhan::text AS ma_benh_nhan,
+          ma_code_mau, phien_ban_mau, phien_ban_quy_tac, ket_qua_goi_y, ket_qua_bac_si_chot,
+          khop, ma_nguoi_xac_nhan::text AS ma_nguoi_xac_nhan, thoi_diem_xac_nhan
+         FROM public.v_doi_chieu_phan_loai
+         WHERE ma_phieu = $1`,
+        [formId],
+      );
+      return rows[0] || null;
+    },
+
+    async listRecordClassifications(db, recordId) {
+      const { rows } = await db.query(
+        `SELECT ma_phieu::text AS ma_phieu, ma_ho_so::text AS ma_ho_so, ma_benh_nhan::text AS ma_benh_nhan,
+          ma_code_mau, phien_ban_mau, phien_ban_quy_tac, ket_qua_goi_y, ket_qua_bac_si_chot,
+          khop, ma_nguoi_xac_nhan::text AS ma_nguoi_xac_nhan, thoi_diem_xac_nhan
+         FROM public.v_doi_chieu_phan_loai
+         WHERE ma_ho_so = $1
+         ORDER BY thoi_diem_xac_nhan DESC, ma_phieu DESC`,
+        [recordId],
+      );
+      return rows;
+    },
   };
 }
 
-module.exports = { createFormsRepository };
+module.exports = { createFormsRepository, setActorContext };

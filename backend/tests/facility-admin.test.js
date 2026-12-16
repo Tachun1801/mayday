@@ -105,21 +105,19 @@ test('departments: unknown branch (FK) is 400 and a clash inside one branch is 4
   assert.deepEqual([dup.status, dup.body.code], [409, pc('3006')]);
 });
 
-test('rooms: refuse department_id/description (no columns), require a branch, and never move a room between branches', async (t) => {
-  const { app, calls } = setup({ rows: [{ id: '5', name: 'P1', branch_id: '2' }] });
+test('rooms: refuse description (no column), accept department_id or branch_id, and never move a room between branches', async (t) => {
+  const { app, calls } = setup({ rows: [{ id: '5', name: 'P1', branch_id: '2', department_id: null, department_name: null }] });
   const call = await serve(t, app);
-  for (const body of [{ name: 'P1', branch_id: 2, department_id: 3 }, { name: 'P1', branch_id: 2, description: 'x' }]) {
-    const refused = await call('POST', '/rooms', body);
-    assert.deepEqual([refused.status, refused.body.code], [400, pc('2003')]);
-    assert.match(refused.body.message, /not supported by the database schema/);
-  }
+  const refused = await call('POST', '/rooms', { name: 'P1', branch_id: 2, description: 'x' });
+  assert.deepEqual([refused.status, refused.body.code], [400, pc('2003')]);
+  assert.match(refused.body.message, /not supported by the database schema/);
   assert.equal((await call('POST', '/rooms', { name: 'P1' })).body.code, pc('2001'));
   assert.equal((await call('POST', '/rooms', { name: 'P1', branch_id: 2 })).status, 201);
   assert.deepEqual(sqlOf(calls, 'INSERT').values, ['P1', '2']);
   const moved = await call('PUT', '/rooms/5', { branch_id: 3 });
   assert.deepEqual([moved.status, moved.body.code], [400, pc('2003')]);
   assert.equal((await call('PUT', '/rooms/5', { name: 'P2' })).status, 200);
-  assert.equal((await call('PUT', '/rooms/5', { department_id: 3 })).status, 400);
+  assert.equal((await call('PUT', '/rooms/5', { department_id: 3 })).status, 200);
 });
 
 test('every route needs a staff caller with the admin capability', async (t) => {

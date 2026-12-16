@@ -3,6 +3,7 @@ import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 import { RemoteTable } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { SectionJumpBar } from '../../shared/ui/SectionJumpBar.jsx'
 import { UasCyclesTable, UasWeeklySeverityCard } from '../medical-records/UasSummary.jsx'
 import { AasTrendChart, UasTrendChart } from '../medical-records/ScoreTrendChart.jsx'
 import { DailyAasForm } from './PatientAasForm.jsx'
@@ -103,20 +104,30 @@ export function PatientUasPage() {
   const preferredCycleId = activeCreatedCycle?.cycle_id || ''
   const eligibility = eligibilityState.data && typeof eligibilityState.data === 'object' ? eligibilityState.data : null
   return <section><h1>Nhật ký UAS</h1><p>Ghi điểm hôm nay theo giờ Việt Nam. Mỗi ngày chỉ gửi một lần cho bệnh nhân; các giá trị cần được ghi theo hướng dẫn của cơ sở y tế.</p>
-    {!canWrite && <p role="status">Tài khoản chỉ được xem nhật ký; không có quyền ghi UAS/AAS hoặc tạo chu kỳ.</p>}
-    {existingTodayEntry && (
-      <p role="status">Lịch sử đã ghi nhận điểm UAS hôm nay ({existingTodayEntry.ngay_cham_diem} · UAS ngày: {existingTodayEntry.diem_uas_ngay}). Mỗi ngày chỉ ghi một lần.</p>
-    )}
-    {eligibility && (
-      <p role="status">
-        Điều kiện chấm UAS7 (uas701): <strong>{eligibility.eligible === 'true' || eligibility.eligible === true ? 'Đủ điều kiện' : 'Chưa đủ điều kiện'}</strong>
-        {eligibility.active_medical_record_id ? ` · Hồ sơ mạn đang mở: #${eligibility.active_medical_record_id}` : ''}
-        {eligibility.reason ? ` (${eligibility.reason})` : ''}
-        {!record && canWrite && eligibility.active_medical_record_id && (
-          <> <button type="button" className="secondary" onClick={() => setRecord({ ma_ho_so: String(eligibility.active_medical_record_id), ma_benh_nhan: String(patientId), loai_benh_an: 'MAN', trang_thai: 'in_progress' })}>Dùng hồ sơ #{eligibility.active_medical_record_id}</button></>
-        )}
-      </p>
-    )}
+    <SectionJumpBar
+      allowToggleAll={false}
+      badges={<span className="badge badge-in-progress tabular-nums">Ngày {activeToday}</span>}
+      sections={[
+        { id: 'puas-today', label: 'Chấm điểm hôm nay' },
+        { id: 'puas-history', label: 'Lịch sử & Biểu đồ UAS' },
+        { id: 'puas-cycles', label: 'Chu kỳ & Mức độ tuần' },
+      ]}
+    />
+    <div id="puas-today" className="jump-section">
+      {!canWrite && <p role="status">Tài khoản chỉ được xem nhật ký; không có quyền ghi UAS/AAS hoặc tạo chu kỳ.</p>}
+      {existingTodayEntry && (
+        <p role="status">Lịch sử đã ghi nhận điểm UAS hôm nay ({existingTodayEntry.ngay_cham_diem} · UAS ngày: {existingTodayEntry.diem_uas_ngay}). Mỗi ngày chỉ ghi một lần.</p>
+      )}
+      {eligibility && (
+        <p role="status">
+          Điều kiện chấm điểm UAS7: <strong>{eligibility.eligible === 'true' || eligibility.eligible === true ? 'Đủ điều kiện' : 'Chưa đủ điều kiện'}</strong>
+          {eligibility.active_medical_record_id ? ` · Hồ sơ mạn đang mở: #${eligibility.active_medical_record_id}` : ''}
+          {eligibility.reason ? ` (${eligibility.reason})` : ''}
+          {!record && canWrite && eligibility.active_medical_record_id && (
+            <> <button type="button" className="secondary" onClick={() => setRecord({ ma_ho_so: String(eligibility.active_medical_record_id), ma_benh_nhan: String(patientId), loai_benh_an: 'MAN', trang_thai: 'in_progress' })}>Dùng hồ sơ #{eligibility.active_medical_record_id}</button></>
+          )}
+        </p>
+      )}
     {record && canWrite && <UasCycleCreateForm
       key={`cycle:${record.ma_ho_so}`}
       record={record}
@@ -172,12 +183,19 @@ export function PatientUasPage() {
       />
       <AasTrendChart path={`/medical-records/${encodeURIComponent(record.ma_ho_so)}/aas`} refreshKey={historyRevision} />
     </>}
-    <RemoteTable title="Lịch sử điểm đã lưu" path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} idField="ma_nhat_ky_uas" columns={[
-      ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'], ['trang_thai_dung_thuoc', 'Dùng thuốc'],
-    ]} />
-    <UasTrendChart path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} />
-    <UasCyclesTable path={`/patients/${encodeURIComponent(patientId)}/uas-cycles`} refreshKey={historyRevision} />
-    <UasWeeklySeverityCard patientId={patientId} refreshKey={historyRevision} />
+    </div>
+    <div id="puas-history" className="jump-section">
+      <RemoteTable title="Lịch sử điểm đã lưu" path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} idField="ma_nhat_ky_uas" columns={[
+        ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'], ['trang_thai_dung_thuoc', 'Dùng thuốc'],
+      ]} />
+    </div>
+    <div id="puas-cycles" className="jump-section">
+      <div className="chart-summary-grid">
+        <UasWeeklySeverityCard patientId={patientId} refreshKey={historyRevision} />
+        <UasTrendChart path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} />
+      </div>
+      <UasCyclesTable path={`/patients/${encodeURIComponent(patientId)}/uas-cycles`} refreshKey={historyRevision} />
+    </div>
     <p>Nếu điểm hôm nay đã có trong lịch sử, không gửi lại. Sau lỗi kết nối, kiểm tra lịch sử trước khi tiếp tục. Hiện chưa hỗ trợ nhập bù, sửa điểm hoặc tổng hợp/lưu đánh giá tuần tự động.</p>
   </section>
 }

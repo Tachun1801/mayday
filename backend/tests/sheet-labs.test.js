@@ -113,6 +113,10 @@ test('lab02 returns lab requests with items and results; enforces patient owners
   const catalog = await call('GET', '/lab-requests/catalog?scope=MAN');
   assert.deepEqual([catalog.status, catalog.body.code], [200, '1000']);
   assert.equal(catalog.body.data.items[0].code, 'CRP');
+
+  const customCatalog = await call('GET', '/lab-requests/catalog?scope=TUY_CHINH');
+  assert.deepEqual([customCatalog.status, customCatalog.body.code], [200, '1000']);
+  assert.equal(customCatalog.body.data.items[0].code, 'CRP');
 });
 
 test('cancel request, cancel item, and link result call DB functions and map errors', async (t) => {

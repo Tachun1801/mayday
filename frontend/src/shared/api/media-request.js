@@ -14,17 +14,27 @@ export function createMediaClient(client, baseUrl = '/') {
     return result
   }
   return {
-    async uploadImage(path, file, { token, signal } = {}) {
+    async uploadImage(path, file, { token, signal, category, description } = {}) {
       try {
         if (!IMAGE_TYPES.includes(file.type) || file.size < 1 || file.size > MAX_IMAGE_BYTES) throw new ApiError(400)
-        const response = await client.request({ url: businessPath(path, baseUrl), method: 'POST', data: file, signal, timeout: 45000,
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) } })
+        const headers = {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': file.type,
+          'X-File-Name': encodeURIComponent(file.name),
+        }
+        if (typeof category === 'string' && category.trim()) {
+          headers['X-File-Category'] = encodeURIComponent(category.trim())
+        }
+        if (typeof description === 'string' && description.trim()) {
+          headers['X-File-Description'] = encodeURIComponent(description.trim())
+        }
+        const response = await client.request({ url: businessPath(path, baseUrl), method: 'POST', data: file, signal, timeout: 45000, headers })
         const data = response.data?.data
         if (response.data?.code !== '1000' || typeof data?.id !== 'string' || !/^[1-9]\d*$/.test(data.id)) throw new ApiError(500)
         return data
       } catch (error) { if (signal?.aborted) throw error; throw failure(error) }
     },
-    async uploadImagesBatch(recordId, files, { token, signal } = {}) {
+    async uploadImagesBatch(recordId, files, { token, signal, category, description } = {}) {
       try {
         if (!recordId || !Array.isArray(files) || files.length < 1 || files.length > 10) throw new ApiError(400)
         for (const file of files) {
@@ -32,6 +42,8 @@ export function createMediaClient(client, baseUrl = '/') {
         }
         const formData = new FormData()
         formData.append('medical_record_id', String(recordId))
+        if (typeof category === 'string' && category.trim()) formData.append('category', category.trim())
+        if (typeof description === 'string' && description.trim()) formData.append('description', description.trim())
         for (const file of files) formData.append('images', file)
         const response = await client.request({
           url: businessPath('/image-attachments/upload-multiple', baseUrl),
@@ -46,6 +58,23 @@ export function createMediaClient(client, baseUrl = '/') {
           throw new ApiError(500)
         }
         return items
+      } catch (error) { if (signal?.aborted) throw error; throw failure(error) }
+    },
+    async uploadAvatar(file, { token, signal } = {}) {
+      try {
+        if (!file || !IMAGE_TYPES.includes(file.type) || file.size < 1 || file.size > MAX_IMAGE_BYTES) throw new ApiError(400)
+        const formData = new FormData()
+        formData.append('avatar', file)
+        const response = await client.request({
+          url: businessPath('/profile/avatar', baseUrl),
+          method: 'PUT',
+          data: formData,
+          signal,
+          timeout: 45000,
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (response.data?.code !== '1000') throw new ApiError(500)
+        return response.data?.data ?? {}
       } catch (error) { if (signal?.aborted) throw error; throw failure(error) }
     },
     async fetchImage(path, { token, signal } = {}) {

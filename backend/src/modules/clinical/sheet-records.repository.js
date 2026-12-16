@@ -9,7 +9,10 @@ const STATUS = `CASE WHEN h.trang_thai = 'draft' AND NOT EXISTS (SELECT 1 ${VISI
   WHEN h.trang_thai = 'draft' THEN 'in_progress' ELSE h.trang_thai END`;
 const RECORD = `SELECT h.ma_ho_so::text AS medical_record_id, h.ma_benh_nhan::text AS patient_id,
   (SELECT v.ma_bac_si::text ${VISIT} ORDER BY v.lan_kham_thu, v.ma_phien_kham LIMIT 1) AS assigned_doctor_id,
-  ${STATUS} AS status, h.loai_benh_an AS record_type, n.ho_ten AS patient_name,
+  ${STATUS} AS status, h.loai_benh_an AS record_type,
+  h.ma_mau_ban_dau::text AS template_id,
+  (SELECT m.ten_mau FROM public.maubieu m WHERE m.ma_mau = h.ma_mau_ban_dau) AS template_name,
+  n.ho_ten AS patient_name,
   (SELECT v.dan_do ${VISIT} AND v.dan_do IS NOT NULL ORDER BY v.lan_kham_thu DESC, v.ma_phien_kham DESC LIMIT 1) AS instructions,
   COALESCE(h.thoi_diem_kham_lan_dau, (SELECT min(v.ngay_kham)::timestamptz ${VISIT})) AS created_at
   FROM public.hosobenhan h JOIN public.nguoi n ON n.ma_nguoi = h.ma_benh_nhan`;
@@ -50,6 +53,7 @@ async function readRecord(db, id) {
 // inserted by a concurrent legacy accept (which never updates the hosobenhan row).
 async function lockRecord(client, id) {
   const row = (await client.query(`SELECT h.ma_ho_so::text AS id, h.ma_benh_nhan::text AS patient_id, h.loai_benh_an AS kind,
+    h.ma_mau_ban_dau::text AS initial_template_id,
     h.trang_thai AS status FROM public.hosobenhan h WHERE h.ma_ho_so = $1 FOR UPDATE OF h`, [id])).rows[0];
   if (!row) return null;
   return { ...row, has_visit: (await client.query('SELECT 1 FROM public.phienkham v WHERE v.ma_ho_so = $1 LIMIT 1', [id])).rows.length > 0 };
@@ -59,9 +63,64 @@ async function isAssigned(client, id, staffId) {
   return (await client.query('SELECT 1 FROM public.phienkham WHERE ma_ho_so = $1 AND ma_bac_si = $2 LIMIT 1', [id, staffId])).rows.length > 0;
 }
 
-async function createFirstVisit(client, { recordId, staffId, kind, date }) {
-  await createConsultationTxRepositories(client).visits.createInitial({ recordId, staffId, kind, date, roomId: null });
+async function createFirstVisit(client, { recordId, staffId, kind, initialTemplateId = null, roomId = null, date }) {
+  const created = await createConsultationTxRepositories(client).visits.createInitial({
+    recordId,
+    staffId,
+    kind,
+    templateId: initialTemplateId,
+    date,
+    roomId,
+  });
   await client.query("UPDATE public.hosobenhan SET trang_thai = 'in_progress', thoi_diem_kham_lan_dau = COALESCE(thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP) WHERE ma_ho_so = $1", [recordId]);
+  return created;
+}
+
+async function patientExists(client, patientId) {
+  const { rows } = await client.query('SELECT ma_benh_nhan::text AS id FROM public.benhnhan WHERE ma_benh_nhan = $1', [patientId]);
+  return rows.length > 0;
+}
+
+async function resolveBenhAnTemplate(client, templateRef) {
+  const sql = templateRef.by === 'id'
+    ? `SELECT ma_mau::text AS id, ma_code AS code, loai_mau AS type, ten_mau AS name,
+         trang_thai AS status, pham_vi_chia_se AS visibility, ma_nguoi_tao::text AS created_by
+       FROM public.maubieu WHERE ma_mau = $1`
+    : `SELECT ma_mau::text AS id, ma_code AS code, loai_mau AS type, ten_mau AS name,
+         trang_thai AS status, pham_vi_chia_se AS visibility, ma_nguoi_tao::text AS created_by
+       FROM public.maubieu
+       WHERE ma_code = $1 AND loai_mau = 'BENH_AN'
+       ORDER BY (trang_thai = 'DANG_DUNG') DESC, phien_ban DESC LIMIT 1`;
+  const { rows } = await client.query(sql, [templateRef.value]);
+  return rows[0] || null;
+}
+
+async function insertCustomRecord(client, { patientId, templateId }) {
+  const { rows } = await client.query(
+    `INSERT INTO public.hosobenhan (ma_benh_nhan, loai_benh_an, ma_mau_ban_dau) VALUES ($1, $2, $3)
+     RETURNING ma_ho_so::text AS id, ma_benh_nhan::text AS patient_id, loai_benh_an AS kind, trang_thai AS status`,
+    [patientId, 'TUY_CHINH', templateId],
+  );
+  return rows[0];
+}
+
+async function insertStandardRecord(client, { patientId, kind }) {
+  const { rows } = await client.query(
+    `INSERT INTO public.hosobenhan (ma_benh_nhan, loai_benh_an) VALUES ($1, $2)
+     RETURNING ma_ho_so::text AS id, ma_benh_nhan::text AS patient_id, loai_benh_an AS kind, trang_thai AS status`,
+    [patientId, kind],
+  );
+  const subtype = kind === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman';
+  await client.query(`INSERT INTO public.${subtype} (ma_ho_so) VALUES ($1)`, [rows[0].id]);
+  return rows[0];
+}
+
+async function findVisitFormId(client, recordId, visitId) {
+  const { rows } = await client.query(
+    'SELECT ma_phieu::text AS id FROM public.phieutraloi WHERE ma_ho_so = $1 AND ma_phien_kham = $2 ORDER BY ma_phieu DESC LIMIT 1',
+    [recordId, visitId],
+  );
+  return rows[0]?.id || null;
 }
 
 async function setRecordStatus(client, id, status) {
@@ -79,4 +138,20 @@ async function cancelRecord(client, id, actorPersonId, reason = null) {
   return rows[0]?.cancelled === true;
 }
 
-module.exports = { searchPatients, listRecords, recordsOfPatient, readRecord, lockRecord, isAssigned, createFirstVisit, setRecordStatus, setLatestInstructions, cancelRecord };
+module.exports = {
+  searchPatients,
+  listRecords,
+  recordsOfPatient,
+  readRecord,
+  lockRecord,
+  isAssigned,
+  createFirstVisit,
+  patientExists,
+  resolveBenhAnTemplate,
+  insertCustomRecord,
+  insertStandardRecord,
+  findVisitFormId,
+  setRecordStatus,
+  setLatestInstructions,
+  cancelRecord,
+};

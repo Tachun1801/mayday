@@ -11,13 +11,13 @@ const fileFilter = (_req, file, done) => (Object.hasOwn(types, file.mimetype) ? 
 
 const singleParser = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 8, fieldSize: 1024, parts: 12, fieldNameSize: 64 },
+  limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 8, fieldSize: 8192, parts: 12, fieldNameSize: 64 },
   fileFilter,
 }).single(FILE_FIELD);
 
 const multiParser = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_IMAGE_BYTES, files: MAX_BATCH_FILES, fields: 8, fieldSize: 1024, parts: 30, fieldNameSize: 64 },
+  limits: { fileSize: MAX_IMAGE_BYTES, files: MAX_BATCH_FILES, fields: 8, fieldSize: 8192, parts: 30, fieldNameSize: 64 },
   fileFilter,
 }).array(MULTI_FILE_FIELD, MAX_BATCH_FILES);
 

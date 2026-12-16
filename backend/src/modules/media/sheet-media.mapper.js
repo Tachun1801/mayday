@@ -4,6 +4,8 @@ const attachmentShape = (row) => ({
   id: String(row.id), medical_record_id: String(row.medical_record_id),
   file_url: `/api/v1/medical-records/${row.medical_record_id}/attachments/${row.id}/content`,
   file_type: row.file_type ?? null,
+  ...(row.category != null ? { category: row.category } : {}),
+  ...(row.description != null ? { description: row.description } : {}),
   created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
 });
 

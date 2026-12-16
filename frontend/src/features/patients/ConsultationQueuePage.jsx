@@ -171,8 +171,13 @@ export function ConsultationQueuePage() {
   const refreshQueue = ({ signal } = {}) => state.refetch({ signal })
 
   return <section>
-    <Link to="/patients">← Danh sách bệnh nhân</Link>
-    <h1>Hàng đợi bệnh nhân chờ tiếp nhận</h1>
+    <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>
+    <div className="page-header-row">
+      <h1>Hàng đợi bệnh nhân chờ tiếp nhận</h1>
+      <button type="button" className="secondary" disabled={state.loading} onClick={() => state.refetch().catch(() => {})}>
+        {state.loading ? 'Đang tải…' : 'Làm mới hàng đợi'}
+      </button>
+    </div>
     <p>Danh sách các hồ sơ nháp chưa có phiên khám nào trong hệ thống. Chỉ hiển thị thông tin tối thiểu trước khi nhận ca; bác sĩ nhận ca thành công sẽ tạo phiên khám đầu tiên và mở quyền xem chi tiết bệnh án cùng ảnh lâm sàng.</p>
     {unresolvedAccepts.length > 0 && (
       <section aria-label="Thao tác nhận ca đang chờ đối soát">
@@ -188,11 +193,6 @@ export function ConsultationQueuePage() {
         ))}
       </section>
     )}
-    <p>
-      <button type="button" className="secondary" disabled={state.loading} onClick={() => state.refetch().catch(() => {})}>
-        {state.loading ? 'Đang tải…' : 'Làm mới hàng đợi'}
-      </button>
-    </p>
     <ResourceState {...state} />
     {!state.loading && !state.error && (
       !Array.isArray(items) ? (

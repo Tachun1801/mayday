@@ -5,7 +5,16 @@ const CODE_RE = /^[A-Z0-9_]+$/;
 const QUESTION_TYPES = new Set(['CHU', 'SO', 'NGAY', 'CO_KHONG', 'CHON_MOT', 'CHON_NHIEU']);
 const CHOICE_TYPES = new Set(['CHON_MOT', 'CHON_NHIEU']);
 const TEMPLATE_STATUSES = new Set(['NHAP', 'DANG_DUNG', 'NGUNG_DUNG']);
+const TEMPLATE_VISIBILITIES = new Set(['RIENG_TU', 'CONG_KHAI']);
 const fail = (status, code, message) => new HttpError(status, code, message);
+
+function parseVisibility(raw) {
+  if (raw === undefined || raw === null || raw === '') throw fail(400, '2001', 'Missing visibility');
+  if (typeof raw !== 'string' || raw.includes('\0')) throw fail(400, '2002', 'Invalid visibility');
+  const text = raw.trim().toUpperCase();
+  if (!TEMPLATE_VISIBILITIES.has(text)) throw fail(400, '2003', 'Invalid template visibility');
+  return text;
+}
 
 function plainObject(body, allowed) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, '2007', 'Request body invalid');
@@ -59,19 +68,33 @@ function listTemplatesFilter(query = {}) {
 }
 
 function createTemplateInput(body) {
-  plainObject(body, ['code_template', 'ma_code', 'name', 'ten_mau', 'type', 'loai_mau', 'version', 'phien_ban', 'description', 'mo_ta']);
-  const code = upperCode(body.code_template ?? body.ma_code, 50, 'code_template');
+  plainObject(body, [
+    'code_template', 'ma_code', 'code',
+    'name', 'ten_mau',
+    'type', 'loai_mau',
+    'version', 'phien_ban',
+    'description', 'mo_ta',
+    'visibility', 'pham_vi_chia_se',
+  ]);
+  const code = upperCode(body.code_template ?? body.ma_code ?? body.code, 50, 'code_template');
   const name = requiredText(body.name ?? body.ten_mau, 200, 'name');
   const rawType = body.type ?? body.loai_mau;
   const type = rawType === undefined || rawType === null || rawType === '' ? 'PHAN_LOAI' : upperCode(rawType, 30, 'type');
   const rawVersion = body.version ?? body.phien_ban;
   const version = rawVersion === undefined || rawVersion === null ? 1 : positiveInt(rawVersion, 'version');
   const description = optionalText(body.description ?? body.mo_ta, 4000);
-  return { code, name, type, version, description };
+  const rawVis = body.visibility ?? body.pham_vi_chia_se;
+  let visibility = null;
+  if (type === 'BENH_AN') {
+    visibility = rawVis === undefined || rawVis === null || rawVis === '' ? 'RIENG_TU' : parseVisibility(rawVis);
+  } else if (rawVis !== undefined && rawVis !== null && rawVis !== '') {
+    throw fail(400, '2003', 'visibility is only supported for BENH_AN templates');
+  }
+  return { code, name, type, version, description, visibility };
 }
 
 function updateTemplateInput(body) {
-  plainObject(body, ['name', 'ten_mau', 'description', 'mo_ta']);
+  plainObject(body, ['name', 'ten_mau', 'description', 'mo_ta', 'visibility', 'pham_vi_chia_se']);
   const changes = {};
   if (body.name !== undefined || body.ten_mau !== undefined) {
     changes.name = requiredText(body.name ?? body.ten_mau, 200, 'name');
@@ -79,8 +102,24 @@ function updateTemplateInput(body) {
   if (body.description !== undefined || body.mo_ta !== undefined) {
     changes.description = optionalText(body.description ?? body.mo_ta, 4000);
   }
+  if (body.visibility !== undefined || body.pham_vi_chia_se !== undefined) {
+    changes.visibility = parseVisibility(body.visibility ?? body.pham_vi_chia_se);
+  }
   if (!Object.keys(changes).length) throw fail(400, '2001', 'No updatable fields provided');
   return changes;
+}
+
+function updateVisibilityInput(body) {
+  plainObject(body, ['visibility', 'pham_vi_chia_se']);
+  return { visibility: parseVisibility(body.visibility ?? body.pham_vi_chia_se) };
+}
+
+function copyTemplateInput(body = {}) {
+  const safeBody = body === undefined || body === null ? {} : body;
+  plainObject(safeBody, ['code', 'new_code', 'code_template', 'ma_code', 'ma_moi']);
+  const raw = safeBody.code ?? safeBody.new_code ?? safeBody.code_template ?? safeBody.ma_code ?? safeBody.ma_moi;
+  if (raw === undefined || raw === null || raw === '') return { newCode: null };
+  return { newCode: upperCode(raw, 50, 'code') };
 }
 
 function createSectionInput(body) {
@@ -208,32 +247,82 @@ function updateQuestionInput(body, currentType) {
   return { changes, options };
 }
 
-function putAnswersInput(body) {
-  plainObject(body, ['form_id', 'ma_phieu', 'template_id', 'ma_mau', 'answers']);
-  const rawForm = body.form_id ?? body.ma_phieu;
-  const rawTemplate = body.template_id ?? body.ma_mau;
-  const formId = rawForm !== undefined && rawForm !== null ? bigintId(rawForm) : null;
-  const templateId = rawTemplate !== undefined && rawTemplate !== null ? bigintId(rawTemplate) : null;
-  if (body.answers === undefined || body.answers === null) throw fail(400, '2001', 'Missing answers');
-
-  let answersMap = {};
-  if (Array.isArray(body.answers)) {
-    for (const item of body.answers) {
+function parseAnswersMap(rawAnswers, { emptyCode = '2001' } = {}) {
+  if (rawAnswers === undefined || rawAnswers === null) throw fail(400, emptyCode, 'Missing answers');
+  const answersMap = {};
+  if (Array.isArray(rawAnswers)) {
+    for (const item of rawAnswers) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) throw fail(400, '2002', 'Invalid answer item');
-      const code = upperCode(item.question_code ?? item.ma_code, 50, 'question_code');
-      answersMap[code] = item.value !== undefined ? item.value : (item.answer_value ?? item.answer_text ?? null);
+      const rawKey = item.question_code ?? item.ma_code ?? item.question_id;
+      if (rawKey === undefined || rawKey === null || rawKey === '') throw fail(400, emptyCode, 'Missing question identifier');
+      const keyText = String(rawKey).trim();
+      const key = isBigintId(keyText) ? keyText : upperCode(keyText, 50, 'question_code');
+      answersMap[key] = item.value !== undefined ? item.value : (item.answer_value ?? item.answer_text ?? null);
     }
-  } else if (typeof body.answers === 'object') {
-    for (const [key, value] of Object.entries(body.answers)) {
-      const code = upperCode(key, 50, 'question_code');
-      answersMap[code] = value;
+  } else if (typeof rawAnswers === 'object') {
+    for (const [rawKey, value] of Object.entries(rawAnswers)) {
+      const keyText = String(rawKey).trim();
+      const key = isBigintId(keyText) ? keyText : upperCode(keyText, 50, 'question_code');
+      answersMap[key] = value;
     }
   } else {
     throw fail(400, '2002', 'answers must be an object or array');
   }
-  if (!Object.keys(answersMap).length) throw fail(400, '2001', 'answers cannot be empty');
+  if (!Object.keys(answersMap).length) throw fail(400, emptyCode, 'answers cannot be empty');
   if (JSON.stringify(answersMap).includes('\\u0000')) throw fail(400, '2003', 'Invalid answer value');
-  return { formId, templateId, answersMap };
+  return answersMap;
+}
+
+function putAnswersInput(body) {
+  plainObject(body, ['form_id', 'ma_phieu', 'template_id', 'ma_mau', 'visit_id', 'ma_phien_kham', 'answers']);
+  const rawForm = body.form_id ?? body.ma_phieu;
+  const rawTemplate = body.template_id ?? body.ma_mau;
+  const rawVisit = body.visit_id ?? body.ma_phien_kham;
+  const formId = rawForm !== undefined && rawForm !== null ? bigintId(rawForm) : null;
+  const templateId = rawTemplate !== undefined && rawTemplate !== null ? bigintId(rawTemplate) : null;
+  const visitId = rawVisit !== undefined && rawVisit !== null ? bigintId(rawVisit) : null;
+  const answersMap = parseAnswersMap(body.answers, { emptyCode: '2001' });
+  return { formId, templateId, visitId, answersMap };
+}
+
+function classifyInput(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, '2007', 'Request body invalid');
+  plainObject(body, ['patient_id', 'ma_benh_nhan', 'answers']);
+  const rawPatient = body.patient_id ?? body.ma_benh_nhan;
+  const patientId = rawPatient !== undefined && rawPatient !== null && rawPatient !== '' ? bigintId(rawPatient) : null;
+  const answersMap = parseAnswersMap(body.answers, { emptyCode: '4006' });
+  return { patientId, answersMap };
+}
+
+function confirmClassificationInput(body) {
+  plainObject(body, ['classification_form_id', 'form_id', 'ma_phieu']);
+  const rawForm = body.classification_form_id ?? body.form_id ?? body.ma_phieu;
+  if (rawForm === undefined || rawForm === null || rawForm === '') {
+    throw fail(400, '2001', 'Missing classification_form_id');
+  }
+  return { formId: bigintId(rawForm) };
+}
+
+function isChronicOptionToken(raw) {
+  if (typeof raw !== 'string') return false;
+  const u = raw.trim().toUpperCase();
+  return /^(?:MAN|MAN_TINH|CHRONIC|CO_MAN|TREN_6_TUAN|TU_6_TUAN|GE_6W|LON_HON_6_TUAN|KEO_DAI)$/.test(u)
+    || /MAN_TINH|TREN_6|>=?\s*6/.test(u);
+}
+
+function evaluateSuggestedRecordType(answersMap = {}) {
+  for (const [key, value] of Object.entries(answersMap)) {
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 6) return 'MAN';
+    if (typeof value === 'string') {
+      if (isChronicOptionToken(value)) return 'MAN';
+      const trimmed = value.trim();
+      if (/^\d+(?:\.\d+)?$/.test(trimmed) && Number(trimmed) >= 6 && /WEEK|TUAN|DURATION|THOI_GIAN/i.test(key)) {
+        return 'MAN';
+      }
+    }
+    if (Array.isArray(value) && value.some(isChronicOptionToken)) return 'MAN';
+  }
+  return 'CAP';
 }
 
 module.exports = {
@@ -241,9 +330,15 @@ module.exports = {
   listTemplatesFilter,
   createTemplateInput,
   updateTemplateInput,
+  updateVisibilityInput,
+  copyTemplateInput,
   createSectionInput,
   updateSectionInput,
   createQuestionInput,
   updateQuestionInput,
+  parseAnswersMap,
   putAnswersInput,
+  classifyInput,
+  confirmClassificationInput,
+  evaluateSuggestedRecordType,
 };

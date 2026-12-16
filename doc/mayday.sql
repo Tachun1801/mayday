@@ -1252,11 +1252,12 @@ END) STORED,
     thoi_diem_huy timestamp with time zone,
     ma_nguoi_huy bigint,
     ly_do_huy text,
+    ma_mau_ban_dau bigint,
     CONSTRAINT ck_hoso_giadinh_detail CHECK ((((NOT (tien_su_gia_dinh IS DISTINCT FROM 'Co'::text)) AND (tien_su_gia_dinh_ghi_ro IS NOT NULL) AND (btrim(tien_su_gia_dinh_ghi_ro) <> ''::text)) OR ((NOT (NOT (tien_su_gia_dinh IS DISTINCT FROM 'Co'::text))) AND (tien_su_gia_dinh_ghi_ro IS NULL)))),
     CONSTRAINT ck_hosobenhan_huy CHECK (((thoi_diem_huy IS NULL) OR (trang_thai = 'cancelled'::text))),
     CONSTRAINT ck_hosobenhan_huy_chi_tiet CHECK ((((ma_nguoi_huy IS NULL) AND (ly_do_huy IS NULL)) OR (thoi_diem_huy IS NOT NULL))),
     CONSTRAINT ck_hosobenhan_ket_qua CHECK ((ket_qua_dieu_tri_bao_hiem = ANY (ARRAY['Khoi benh'::text, 'Do'::text, 'Khong do'::text, 'Nang hon'::text, 'Chet'::text, 'Bien chung'::text]))),
-    CONSTRAINT ck_hosobenhan_loai CHECK ((loai_benh_an = ANY (ARRAY['CAP'::text, 'MAN'::text]))),
+    CONSTRAINT ck_hosobenhan_loai CHECK ((loai_benh_an = ANY (ARRAY['CAP'::text, 'MAN'::text, 'TUY_CHINH'::text]))),
     CONSTRAINT ck_hosobenhan_ly_do_huy CHECK ((btrim(ly_do_huy) <> ''::text)),
     CONSTRAINT ck_hosobenhan_ngay_dieu_tri CHECK ((ngay_ket_thuc_dieu_tri_ngoai_tru >= ngay_bat_dau_dieu_tri_ngoai_tru)),
     CONSTRAINT ck_hosobenhan_thoi_gian CHECK (((thoi_gian_khoi_phat_tuan >= (0)::numeric) AND (thoi_gian_khoi_phat_tuan < 'Infinity'::numeric))),
@@ -1680,6 +1681,7 @@ CREATE TABLE public.nguoi (
     dia_chi_so_nha_thon_pho character varying(255),
     thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     thoi_diem_cap_nhat timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    duong_dan_anh_dai_dien character varying(500),
     CONSTRAINT ck_nguoi_gioi_tinh CHECK (((gioi_tinh)::text = ANY ((ARRAY['Nam'::character varying, 'Nu'::character varying])::text[]))),
     CONSTRAINT ck_nguoi_ho_ten CHECK ((btrim((ho_ten)::text) <> ''::text)),
     CONSTRAINT ck_nguoi_ngay_sinh CHECK ((ngay_sinh <= CURRENT_DATE)),
@@ -1722,7 +1724,9 @@ ALTER TABLE public.nguoi ALTER COLUMN ma_nguoi ADD GENERATED ALWAYS AS IDENTITY 
 
 CREATE TABLE public.nhanvien (
     ma_nhan_vien bigint NOT NULL,
-    ma_chi_nhanh bigint NOT NULL
+    ma_chi_nhanh bigint NOT NULL,
+    ma_khoa_phong bigint,
+    ma_phong_kham bigint
 );
 
 
@@ -1934,8 +1938,9 @@ END) STORED,
     tom_tat_buoi_kham text,
     huong_xu_tri_lan_sau text,
     dan_do text,
+    ma_mau bigint,
     CONSTRAINT ck_phienkham_lan_kham CHECK ((lan_kham_thu > 0)),
-    CONSTRAINT ck_phienkham_loai CHECK ((loai_benh_an = ANY (ARRAY['CAP'::text, 'MAN'::text]))),
+    CONSTRAINT ck_phienkham_loai CHECK ((loai_benh_an = ANY (ARRAY['CAP'::text, 'MAN'::text, 'TUY_CHINH'::text]))),
     CONSTRAINT ck_phienkham_ngay_hen CHECK ((ngay_hen_tai_kham >= ngay_kham)),
     CONSTRAINT ck_phienkham_nhiet_do CHECK (((sot_nhiet_do_c > (0)::numeric) AND (sot_nhiet_do_c < 'Infinity'::numeric)))
 );
@@ -2129,6 +2134,7 @@ CREATE TABLE public.phongkham (
     ma_phong_kham bigint NOT NULL,
     ten_phong_kham character varying(150) NOT NULL,
     ma_chi_nhanh bigint NOT NULL,
+    ma_khoa_phong bigint,
     CONSTRAINT phongkham_ten_phong_kham_check CHECK ((btrim((ten_phong_kham)::text) <> ''::text))
 );
 
@@ -5250,6 +5256,7 @@ CREATE TABLE public.maubieu (
     thoi_diem_tao timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     thoi_diem_cap_nhat timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     thoi_diem_phat_hanh timestamp with time zone,
+    pham_vi_chia_se character varying(12),
     CONSTRAINT ck_mau_bieu_code CHECK (ma_code::text ~ '^[A-Z0-9_]+$'::text),
     CONSTRAINT ck_mau_bieu_phat_hanh CHECK (trang_thai::text = 'NHAP'::text AND thoi_diem_phat_hanh IS NULL OR trang_thai::text <> 'NHAP'::text AND thoi_diem_phat_hanh >= thoi_diem_tao),
     CONSTRAINT ck_mau_bieu_phien_ban CHECK (phien_ban >= 1),
@@ -5314,6 +5321,7 @@ CASE
     WHEN (((loai_mau)::text = 'PHAN_LOAI'::text) AND ((trang_thai)::text = 'DA_NOP'::text)) THEN ma_phieu
     ELSE NULL::bigint
 END) STORED,
+    ma_phien_kham bigint,
     CONSTRAINT ck_phieu_tra_loi_ho_so CHECK (ma_ho_so IS NULL OR ma_benh_nhan IS NOT NULL),
     CONSTRAINT ck_phieu_tra_loi_nop CHECK (trang_thai::text = 'DANG_TRA_LOI'::text AND thoi_diem_nop IS NULL OR trang_thai::text = 'DA_NOP'::text AND thoi_diem_nop >= thoi_diem_tao),
     CONSTRAINT ck_phieu_tra_loi_trang_thai CHECK (trang_thai::text = ANY (ARRAY['DANG_TRA_LOI'::character varying, 'DA_NOP'::character varying]::text[]))

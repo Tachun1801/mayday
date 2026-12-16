@@ -4,6 +4,7 @@ const { lockVisit, insertPrescription } = require('./clinical-write.repository')
 const { scoreDate } = require('./uas.service');
 const repository = require('./sheet-prescriptions.repository');
 const { createPrescriptionInput } = require('./sheet-prescriptions.validation');
+const { publishPatientNotification } = require('../notifications/notifications.publisher');
 
 function createSheetPrescriptionService(pool, { today = scoreDate } = {}) {
   const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };
@@ -24,6 +25,13 @@ function createSheetPrescriptionService(pool, { today = scoreDate } = {}) {
           await lockVisit(client, input.recordId, visit.id, staffId);
           const id = await insertPrescription(client, input.recordId, visit.id,
             { ngay_ke_don: today(), ghi_chu_dieu_tri: input.note, items: input.items, stop_instructions: [] });
+          await publishPatientNotification(client, {
+            patientId: record.patient_id,
+            type: 'DON_THUOC',
+            title: 'Bạn có đơn thuốc mới',
+            content: input.note || null,
+            data: { medical_record_id: input.recordId, prescription_id: String(id) },
+          });
           return repository.readPrescription(client, id);
         });
       } catch (error) {

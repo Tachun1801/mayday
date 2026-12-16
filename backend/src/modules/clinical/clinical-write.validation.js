@@ -52,8 +52,13 @@ function patch(table, input, allowEmpty = false) {
   return result;
 }
 function visitInput(input) {
-  object(input, ['ngay_kham', 'ma_phong_kham']);
-  return { ngay_kham: date(input.ngay_kham), ma_phong_kham: input.ma_phong_kham == null ? null : identifier(input.ma_phong_kham) };
+  object(input, ['ngay_kham', 'ma_phong_kham', 'ma_mau', 'template_id']);
+  const rawTemplate = input.ma_mau ?? input.template_id;
+  return {
+    ngay_kham: date(input.ngay_kham),
+    ma_phong_kham: input.ma_phong_kham == null ? null : identifier(input.ma_phong_kham),
+    ma_mau: rawTemplate == null ? null : identifier(rawTemplate),
+  };
 }
 function existingIntake(input) {
   object(input, ['record', 'visit']);

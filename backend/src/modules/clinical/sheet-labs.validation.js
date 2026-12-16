@@ -3,7 +3,7 @@ const { isBigintId } = require('../../shared/ids');
 
 const CODE_RE = /^[A-Z0-9_]+$/;
 const PRIORITIES = new Set(['THUONG', 'KHAN']);
-const SCOPES = new Set(['CAP', 'MAN', 'CA_HAI']);
+const SCOPES = new Set(['CAP', 'MAN', 'CA_HAI', 'TUY_CHINH']);
 const fail = (status, code, message) => new HttpError(status, code, message);
 
 function plainObject(body, allowed) {

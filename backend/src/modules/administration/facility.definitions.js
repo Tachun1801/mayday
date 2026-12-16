@@ -1,7 +1,9 @@
 // Slide 4 resource definitions: table/column metadata (used by the repository) and field converters (used by validation).
-// phongkham has no department or description column (see doc/slide-gaps.md): those Sheet fields are refused, not dropped.
-// A room's branch is chosen when it is created and cannot change later (visits reference the room).
+// phongkham links to khoaphong via ma_khoa_phong (same branch enforced by fk_phong_khoa_cn), while description has no column and is refused.
+// A room's branch is chosen when it is created (explicitly or derived from department_id) and cannot change later.
 const { text, identifier, invalid } = require('./administration-write.validation');
+
+const nullableId = (v) => (v === null ? null : identifier(v));
 
 const FACILITY_KINDS = {
   branches: {
@@ -20,13 +22,23 @@ const FACILITY_KINDS = {
       name: ['ten_khoa_phong', (v) => text(v, 150, true)], description: ['mo_ta', (v) => text(v, 8000)],
       branch_id: ['ma_chi_nhanh', identifier], department_type: ['loai_khoa', (v) => text(v, 50, true)],
     },
-    createRequired: ['name', 'branch_id'], defaults: { loai_khoa: 'Chuyen khoa' }, filter: ['branch_id', 'ma_chi_nhanh'], order: 'ma_khoa_phong',
+    createRequired: ['name', 'branch_id'], defaults: { loai_khoa: 'Chuyen khoa' }, filters: { branch_id: 'ma_chi_nhanh' }, order: 'ma_khoa_phong',
   },
   rooms: {
     table: 'phongkham', key: 'ma_phong_kham', label: 'Room',
-    select: 'ma_phong_kham::text AS id, ten_phong_kham AS name, ma_chi_nhanh::text AS branch_id',
-    fields: { name: ['ten_phong_kham', (v) => text(v, 150, true)] }, createFields: { branch_id: ['ma_chi_nhanh', identifier] },
-    createRequired: ['name', 'branch_id'], refused: ['department_id', 'description'], filter: ['branch_id', 'ma_chi_nhanh'], order: 'ma_phong_kham',
+    from: 'public.phongkham LEFT JOIN public.khoaphong kp ON kp.ma_khoa_phong = phongkham.ma_khoa_phong',
+    whereKey: 'phongkham.ma_phong_kham',
+    select: 'phongkham.ma_phong_kham::text AS id, phongkham.ten_phong_kham AS name, phongkham.ma_chi_nhanh::text AS branch_id, phongkham.ma_khoa_phong::text AS department_id, kp.ten_khoa_phong AS department_name',
+    fields: {
+      name: ['ten_phong_kham', (v) => text(v, 150, true)],
+      department_id: ['ma_khoa_phong', nullableId],
+    },
+    createFields: { branch_id: ['ma_chi_nhanh', identifier] },
+    createRequired: ['name'],
+    createAnyOf: [['branch_id', 'department_id']],
+    refused: ['description'],
+    filters: { branch_id: 'phongkham.ma_chi_nhanh', department_id: 'phongkham.ma_khoa_phong' },
+    order: 'phongkham.ma_phong_kham',
   },
 };
 

@@ -8,8 +8,10 @@ const { createProfileRepository } = require('../auth/profile.repository');
 const { signupRole, insertPatientAccount } = require('../auth/signup.repository');
 const { identifier, pagination, keyword } = require('./clinical.validation');
 const repository = require('./sheet-records.repository');
-const { invalid, object, patientSearchFilters, listStatus, closeInput, removeInput } = require('./sheet-records.validation');
+const { invalid, object, patientSearchFilters, listStatus, closeInput, removeInput, createRecordInput } = require('./sheet-records.validation');
 const { genderOut } = require('./sheet-records.mapper');
+const { createFormsRepository, setActorContext } = require('../forms/forms.repository');
+const { publishPatientNotification } = require('../notifications/notifications.publisher');
 
 const fail = (status, code, message) => new HttpError(status, code, message);
 const notFound = () => fail(404, '4001', 'Medical record not found');
@@ -19,13 +21,17 @@ const PATIENT_FIELDS = ['full_name', 'phone', 'password', 'confirm_password', 'g
 
 function createSheetRecordService({ pool, patientSignupRoleId }) {
   const profiles = createProfileRepository(pool);
+  const formsRepo = createFormsRepository(pool);
   const db = () => { if (!pool) throw fail(503, '9902', 'Database connection unavailable'); return pool; };
   // Record writes: constraint violations become 4xx. (Patient creation maps its own errors, see createPatient.)
   async function tx(work) {
     try { return await withTransaction(db(), work); } catch (error) {
+      if (error.code === '42501') throw fail(403, '3103', 'Doctor permission required for this template');
       if (['23503', '23001'].includes(error.code)) throw invalid();
       if (error.code === 'P0001') {
-        if (/đã hủy|hoàn thành|cancelled|completed/i.test(error.message || '')) {
+        const msg = error.message || '';
+        if (/Câu hỏi .* không thuộc mẫu/i.test(msg)) throw fail(404, '4008', 'Unknown question code');
+        if (/đã hủy|hoàn thành|cancelled|completed|đã được bác sĩ chốt/i.test(msg)) {
           throw fail(409, '4009', 'Invalid medical record status');
         }
         throw invalid();
@@ -87,6 +93,104 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
     },
 
     // ---- medrec* writes ----
+    async createRecord(auth, body) {
+      const input = createRecordInput(body);
+      const isStaff = Boolean(auth?.staff_id);
+      let patientId = input.patientId;
+      if (isStaff) {
+        if (!patientId) throw fail(400, '2001', 'Missing patient_id');
+      } else {
+        const ownPatientId = auth?.patient_id ? String(auth.patient_id) : null;
+        if (!ownPatientId) throw fail(403, '3101', 'Permission denied');
+        if (patientId && patientId !== ownPatientId) throw fail(403, '3106', "Cannot access another user's data");
+        if (input.templateRef.by !== 'builtin') throw fail(403, '3103', 'Doctor permission required for this template');
+        if (input.roomId !== null || input.classificationFormId !== null || input.answersMap !== null) {
+          throw fail(400, '2003', 'Unsupported fields for patient record creation');
+        }
+        patientId = ownPatientId;
+      }
+      if (input.templateRef.by === 'builtin' && input.answersMap !== null) {
+        throw fail(400, '2003', 'answers require a dynamic BENH_AN template');
+      }
+
+      return tx(async (client) => {
+        await setActorContext(client, auth);
+        if (!await repository.patientExists(client, patientId)) {
+          throw fail(404, '4001', 'Patient not found');
+        }
+
+        let created;
+        let resolvedTemplateId = null;
+        if (input.templateRef.by === 'builtin') {
+          created = await repository.insertStandardRecord(client, {
+            patientId,
+            kind: input.templateRef.value,
+          });
+        } else {
+          const template = await repository.resolveBenhAnTemplate(client, input.templateRef);
+          if (!template || template.type !== 'BENH_AN') throw fail(404, '4101', 'Template not found');
+          if (template.status !== 'DANG_DUNG') throw fail(409, '4105', 'Template is not published');
+          resolvedTemplateId = template.id;
+          created = await repository.insertCustomRecord(client, {
+            patientId,
+            templateId: resolvedTemplateId,
+          });
+        }
+
+        let visitId = null;
+        let formId = null;
+        if (isStaff) {
+          const staffId = String(auth.staff_id);
+          const firstVisit = await repository.createFirstVisit(client, {
+            recordId: created.id,
+            staffId,
+            kind: created.kind,
+            initialTemplateId: resolvedTemplateId,
+            roomId: input.roomId,
+            date: today(),
+          });
+          visitId = firstVisit?.visitId || null;
+
+          if (created.kind === 'TUY_CHINH' && visitId) {
+            formId = await repository.findVisitFormId(client, created.id, visitId);
+          }
+
+          if (input.answersMap) {
+            if (!formId && resolvedTemplateId) {
+              const form = await formsRepo.createRecordForm(client, {
+                templateId: resolvedTemplateId,
+                type: 'BENH_AN',
+                patientId,
+                recordId: created.id,
+                visitId,
+                responderId: String(auth.person_id || auth.staff_id),
+              });
+              formId = form?.id || null;
+            }
+            if (formId) {
+              const resolvedAnswers = await formsRepo.resolveAnswersQuestionCodes(client, resolvedTemplateId, input.answersMap);
+              await formsRepo.saveAnswers(client, formId, resolvedAnswers);
+            }
+          }
+
+          if (input.classificationFormId) {
+            await formsRepo.confirmClassification(client, {
+              formId: input.classificationFormId,
+              recordId: created.id,
+              staffId,
+            });
+          }
+        }
+
+        const row = await repository.readRecord(client, created.id);
+        return {
+          row,
+          visit_id: visitId,
+          form_id: formId,
+        };
+      });
+    },
+
     async accept(auth, rawId) {
       const id = identifier(rawId), staffId = String(auth.staff_id);
       return tx(async (client) => {
@@ -94,7 +198,23 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
         if (!record) throw notFound();
         if (['completed', 'cancelled'].includes(record.status) || (record.status === 'pending' && !record.has_visit)) throw fail(409, '4004', 'Medical record not in pending status');
         if (record.status !== 'draft' || record.has_visit) throw fail(409, '4005', 'Medical record already accepted by another doctor');
-        await repository.createFirstVisit(client, { recordId: id, staffId, kind: record.kind, date: today() });
+        if (record.kind === 'TUY_CHINH') {
+          await setActorContext(client, auth);
+        }
+        await repository.createFirstVisit(client, {
+          recordId: id,
+          staffId,
+          kind: record.kind,
+          initialTemplateId: record.initial_template_id ?? null,
+          date: today(),
+        });
+        await publishPatientNotification(client, {
+          patientId: record.patient_id,
+          type: 'HE_THONG',
+          title: 'Hồ sơ bệnh án đã được bác sĩ tiếp nhận',
+          content: `Hồ sơ #${id} đã chuyển sang trạng thái đang khám.`,
+          data: { medical_record_id: id, assigned_doctor_id: staffId, status: 'in_progress' },
+        });
         return { medical_record_id: id, assigned_doctor_id: staffId, status: 'in_progress' };
       });
     },
@@ -120,6 +240,15 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
           if (!cancelled) throw fail(409, '4009', 'Invalid medical record status');
         } else await repository.setRecordStatus(client, id, status);
         if (typeof instructions === 'string') await repository.setLatestInstructions(client, id, staffId, instructions);
+        if (staffId) {
+          await publishPatientNotification(client, {
+            patientId: record.patient_id,
+            type: 'HE_THONG',
+            title: status === 'completed' ? 'Hồ sơ bệnh án đã hoàn thành' : 'Hồ sơ bệnh án đã được hủy',
+            content: typeof instructions === 'string' && instructions.trim() ? instructions.trim() : null,
+            data: { medical_record_id: id, status },
+          });
+        }
         return repository.readRecord(client, id);
       });
     },

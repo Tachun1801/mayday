@@ -2,6 +2,7 @@ const { HttpError } = require('../../shared/errors');
 const { withTransaction } = require('../../database/transaction');
 const repository = require('./sheet-labs.repository');
 const { idValue, labCode, createLabRequestInput, catalogScope, cancelLabInput, linkResultInput } = require('./sheet-labs.validation');
+const { publishPatientNotification } = require('../notifications/notifications.publisher');
 
 function mapDbError(error) {
   if (['40001', '40P01'].includes(error.code)) return new HttpError(409, '2003', 'Conflicting laboratory request data');
@@ -28,7 +29,7 @@ function createSheetLabService(pool) {
     if (!['draft', 'in_progress'].includes(record.status)) {
       throw new HttpError(409, record.status === 'completed' ? '4003' : '4009', 'Medical record is not writable');
     }
-    return existing;
+    return { ...existing, patient_id: record.patient_id ?? null };
   }
 
   return {
@@ -129,6 +130,12 @@ function createSheetLabService(pool) {
           const resultRow = await repository.findLabResultForRecord(client, resultId, existing.record_id);
           if (!resultRow) throw new HttpError(400, '2003', 'Lab result does not belong to this medical record');
           const linked = await repository.linkLabResult(client, { labRequestId: existing.id, resultId, codes });
+          await publishPatientNotification(client, {
+            patientId: existing.patient_id,
+            type: 'KET_QUA_CAN_LAM_SANG',
+            title: 'Đã có kết quả cận lâm sàng',
+            data: { medical_record_id: existing.record_id, lab_request_id: existing.id, result_id: resultId },
+          });
           return { lab_request_id: existing.id, result_id: resultId, linked_items: linked };
         });
       } catch (error) {

@@ -67,7 +67,7 @@ test('facilities forbid patient principals and derive staff branch from database
   for (const call of calls) {
     assert.match(call.text, /FROM public\.nhanvien nv WHERE nv\.ma_nhan_vien = \$1/);
     assert.equal(call.values[0], '9');
-    assert.doesNotMatch(call.text, /department|khoa_phong/);
+    assert.match(call.text, /LEFT JOIN public\.khoaphong kp ON kp\.ma_khoa_phong = f\.ma_khoa_phong/);
   }
 });
 

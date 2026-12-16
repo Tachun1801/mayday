@@ -29,7 +29,7 @@ const changed = (db) => db.calls.filter(({ sql }) => /^(INSERT|UPDATE|DELETE)/.t
 test('staff validation rejects identity injection, phone/hash mistakes and bcrypt truncation', () => {
   const valid = { username: 'synthetic', password: 'synthetic-password', full_name: 'Synthetic Staff', phone: '0000000000', role_id: '6' };
   for (const body of [
-    { ...valid, department_id: '1' }, { ...valid, room_id: '1' }, { ...valid, username: '0987654321' }, { ...valid, gender: 'x' }, { ...valid, password: 'short' },
+    { ...valid, department_id: 'x' }, { ...valid, room_id: 'x' }, { ...valid, department_id: null, room_id: '1' }, { ...valid, username: '0987654321' }, { ...valid, gender: 'x' }, { ...valid, password: 'short' },
     { ...valid, password: '            ' }, { ...valid, password: '\t\n\r \u00a0\u2003\t\n\r \u00a0\u2003' },
     { ...valid, password: 'valid-12-byte\0null' }, { ...valid, password: 'é'.repeat(37) },
     { ...valid, phone: 'abc' }, { ...valid, role_id: 6.5 }, { ...valid, role_id: 'x' }, { ...valid, is_active: 2 },

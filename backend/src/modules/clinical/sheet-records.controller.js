@@ -9,6 +9,14 @@ function createSheetRecordControllers(service) {
   return {
     async searchPatients(req, res) { ok(res, await service.searchPatients(req.query)); },
     async createPatient(req, res) { ok(res, await service.createPatient(req.body), 201); },
+    async createRecord(req, res) {
+      const created = await service.createRecord(req.auth, req.body);
+      ok(res, {
+        ...fullShape(created.row),
+        ...(created.visit_id ? { visit_id: created.visit_id } : {}),
+        ...(created.form_id ? { form_id: created.form_id } : {}),
+      }, 201);
+    },
     async listRecords(req, res) { ok(res, (await service.listRecords(req.query)).map(listShape)); },
     async history(req, res) { ok(res, (await service.historyOf(req.auth, req.params.id)).map(historyShape)); },
     async getRecord(req, res) { ok(res, fullShape(await service.getRecord(req.auth, req.params.id))); },

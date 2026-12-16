@@ -7,6 +7,7 @@ Từ 08/12/2026 DB riêng đã được bỏ: backend trỏ DB chung và không 
 - `env.js`: đọc backend `.env` dạng KEY=value hoặc URI legacy; process env ưu tiên; validate host/port/DB/TLS mà không lộ giá trị trong lỗi.
 - `auth.js`: JWT secret, optional patient signup role, action → permission mapping (`DEFAULT_ACTION_PERMISSIONS` / `RBAC_ACTION_PERMISSIONS`) và helpers `isActionAllowed`/`resolveAllowedActions` dùng chung cho middleware lẫn `user_info.allowed_actions`. Override thay toàn mapping; thiếu action bị từ chối.
 - `cloudinary.js`: kiểm tra bộ cloud name/API key/secret phía backend, inject storage khi đủ; không gọi provider lúc import.
+- `env.js` (`readAiConfig`): đọc cấu hình tích hợp AI ngoài tùy chọn (`AI_PREDICT_URL` HTTPS hoặc HTTP loopback khi dev, `AI_PREDICT_TIMEOUT_MS` mặc định 5000 ms) để inject vào `integrations/ai-predict.routes.js`.
 
 `env.js` mặc định HOST=0.0.0.0 trong production, loopback trong development; HOST override và PORT của platform được ưu tiên. CORS_ORIGINS là exact origins (production chỉ HTTPS, không wildcard/path/credentials); TRUST_PROXY_HOPS nhận 0..8, mặc định 0. Operator phải kiểm chứng số hop và việc ingress xử lý forwarded headers trước khi bật proxy trust.
 

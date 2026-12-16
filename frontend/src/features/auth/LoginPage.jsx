@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { requestApi } from '../../shared/api/business.js'
+import { AppIcon } from '../../shared/ui/icons.jsx'
 import { isSessionActive, sessionHome } from './session.js'
 import { useSession } from './context.js'
 
@@ -49,20 +50,40 @@ export function LoginPage() {
       if (!controller.signal.aborted && attemptRef.current === attemptId) setPending(false)
     }
   }
-  return <section className="login-panel">
-    <p className="eyebrow">Bệnh nhân và nhân viên y tế</p><h1>Đăng nhập DrMayDay</h1>
-    <p>Phiên đăng nhập chỉ được giữ trong bộ nhớ của trang này. Tải lại trang sẽ cần đăng nhập lại.</p>
-    {location.state?.notice && <p role="status">{location.state.notice}</p>}
-    {!location.state?.notice && logoutNotice && <p role="status">{logoutNotice}</p>}
-    <form onSubmit={submit} aria-busy={pending} aria-describedby={error ? 'login-error' : undefined}>
-      <label htmlFor="username">Số điện thoại hoặc tên đăng nhập</label>
-      <input id="username" name="username" autoComplete="username" required maxLength={100} />
-      <label htmlFor="password">Mật khẩu</label>
-      <input id="password" name="password" type="password" autoComplete="current-password" required />
-      {error && <p role="alert" id="login-error" className="error">{error}</p>}
-      <button disabled={pending} type="submit">{pending ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
-    </form>
-    <p><Link to="/forgot-password">Quên mật khẩu?</Link></p>
-    <p>Bạn chưa có tài khoản bệnh nhân? <Link to="/register">Đăng ký tài khoản</Link></p>
-  </section>
+  return (
+    <div className="auth-split">
+      <div className="auth-showcase">
+        <div>
+          <div className="auth-showcase-badge">
+            <AppIcon name="brand" size={18} />
+            <span>DrMayDay</span>
+          </div>
+          <h2 style={{ marginTop: '1.25rem' }}>Hệ thống Quản lý Khám &amp; Theo dõi Mề đay</h2>
+          <p>Đồng hành cùng bác sĩ và người bệnh trong tiếp nhận thăm khám, theo dõi nhật ký triệu chứng hằng ngày và quản lý lịch tái khám.</p>
+        </div>
+        <div className="auth-showcase-foot">Chuyên khoa Dị ứng – Miễn dịch lâm sàng &amp; Da liễu</div>
+      </div>
+      <section className="login-panel">
+        <p className="eyebrow">Bệnh nhân và nhân viên y tế</p>
+        <h1>Đăng nhập DrMayDay</h1>
+        <p>Nhập số điện thoại hoặc tên đăng nhập để tiếp tục.</p>
+        {location.state?.notice && <p role="status">{location.state.notice}</p>}
+        {!location.state?.notice && logoutNotice && <p role="status">{logoutNotice}</p>}
+        <form onSubmit={submit} aria-busy={pending} aria-describedby={error ? 'login-error' : undefined}>
+          <label htmlFor="username">Số điện thoại hoặc tên đăng nhập
+            <input id="username" name="username" autoComplete="username" required maxLength={100} />
+          </label>
+          <label htmlFor="password">Mật khẩu
+            <input id="password" name="password" type="password" autoComplete="current-password" required />
+          </label>
+          {error && <p role="alert" id="login-error" className="error">{error}</p>}
+          <button disabled={pending} type="submit">{pending ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+        </form>
+        <div className="auth-links">
+          <p><Link to="/forgot-password">Quên mật khẩu?</Link></p>
+          <p>Bạn chưa có tài khoản bệnh nhân? <Link to="/register">Đăng ký tài khoản</Link></p>
+        </div>
+      </section>
+    </div>
+  )
 }

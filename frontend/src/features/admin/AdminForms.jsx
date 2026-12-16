@@ -9,20 +9,45 @@ import { useResource } from '../../shared/use-resource.js'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 
+function useBranchTopology(branchId) {
+  const deptsState = useResource(branchId ? `/departments?branch_id=${encodeURIComponent(branchId)}` : null)
+  const roomsState = useResource(branchId ? `/rooms?branch_id=${encodeURIComponent(branchId)}` : null)
+  const departments = Array.isArray(deptsState.data) ? deptsState.data : []
+  const rooms = Array.isArray(roomsState.data) ? roomsState.data : []
+  return { departments, rooms }
+}
+
 export function StaffCreateForm({ reload, recovery }) {
+  const { session } = useSession()
   const id = useId(), mutation = useMutation('/admin/staff', 'POST', reload, { recovery, kind: 'create' })
   const [error, setError] = useState('')
+  const [selectedDept, setSelectedDept] = useState('')
+  const [selectedRoom, setSelectedRoom] = useState('')
+  const { departments, rooms } = useBranchTopology(session?.user?.branch_id)
+  const availableRooms = selectedDept
+    ? rooms.filter((room) => String(room.department_id) === String(selectedDept))
+    : []
+
   function submit(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const password = String(form.get('password') || '')
     const bytes = new TextEncoder().encode(password).length
     if (password.includes('\0') || !password.trim() || bytes < 6 || bytes > 72) {
-      setError('Mật khẩu phải từ 6 đến 72 byte UTF-8, có ký tự khác khoảng trắng và không chứa ký tự rỗng.')
+      setError('Mật khẩu phải từ 6 đến 72 ký tự hợp lệ, có ký tự khác khoảng trắng và không chứa ký tự rỗng.')
+      return
+    }
+    const departmentId = String(form.get('department_id') || '').trim()
+    const roomId = String(form.get('room_id') || '').trim()
+    if (roomId && !departmentId) {
+      setError('Cần chọn khoa công tác trước khi gắn phòng khám cho nhân viên.')
       return
     }
     setError('')
-    mutation.save(Object.fromEntries(['username', 'password', 'full_name', 'phone', 'role_id'].map((name) => [name, String(form.get(name) || '')])))
+    const payload = Object.fromEntries(['username', 'password', 'full_name', 'phone', 'role_id'].map((name) => [name, String(form.get(name) || '')]))
+    if (departmentId) payload.department_id = departmentId
+    if (roomId) payload.room_id = roomId
+    mutation.save(payload)
   }
   const readback = {
     path: '/admin/accounts',
@@ -34,13 +59,115 @@ export function StaffCreateForm({ reload, recovery }) {
   return <details><summary>Tạo tài khoản nhân viên</summary><form key={mutation.recovery.generation} onSubmit={submit} className="intake-form" aria-busy={mutation.pending} aria-describedby={error ? `${id}-error` : undefined}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Nhân viên cùng chi nhánh</legend>
       <label htmlFor={`${id}-username`}>Tên đăng nhập<input id={`${id}-username`} name="username" required maxLength={100} autoComplete="off" /></label>
-      <label htmlFor={`${id}-password`}>Mật khẩu ban đầu (6–72 byte)<input id={`${id}-password`} name="password" type="password" required minLength={6} maxLength={72} autoComplete="new-password" /></label>
+      <label htmlFor={`${id}-password`}>Mật khẩu ban đầu (tối thiểu 6 ký tự)<input id={`${id}-password`} name="password" type="password" required minLength={6} maxLength={72} autoComplete="new-password" /></label>
       <label htmlFor={`${id}-name`}>Họ tên<input id={`${id}-name`} name="full_name" required maxLength={150} autoComplete="off" /></label>
       <label htmlFor={`${id}-phone`}>Số điện thoại<input id={`${id}-phone`} name="phone" required pattern="[0-9]{10}" maxLength={10} inputMode="numeric" /></label>
       <RolePicker id={`${id}-role`} name="role_id" />
+      <label htmlFor={`${id}-dept`}>Khoa công tác (tùy chọn)
+        <select id={`${id}-dept`} name="department_id" value={selectedDept} onChange={(e) => { setSelectedDept(e.target.value); setSelectedRoom('') }}>
+          <option value="">Chưa phân công khoa</option>
+          {departments.map((dept) => <option key={dept.id} value={dept.id}>#{dept.id} · {dept.name}</option>)}
+        </select>
+      </label>
+      <label htmlFor={`${id}-room`}>Phòng khám trực thuộc khoa (tùy chọn)
+        <select id={`${id}-room`} name="room_id" value={selectedRoom} disabled={!selectedDept} onChange={(e) => setSelectedRoom(e.target.value)}>
+          <option value="">{selectedDept ? 'Chưa phân công phòng khám' : 'Chọn khoa trước để chọn phòng'}</option>
+          {availableRooms.map((room) => <option key={room.id} value={room.id}>#{room.id} · {room.name}</option>)}
+        </select>
+      </label>
       <p>Chi nhánh lấy từ người quản trị. Vai trò được cấp phải nằm trong tập quyền bạn hiện có.</p><button type="submit">Tạo nhân viên</button>
     </fieldset>{error && <p id={`${id}-error`} role="alert" className="error">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
   </form></details>
+}
+
+export function StaffAssignForm({ account, reload }) {
+  const { session } = useSession()
+  const id = useId()
+  const canWrite = hasAllowedAction(session?.user, 'accounts.write')
+  const [selectedDept, setSelectedDept] = useState(account?.department_id != null ? String(account.department_id) : '')
+  const [selectedRoom, setSelectedRoom] = useState(account?.room_id != null ? String(account.room_id) : '')
+  const [error, setError] = useState('')
+  const { departments, rooms } = useBranchTopology(account?.branch_id)
+  const mutation = useMutation(
+    `/admin/users/${encodeURIComponent(account?.account_id || '')}/assign`,
+    'PUT',
+    reload,
+    { kind: 'update' },
+  )
+  if (!canWrite || !account?.branch_id || account.branch_id !== session?.user?.branch_id) return null
+  const availableRooms = selectedDept
+    ? rooms.filter((room) => String(room.department_id) === String(selectedDept))
+    : []
+
+  function submit(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const nextDept = String(form.get('department_id') || '').trim() || null
+    const nextRoom = nextDept ? (String(form.get('room_id') || '').trim() || null) : null
+    if (nextRoom && !nextDept) {
+      setError('Phòng khám bắt buộc phải đi kèm khoa công tác.')
+      return
+    }
+    const currDept = account.department_id != null ? String(account.department_id) : null
+    const currRoom = account.room_id != null ? String(account.room_id) : null
+    if (nextDept === currDept && nextRoom === currRoom) {
+      setError('Phân công Khoa / Phòng chưa có thay đổi để lưu.')
+      return
+    }
+    setError('')
+    mutation.save({ department_id: nextDept, room_id: nextRoom })
+  }
+
+  return (
+    <form onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+      <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+        <legend>Phân công công tác Khoa / Phòng</legend>
+        <p>
+          Hiện tại: <strong>{account.department_name || (account.department_id ? `Khoa #${account.department_id}` : 'Chưa gắn khoa')}</strong>
+          {' · '}
+          <strong>{account.room_name || (account.room_id ? `Phòng #${account.room_id}` : 'Chưa gắn phòng')}</strong>
+        </p>
+        <label htmlFor={`${id}-dept`}>Khoa công tác
+          <select
+            id={`${id}-dept`}
+            name="department_id"
+            value={selectedDept}
+            onChange={(e) => { setSelectedDept(e.target.value); setSelectedRoom('') }}
+          >
+            <option value="">Bỏ phân công khoa &amp; phòng</option>
+            {selectedDept && !departments.some((d) => String(d.id) === selectedDept) && (
+              <option value={selectedDept}>#{selectedDept} · {account.department_name || 'Khoa hiện tại'}</option>
+            )}
+            {departments.map((dept) => <option key={dept.id} value={dept.id}>#{dept.id} · {dept.name}</option>)}
+          </select>
+        </label>
+        <label htmlFor={`${id}-room`}>Phòng khám trực thuộc khoa
+          <select
+            id={`${id}-room`}
+            name="room_id"
+            value={selectedRoom}
+            disabled={!selectedDept}
+            onChange={(e) => setSelectedRoom(e.target.value)}
+          >
+            <option value="">{selectedDept ? 'Không gắn phòng khám cố định' : 'Chọn khoa trước'}</option>
+            {selectedRoom && !availableRooms.some((r) => String(r.id) === selectedRoom) && (
+              <option value={selectedRoom}>#{selectedRoom} · {account.room_name || 'Phòng hiện tại'}</option>
+            )}
+            {availableRooms.map((room) => <option key={room.id} value={room.id}>#{room.id} · {room.name}</option>)}
+          </select>
+        </label>
+        <button type="submit">{mutation.pending ? 'Đang lưu phân công…' : 'Lưu phân công'}</button>
+      </fieldset>
+      {error && <p role="alert" className="error">{error}</p>}
+      <MutationStatus mutation={mutation} reload={reload} readback={{
+        path: '/admin/accounts',
+        paginated: true,
+        mode: 'update',
+        idField: 'account_id',
+        columns: [['account_id', 'Mã tài khoản'], ['full_name', 'Họ tên'], ['department_name', 'Khoa'], ['room_name', 'Phòng']],
+      }} />
+    </form>
+  )
 }
 export function AccountEditor({ account, reload }) {
   const { session } = useSession()
@@ -145,7 +272,7 @@ function PermissionForm({ roleId, items, reload, ownRole }) {
     grantMutation.save({ role_id: roleId, permissions: [permissionId] })
   }
   return <><p>Quyền hiện có: {items.length ? items.map((item) => `${item.ma_quyen_han}: ${item.ten_quyen_han}`).join('; ') : 'Chưa có quyền'}</p>
-    {canWrite && items.length > 0 && <ul>
+    {canWrite && items.length > 0 && <ul className="card-list">
       {items.map((item) => <li key={item.ma_quyen_han}>
         <span>#{item.ma_quyen_han} · {item.ten_quyen_han}</span>
         <ConfirmDeleteButton
@@ -158,7 +285,7 @@ function PermissionForm({ roleId, items, reload, ownRole }) {
     </ul>}
     {ownRole ? <p>Không được sửa mapping của vai trò đang sử dụng.</p> : <>
       {canWrite && <form onSubmit={grantSingle} className="intake-form" aria-busy={grantMutation.pending}>
-        <fieldset disabled={grantMutation.pending || grantMutation.requiresReadback}><legend>Cấp thêm một quyền (POST /role_permissions)</legend>
+        <fieldset disabled={grantMutation.pending || grantMutation.requiresReadback}><legend>Cấp thêm một quyền</legend>
           <label htmlFor={`${id}-single`}>Mã quyền cần thêm<input id={`${id}-single`} name="permission_id" required inputMode="numeric" pattern="[1-9][0-9]*" /></label>
           <button type="submit">Cấp quyền</button>
         </fieldset><MutationStatus mutation={grantMutation} reload={reload} readback={{

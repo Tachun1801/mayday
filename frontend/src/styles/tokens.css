@@ -1,0 +1,100 @@
+:root {
+  color-scheme: light;
+
+  /* 1. Primitive Palette — Clinical Precision Teal & Neutral Slate */
+  --dm-teal-900: #0b3b38;
+  --dm-teal-800: #115e59;
+  --dm-teal-700: #0f766e;
+  --dm-teal-600: #0d9488;
+  --dm-teal-200: #99e2da;
+  --dm-teal-100: #d5f5f0;
+  --dm-teal-50: #eefaf8;
+
+  --dm-sage-50: #f2f8f5;
+  --dm-sage-100: #eaf5f0;
+  --dm-sage-200: #cde4da;
+
+  --dm-ink-900: #0f292e;
+  --dm-ink-700: #28464b;
+  --dm-ink-500: #466367;
+  --dm-ink-400: #6b8588;
+
+  --dm-slate-50: #f8fbfa;
+  --dm-slate-100: #f3f7f7;
+  --dm-slate-200: #d5e4e2;
+  --dm-slate-300: #b8cfcc;
+  --dm-slate-500: #6e8f8c;
+
+  /* 2. Semantic Tokens */
+  --dm-primary: var(--dm-teal-700);
+  --dm-primary-hover: var(--dm-teal-800);
+  --dm-on-primary: #ffffff;
+  --dm-primary-soft: var(--dm-teal-50);
+  --dm-primary-soft-hover: var(--dm-teal-100);
+  --dm-primary-border: var(--dm-teal-200);
+
+  --dm-bg: var(--dm-slate-100);
+  --dm-portal-bg: var(--dm-sage-50);
+  --dm-surface: #ffffff;
+  --dm-surface-subtle: var(--dm-slate-50);
+  --dm-sidebar-bg: #ffffff;
+  --dm-portal-sidebar-bg: var(--dm-sage-100);
+
+  --dm-text: var(--dm-ink-900);
+  --dm-text-secondary: var(--dm-ink-700);
+  --dm-text-muted: var(--dm-ink-500);
+  --dm-placeholder: var(--dm-ink-400);
+
+  --dm-border: var(--dm-slate-200);
+  --dm-border-strong: var(--dm-slate-300);
+  --dm-input-border: var(--dm-slate-500);
+  --dm-input-disabled-bg: #f1f5f4;
+  --dm-input-disabled-fg: #526b6e;
+
+  /* Clinical & System Status */
+  --dm-info-bg: #e0f2fe;
+  --dm-info-fg: #075985;
+  --dm-info-border: #7dd3fc;
+
+  --dm-ok-bg: #dcfce7;
+  --dm-ok-fg: #166534;
+  --dm-ok-border: #86efac;
+
+  --dm-warn-bg: #fffbeb;
+  --dm-warn-fg: #92400e;
+  --dm-warn-border: #f59e0b;
+
+  --dm-danger: #b91c1c;
+  --dm-danger-hover: #991b1b;
+  --dm-danger-bg: #fef2f2;
+  --dm-danger-fg: #991b1b;
+  --dm-danger-border: #fca5a5;
+
+  --dm-cap-bg: #ffedd5;
+  --dm-cap-fg: #9a3412;
+  --dm-cap-border: #fdba74;
+
+  --dm-man-bg: #f3e8ff;
+  --dm-man-fg: #6b21a8;
+  --dm-man-border: #d8b4fe;
+
+  --dm-focus-ring: #b45309;
+  --dm-focus-glow: rgba(15, 118, 110, 0.16);
+
+  /* 3. Typography, Sizing, Radius & Elevation */
+  --dm-font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --dm-font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
+
+  --dm-control-h: 2.75rem;
+  --dm-radius-sm: 8px;
+  --dm-radius-md: 10px;
+  --dm-radius-lg: 14px;
+  --dm-radius-xl: 18px;
+  --dm-radius-pill: 999px;
+
+  --dm-shadow-xs: 0 1px 2px rgba(15, 41, 46, 0.05);
+  --dm-shadow-sm: 0 2px 6px rgba(15, 41, 46, 0.06), 0 1px 2px rgba(15, 41, 46, 0.04);
+  --dm-shadow-md: 0 8px 22px rgba(15, 41, 46, 0.08), 0 2px 6px rgba(15, 41, 46, 0.04);
+
+  --dm-transition: 160ms cubic-bezier(0.2, 0, 0, 1);
+}

@@ -8,6 +8,14 @@ function paging(query) {
   if (typeof page !== 'string' || !/^[1-9]\d*$/.test(page) || Number(page) > 1000000 || typeof limit !== 'string' || !/^[1-9]\d*$/.test(limit) || Number(limit) > 100) throw new HttpError(400, '2003', 'Invalid pagination');
   return { page: Number(page), limit: Number(limit), offset: (Number(page) - 1) * Number(limit) };
 }
+function decodeHeaderValue(raw) {
+  if (raw === undefined || raw === null) return undefined;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
 function createMediaRouter({ pool, mediaStorage, authenticate, authorize, capacity }) {
   const router = express.Router({ mergeParams: true }), service = createMediaService(pool, mediaStorage);
   const raw = express.raw({ type: Object.keys(types), limit: MAX_IMAGE_BYTES, inflate: false });
@@ -25,7 +33,11 @@ function createMediaRouter({ pool, mediaStorage, authenticate, authorize, capaci
   }, async (req, res) => {
     const lease = req[leaseKey]; lease.running = true;
     try {
-      const data = await service.upload(req.auth, req.params.id, req.body, req.get('content-type').split(';')[0].trim(), req.get('x-file-name'));
+      const meta = {
+        category: decodeHeaderValue(req.get('x-file-category')),
+        description: decodeHeaderValue(req.get('x-file-description')),
+      };
+      const data = await service.upload(req.auth, req.params.id, req.body, req.get('content-type').split(';')[0].trim(), req.get('x-file-name'), meta);
       res.status(201).json({ code: '1000', message: 'OK', data });
     } finally { lease.running = false; if (lease.finished) lease.release(); }
   });

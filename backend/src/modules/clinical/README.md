@@ -5,8 +5,8 @@ Mount `/api/v1`; [current-api](../../../../doc/current-api.md) giữ routes/payl
 | File/nhóm | Trách nhiệm |
 |---|---|
 | `clinical.routes/service/repository/validation.js` | Scoped reads (`T09-1` `uas-cycles` & `uas-assessments`, `K02` + `N02` `uas-cycles/:cycleId/summary` kèm tổng điểm + nhóm thuốc trong phạm vi hồ sơ, `N03` `proms`, `aas`, `provocation-tests`), DTO, phân trang và kiểm tra ID |
-| `chronic-scales.*` | `N03a–N03d`: nhập `ketquaproms` & phiên/chi tiết nghiệm pháp kích thích (`loainghiemphap` + `phiennghiemphapkichthich`/`chitietketquanghiemphap`), nhật ký `nhatkyaashangngay` hôm nay, sàng lọc `sanglocbaodongdo` của bệnh nhân |
-| `clinical-fields.js`, `clinical-write.*` | Field allowlists theo DDL, ghi nội dung/phiên/tiền sử/sinh hiệu/tổn thương/đơn/kết quả và hủy đơn thuốc đang điều trị (`N04` `DANG_DIEU_TRI → HUY`) |
+| `chronic-scales.*` | `N03a–N03d` + UAS7 assessment: nhập `ketquaproms`, đánh giá chính thức `danhgiamucdohoatdongbenh` (`POST .../visits/:visitId/uas-assessments`), phiên/chi tiết nghiệm pháp kích thích (`loainghiemphap` + `phiennghiemphapkichthich`/`chitietketquanghiemphap`), nhật ký `nhatkyaashangngay` hôm nay, sàng lọc `sanglocbaodongdo` của bệnh nhân |
+| `clinical-fields.js`, `clinical-write.*` | Field allowlists theo DDL, ghi nội dung/phiên (hỗ trợ cả `CAP`, `MAN` và `TUY_CHINH` có `phienkham.ma_mau`)/tiền sử/sinh hiệu/tổn thương/đơn/kết quả, hủy đơn thuốc đang điều trị (`N04` `DANG_DIEU_TRI → HUY`) và phát thông báo tự động qua `notifications/notifications.publisher.js` |
 | `intake.*`, `first-contact.*` | Tiếp nhận mới, exact-match first-contact và chống tạo hồ sơ đầu trùng |
 | `consultation.*` | Khai báo tự gửi của bệnh nhân (`POST/PATCH /patient-consultations`), hàng đợi chung (`GET /patient-consultations/queue`) và bác sĩ nhận ca 1 lần (`POST /patient-consultations/:id/accept`) qua repository contract/UoW port |
 | `record-workflow.*` | `draft → in_progress → completed` (ghi `thoi_diem_kham_lan_dau` nguyên tử khi bắt đầu khám lần đầu) |

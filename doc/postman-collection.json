@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "DrMayDay API Collection",
-    "description": "Live /health and /api/v1/* collection aligned with Google Sheet api and backend/src/app/app.js.",
+    "description": "Live /health and /api/v1/* collection aligned with PostgreSQL 62-table / 671-column baseline, Slide 1–11 Google Sheet contracts, and backend/src/app/app.js (updated 2026-12-16).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -16,6 +16,46 @@
     {
       "key": "refreshToken",
       "value": ""
+    },
+    {
+      "key": "record_id",
+      "value": "1"
+    },
+    {
+      "key": "visit_id",
+      "value": "1"
+    },
+    {
+      "key": "patient_id",
+      "value": "1"
+    },
+    {
+      "key": "user_id",
+      "value": "1"
+    },
+    {
+      "key": "template_id",
+      "value": "1"
+    },
+    {
+      "key": "section_id",
+      "value": "1"
+    },
+    {
+      "key": "question_id",
+      "value": "1"
+    },
+    {
+      "key": "lab_request_id",
+      "value": "1"
+    },
+    {
+      "key": "notification_id",
+      "value": "1"
+    },
+    {
+      "key": "form_id",
+      "value": "1"
     }
   ],
   "item": [
@@ -342,6 +382,205 @@
               "mode": "raw",
               "raw": "{\n  \"city_address\": \"Hà Nội\",\n  \"career\": \"Khac\"\n}"
             }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/forgot-password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "forgot-password"
+              ]
+            },
+            "description": "Slide 2: send 6-digit OTP via Telegram Bot",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"0912345678\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/verify-otp",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/verify-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "verify-otp"
+              ]
+            },
+            "description": "Slide 2: verify 6-digit OTP",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"0912345678\",\n  \"otp\": \"123456\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/reset-password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "reset-password"
+              ]
+            },
+            "description": "Slide 2: reset password using OTP and revoke active sessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"0912345678\",\n  \"otp\": \"123456\",\n  \"new_password\": \"NewPassword123!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/profile/avatar",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profile",
+                "avatar"
+              ]
+            },
+            "description": "Stream own binary avatar image"
+          }
+        },
+        {
+          "name": "PUT /api/v1/profile/avatar",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profile",
+                "avatar"
+              ]
+            },
+            "description": "Upload or replace own avatar image (JPEG/PNG/WebP <= 5 MiB)",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "avatar",
+                  "type": "file",
+                  "src": "",
+                  "description": "Select JPEG/PNG/WebP <= 5 MiB"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/profile/avatar",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profile/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profile",
+                "avatar"
+              ]
+            },
+            "description": "Delete own avatar image"
+          }
+        },
+        {
+          "name": "GET /api/v1/users/{{user_id}}/avatar",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{user_id}}/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{user_id}}",
+                "avatar"
+              ]
+            },
+            "description": "Stream user avatar image bytes by person ID"
           }
         }
       ]
@@ -1098,6 +1337,41 @@
               ]
             },
             "description": "Sheet: revoke single permission from role"
+          }
+        },
+        {
+          "name": "PUT /api/v1/admin/users/{{user_id}}/assign",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{user_id}}/assign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{user_id}}",
+                "assign"
+              ]
+            },
+            "description": "Slide 3: assign staff member to department and room",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branch_id\": \"1\",\n  \"department_id\": \"2\",\n  \"room_id\": \"5\"\n}"
+            }
           }
         }
       ]
@@ -3230,6 +3504,428 @@
             },
             "description": "Sheet: admin delete unreferenced record"
           }
+        },
+        {
+          "name": "GET /api/v1/medical_records/classify-questions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/classify-questions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "classify-questions"
+              ]
+            },
+            "description": "Slide 5/11: get active PHAN_LOAI classification questions"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical_records/classify",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/classify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "classify"
+              ]
+            },
+            "description": "Slide 5 (medrec01): run & store preliminary classification",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"1\",\n  \"answers\": [\n    {\n      \"question_id\": \"1\",\n      \"option_ids\": [\n        \"2\"\n      ]\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/medical_records",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records"
+              ]
+            },
+            "description": "Slide 5 (medrec03): create CAP, MAN, or custom BENH_AN (TUY_CHINH) medical record",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": \"1\",\n  \"template_id\": \"10\",\n  \"room_id\": \"1\",\n  \"classification_form_id\": \"5\",\n  \"answers\": [\n    {\n      \"question_id\": \"21\",\n      \"text_value\": \"Nổi sẩn phù tái diễn\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical_records/{{record_id}}/classifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/{{record_id}}/classifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "{{record_id}}",
+                "classifications"
+              ]
+            },
+            "description": "List classification history & comparison (v_doi_chieu_phan_loai)"
+          }
+        },
+        {
+          "name": "POST /api/v1/medical_records/{{record_id}}/confirm-classification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/{{record_id}}/confirm-classification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "{{record_id}}",
+                "confirm-classification"
+              ]
+            },
+            "description": "Slide 5 (medrec02): assigned doctor confirms classification",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classification_form_id\": \"5\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/medical_records/{{record_id}}/answers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/{{record_id}}/answers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "{{record_id}}",
+                "answers"
+              ]
+            },
+            "description": "Slide 5 (medrec10): list dynamic form answers on medical record"
+          }
+        },
+        {
+          "name": "PUT /api/v1/medical_records/{{record_id}}/answers",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/{{record_id}}/answers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "{{record_id}}",
+                "answers"
+              ]
+            },
+            "description": "Slide 5 (medrec08): upsert dynamic form answers (supports visit_id)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_id\": \"10\",\n  \"visit_id\": \"1\",\n  \"submit\": false,\n  \"answers\": [\n    {\n      \"question_id\": \"21\",\n      \"text_value\": \"Đáp ứng thuốc kháng histamin\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/medical_records/{{record_id}}/forms/{{form_id}}/submit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical_records/{{record_id}}/forms/{{form_id}}/submit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical_records",
+                "{{record_id}}",
+                "forms",
+                "{{form_id}}",
+                "submit"
+              ]
+            },
+            "description": "Submit draft phieutraloi form on medical record"
+          }
+        },
+        {
+          "name": "GET /api/v1/lab-requests/catalog",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lab-requests/catalog?scope=CA_HAI",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lab-requests",
+                "catalog"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "CA_HAI"
+                }
+              ]
+            },
+            "description": "Slide 7: list laboratory catalog by scope (CAP|MAN|CA_HAI|TUY_CHINH)"
+          }
+        },
+        {
+          "name": "POST /api/v1/lab-requests",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lab-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lab-requests"
+              ]
+            },
+            "description": "Slide 7 (lab01): create laboratory test order",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"medical_record_id\": \"1\",\n  \"visit_id\": \"1\",\n  \"note\": \"Xét nghiệm thường quy\",\n  \"items\": [\n    {\n      \"test_code\": \"CONG_THUC_MAU\",\n      \"note\": \"Kiểm tra bạch cầu\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/lab-requests/{{lab_request_id}}/cancel",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lab-requests/{{lab_request_id}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lab-requests",
+                "{{lab_request_id}}",
+                "cancel"
+              ]
+            },
+            "description": "Slide 7: cancel laboratory test order",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Thay đổi chỉ định\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/lab-requests/{{lab_request_id}}/items/CONG_THUC_MAU/cancel",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lab-requests/{{lab_request_id}}/items/CONG_THUC_MAU/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lab-requests",
+                "{{lab_request_id}}",
+                "items",
+                "CONG_THUC_MAU",
+                "cancel"
+              ]
+            },
+            "description": "Slide 7: cancel individual item on laboratory test order"
+          }
+        },
+        {
+          "name": "POST /api/v1/lab-requests/{{lab_request_id}}/link-result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lab-requests/{{lab_request_id}}/link-result",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lab-requests",
+                "{{lab_request_id}}",
+                "link-result"
+              ]
+            },
+            "description": "Slide 7: link recorded ketquacanlamsang result row to lab order",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lab_result_id\": \"1\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/lab-results/{{record_id}}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/lab-results/{{record_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "lab-results",
+                "{{record_id}}"
+              ]
+            },
+            "description": "Slide 7 (lab02): get laboratory orders and results for medical record"
+          }
         }
       ]
     },
@@ -3781,6 +4477,42 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"co_kho_tho_kho_khe_nghen_hong\": false,\n  \"co_chong_mat_tuc_nguc_sap_ngat\": false,\n  \"co_sung_moi_luoi_co_hong\": false,\n  \"co_dau_bung_non_lien_tuc\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{{record_id}}/visits/{{visit_id}}/uas-assessments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/{{record_id}}/visits/{{visit_id}}/uas-assessments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                "{{record_id}}",
+                "visits",
+                "{{visit_id}}",
+                "uas-assessments"
+              ]
+            },
+            "description": "Doctor records official weekly UAS7 assessment (danhgiamucdohoatdongbenh)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ma_phien_kham_man\": \"1\",\n  \"tu_ngay\": \"2026-12-01\",\n  \"den_ngay\": \"2026-12-07\",\n  \"tong_diem_san_phu_hss7\": 7,\n  \"tong_diem_ngua_iss7\": 8,\n  \"tong_diem_uas7\": 15,\n  \"muc_do_hoat_dong\": \"TRUNG_BINH\",\n  \"so_ngay_du_lieu\": 7,\n  \"ghi_chu\": \"Theo dõi đáp ứng sau 1 tuần\"\n}"
             }
           }
         }
@@ -4664,6 +5396,654 @@
               ]
             },
             "description": "Sheet: delete lesion photo"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "GET /api/v1/notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Slide 10: list own notifications and unread count"
+          }
+        },
+        {
+          "name": "POST /api/v1/notifications/register_token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/register_token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "register_token"
+              ]
+            },
+            "description": "Slide 10: register mobile/web FCM device push token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcm_token\": \"fcm_device_token_example_123456\",\n  \"platform\": \"ANDROID\",\n  \"device_name\": \"Pixel 8\",\n  \"app_version\": \"1.0.0\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/notifications/read-all",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "read-all"
+              ]
+            },
+            "description": "Slide 10: mark all unread notifications as read"
+          }
+        },
+        {
+          "name": "PUT /api/v1/notifications/{{notification_id}}/read",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/{{notification_id}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notification_id}}",
+                "read"
+              ]
+            },
+            "description": "Slide 10: mark single notification as read"
+          }
+        },
+        {
+          "name": "DELETE /api/v1/notifications/{{notification_id}}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/{{notification_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notification_id}}"
+              ]
+            },
+            "description": "Slide 10: delete own notification"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dynamic Forms & Templates",
+      "item": [
+        {
+          "name": "GET /api/v1/templates/types",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "types"
+              ]
+            },
+            "description": "Slide 11: list template categories (PHAN_LOAI, KHAO_SAT, BENH_AN)"
+          }
+        },
+        {
+          "name": "GET /api/v1/templates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates"
+              ]
+            },
+            "description": "Slide 11: list templates visible to staff/doctor"
+          }
+        },
+        {
+          "name": "POST /api/v1/templates",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates"
+              ]
+            },
+            "description": "Slide 11: create draft dynamic template",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"BA_MD_01\",\n  \"name\": \"Mẫu bệnh án mề đay chuyên sâu\",\n  \"type\": \"BENH_AN\",\n  \"visibility\": \"RIENG_TU\",\n  \"description\": \"Mẫu khám tùy chỉnh của bác sĩ\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/templates/{{template_id}}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/{{template_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "{{template_id}}"
+              ]
+            },
+            "description": "Slide 11: get full nested template structure via fn_cau_truc_mau"
+          }
+        },
+        {
+          "name": "PUT /api/v1/templates/{{template_id}}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/{{template_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "{{template_id}}"
+              ]
+            },
+            "description": "Slide 11: update draft template metadata or archive status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mẫu bệnh án mề đay cập nhật\",\n  \"visibility\": \"CONG_KHAI\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/templates/{{template_id}}/visibility",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/{{template_id}}/visibility",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "{{template_id}}",
+                "visibility"
+              ]
+            },
+            "description": "Toggle BENH_AN template sharing visibility (RIENG_TU | CONG_KHAI)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visibility\": \"CONG_KHAI\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/templates/{{template_id}}/copy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/{{template_id}}/copy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "{{template_id}}",
+                "copy"
+              ]
+            },
+            "description": "Clone public BENH_AN template into caller draft (fn_sao_chep_mau_cong_khai)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"BA_MD_01_COPY\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/templates/{{template_id}}/publish",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/{{template_id}}/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "{{template_id}}",
+                "publish"
+              ]
+            },
+            "description": "Slide 11: publish draft template (NHAP -> DANG_DUNG)"
+          }
+        },
+        {
+          "name": "DELETE /api/v1/templates/{{template_id}}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/{{template_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "{{template_id}}"
+              ]
+            },
+            "description": "Slide 11: delete draft template or archive published template"
+          }
+        },
+        {
+          "name": "POST /api/v1/templates/{{template_id}}/sections",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/{{template_id}}/sections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "{{template_id}}",
+                "sections"
+              ]
+            },
+            "description": "Slide 11: add section to draft template",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Phần 1: Triệu chứng cơ năng\",\n  \"sort_order\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/templates/sections/{{section_id}}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/sections/{{section_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "sections",
+                "{{section_id}}"
+              ]
+            },
+            "description": "Slide 11: update section in draft template",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Phần 1: Triệu chứng lâm sàng\",\n  \"sort_order\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/templates/sections/{{section_id}}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/sections/{{section_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "sections",
+                "{{section_id}}"
+              ]
+            },
+            "description": "Slide 11: delete section from draft template"
+          }
+        },
+        {
+          "name": "POST /api/v1/templates/sections/{{section_id}}/questions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/sections/{{section_id}}/questions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "sections",
+                "{{section_id}}",
+                "questions"
+              ]
+            },
+            "description": "Slide 11: add question & options to section",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Thời gian nổi sẩn phù kéo dài bao lâu?\",\n  \"type\": \"SINGLE_CHOICE\",\n  \"required\": true,\n  \"sort_order\": 1,\n  \"options\": [\n    {\n      \"label\": \"Dưới 6 tuần\",\n      \"value\": \"LT_6W\",\n      \"sort_order\": 1\n    },\n    {\n      \"label\": \"Từ 6 tuần trở lên\",\n      \"value\": \"GTE_6W\",\n      \"sort_order\": 2\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT /api/v1/templates/questions/{{question_id}}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/questions/{{question_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "questions",
+                "{{question_id}}"
+              ]
+            },
+            "description": "Slide 11: update question in draft template",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Thời gian nổi sẩn phù kéo dài bao lâu?\",\n  \"required\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/templates/questions/{{question_id}}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/templates/questions/{{question_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "templates",
+                "questions",
+                "{{question_id}}"
+              ]
+            },
+            "description": "Slide 11: delete question from draft template"
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Integration",
+      "item": [
+        {
+          "name": "POST /api/v1/ai/predict/image",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai/predict/image",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai",
+                "predict",
+                "image"
+              ]
+            },
+            "description": "Forward lesion image to external AI inference service (AI_PREDICT_URL)",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "",
+                  "description": "Select JPEG/PNG/WebP lesion image <= 5 MiB"
+                },
+                {
+                  "key": "itch_severity",
+                  "value": "2",
+                  "type": "text"
+                },
+                {
+                  "key": "return_image",
+                  "value": "false",
+                  "type": "text"
+                }
+              ]
+            }
           }
         }
       ]

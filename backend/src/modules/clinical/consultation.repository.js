@@ -1,5 +1,6 @@
 const { toDomainRecord } = require('./consultation.mapper');
 const { checkStaffRoom, historyRow, insertFields, insertVisit, updateFields } = require('./clinical-write.repository');
+const { setActorContext } = require('../forms/forms.repository');
 
 const QUEUE_PREDICATE = `h.trang_thai = 'draft' AND NOT EXISTS (
   SELECT 1 FROM public.phienkham v WHERE v.ma_ho_so = h.ma_ho_so
@@ -77,6 +78,7 @@ function createConsultationTxRepositories(client) {
           `SELECT h.ma_ho_so::text AS id,
                   h.ma_benh_nhan::text AS patient_id,
                   h.loai_benh_an AS kind,
+                  h.ma_mau_ban_dau::text AS initial_template_id,
                   h.trang_thai AS status,
                   h.thoi_diem_kham_lan_dau
            FROM public.hosobenhan h
@@ -120,10 +122,14 @@ function createConsultationTxRepositories(client) {
     },
 
     visits: {
-      async createInitial({ recordId, staffId, kind, date, roomId }) {
+      async createInitial({ recordId, staffId, kind, templateId = null, date, roomId }) {
+        if (kind === 'TUY_CHINH') {
+          await setActorContext(client, { staff_id: staffId });
+        }
         const created = await insertVisit(client, recordId, staffId, kind, {
           ngay_kham: date,
           ma_phong_kham: roomId ?? null,
+          ma_mau: templateId,
         });
         return { visitId: String(created.visit_id) };
       },

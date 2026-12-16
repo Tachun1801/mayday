@@ -1,6 +1,8 @@
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useId, useState } from 'react'
 import { DataTable, DetailView, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
+import { SectionJumpBar } from '../../shared/ui/SectionJumpBar.jsx'
+import { RecordStatusBadge, RecordTypeBadge } from '../../shared/ui/StatusBadge.jsx'
 import { useResource } from '../../shared/use-resource.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { LabResults, Prescriptions } from './ClinicalResults.jsx'
@@ -14,11 +16,78 @@ import { LesionHistory } from './LesionHistory.jsx'
 import { UasRecordSummary } from './UasSummary.jsx'
 import { editorFields } from './editor-fields.js'
 import { FieldDetails } from '../../shared/ui/DataView.jsx'
+import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { useMutation } from '../../shared/use-mutation.js'
 import { MediaPanel } from '../media/MediaPanel.jsx'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 
 const columns = [['ma_ho_so', 'Mã hồ sơ'], ['ma_benh_nhan', 'Mã bệnh nhân'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu']]
+
+export function CustomRecordCreateForm({ onCreated }) {
+  const { session } = useSession()
+  const navigate = useNavigate()
+  const id = useId()
+  const canWrite = Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'records.write'))
+  const canCatalogs = Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'catalogs.read'))
+  const templatesState = useResource('/templates?type=BENH_AN&status=DANG_DUNG', { enabled: canWrite && canCatalogs })
+  const mutation = useMutation('/medical_records', 'POST', (created) => {
+    onCreated?.(created)
+    if (created?.medical_record_id) {
+      navigate(`/medical-records/${encodeURIComponent(created.medical_record_id)}`)
+    }
+  }, { kind: 'create' })
+
+  if (!canWrite) return null
+  const templates = Array.isArray(templatesState.data?.items) ? templatesState.data.items : []
+
+  function submit(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const payload = {
+      patient_id: String(form.get('patient_id') || '').trim(),
+      template_id: String(form.get('template_id') || '').trim(),
+    }
+    const classFormId = String(form.get('classification_form_id') || '').trim()
+    if (classFormId) payload.classification_form_id = classFormId
+    mutation.save(payload)
+  }
+
+  return (
+    <details style={{ marginBottom: '0.85rem' }}>
+      <summary>Tạo bệnh án theo mẫu tùy chỉnh cho bệnh nhân đã có</summary>
+      <form key={mutation.recovery.generation} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+        <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+          <legend>Tạo bệnh án theo mẫu tùy chỉnh</legend>
+          <label htmlFor={`${id}-pid`}>Mã bệnh nhân
+            <input id={`${id}-pid`} name="patient_id" required inputMode="numeric" pattern="[1-9][0-9]*" placeholder="VD: 11" />
+          </label>
+          <label htmlFor={`${id}-tid`}>Chọn mẫu bệnh án
+            <select id={`${id}-tid`} name="template_id" required defaultValue="">
+              <option value="" disabled>-- Chọn mẫu bệnh án đang phát hành --</option>
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>{tpl.name} ({tpl.code} · v{tpl.version})</option>
+              ))}
+              <option value="CAP">Mề đay cấp tiêu chuẩn (CAP)</option>
+              <option value="MAN">Mề đay mạn tiêu chuẩn (MAN)</option>
+            </select>
+          </label>
+          <label htmlFor={`${id}-cfid`}>Mã phiếu phân loại cần chốt kèm (tùy chọn)
+            <input id={`${id}-cfid`} name="classification_form_id" inputMode="numeric" pattern="[1-9][0-9]*" />
+          </label>
+          <button type="submit">{mutation.pending ? 'Đang tạo hồ sơ…' : 'Tạo bệnh án'}</button>
+        </fieldset>
+        <MutationStatus mutation={mutation} readback={{
+          path: '/medical-records',
+          paginated: true,
+          mode: 'create',
+          idField: 'ma_ho_so',
+          columns: [['ma_ho_so', 'Mã hồ sơ'], ['ma_benh_nhan', 'Mã bệnh nhân'], ['loai_benh_an', 'Loại']],
+        }} />
+      </form>
+    </details>
+  )
+}
 
 function AllRecordsFilterPanel() {
   const { session } = useSession()
@@ -47,7 +116,7 @@ function AllRecordsFilterPanel() {
 
   const items = Array.isArray(state.data) ? state.data : []
 
-  return <details><summary>Lọc hồ sơ toàn viện theo trạng thái / bệnh nhân (medrec04)</summary>
+  return <details><summary>Lọc hồ sơ toàn viện theo trạng thái / bệnh nhân</summary>
     <form onSubmit={submit} className="intake-form">
       <fieldset><legend>Bộ lọc hồ sơ bệnh án</legend>
         <label htmlFor={`${id}-status`}>Trạng thái
@@ -93,7 +162,8 @@ function AllRecordsFilterPanel() {
 }
 
 export function RecordsPage() {
-  return <section><h1>Hồ sơ bệnh án</h1><AllRecordsFilterPanel /><RemoteTable path="/medical-records" idField="ma_ho_so" detailBase="/medical-records" columns={columns} /></section>
+  const [revision, setRevision] = useState(0)
+  return <section><h1>Hồ sơ bệnh án</h1><CustomRecordCreateForm onCreated={() => setRevision((v) => v + 1)} /><AllRecordsFilterPanel /><RemoteTable path="/medical-records" refreshKey={revision} idField="ma_ho_so" detailBase="/medical-records" columns={columns} /></section>
 }
 export function RecordPage() {
   const { id } = useParams()
@@ -109,49 +179,89 @@ function RecordDetail({ id }) {
   const path = `/medical-records/${encodeURIComponent(id)}`
   const recovery = useMutationRecovery(path)
   const visitLatch = recovery.forKey('record:create-visit')
-  return <section><Link to="/medical-records">← Danh sách hồ sơ</Link><h1>Chi tiết hồ sơ</h1>
+  return <section><Link className="page-back-link" to="/medical-records">← Danh sách hồ sơ</Link><h1>Chi tiết hồ sơ</h1>
     {notice && <p role="status">{notice}</p>}
     <DetailView path={path} fields={[...columns, ['thoi_diem_huy', 'Thời điểm hủy'], ['ly_do_huy', 'Lý do hủy'], ['chan_doan_ban_dau_phong_kham', 'Chẩn đoán ban đầu'], ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'], ['chi_tiet.chan_doan_chinh', 'Chẩn đoán chính đã ghi nhận (mạn)'], ['chi_tiet.nhap_vien', 'Nhập viện đã ghi nhận (cấp)']]}>
       {(record, reload) => <>
-      <details><summary>Nội dung bệnh án đã lưu</summary><FieldDetails record={record} fields={Object.entries(editorFields.hosobenhan).map(([field, definition]) => [field, definition.label, { type: definition.type }])} />
-        <FieldDetails record={record.chi_tiet} fields={Object.entries(editorFields[record.loai_benh_an === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman']).map(([field, definition]) => [field, definition.label, { type: definition.type }])} />
-      </details>
-      <RecordWorkflow record={record} onChanged={(status, options) => {
-        setNotice(status === 'completed' ? 'Đã hoàn tất hồ sơ.' : status === 'in_progress' ? 'Đã bắt đầu khám.' : '')
-        return reload(options)
-      }} />
-      {can('accounts.write') ? (
-        <RecordCancelAction
-          record={record}
-          adminMode
-          onCancelled={() => navigate('/medical-records', { replace: true })}
-        />
-      ) : (
-        <RecordCancelAction record={record} onCancelled={() => {
-          setNotice('Đã hủy hồ sơ.')
-          return reload()
+      <SectionJumpBar
+        badges={<>
+          <span className="badge badge-neutral tabular-nums">Hồ sơ #{record.ma_ho_so}</span>
+          <RecordTypeBadge type={record.loai_benh_an} />
+          <RecordStatusBadge status={record.trang_thai} />
+        </>}
+        sections={[
+          { id: 'rec-workflow', label: 'Xử lý & Nội dung đã lưu' },
+          { id: 'rec-visits', label: 'Bệnh án & Phiên khám' },
+          { id: 'rec-rx-labs', label: 'Đơn thuốc & Cận lâm sàng' },
+          { id: 'rec-forms-media', label: 'Biểu mẫu & Tệp ảnh' },
+          record.loai_benh_an === 'MAN' && { id: 'rec-uas-lesions', label: 'UAS7 & Tổn thương da' },
+        ]}
+      />
+      <div id="rec-workflow" className="jump-section">
+        <details><summary>Nội dung bệnh án đã lưu</summary><FieldDetails record={record} fields={Object.entries(editorFields.hosobenhan).map(([field, definition]) => [field, definition.label, { type: definition.type }])} />
+          {record.loai_benh_an === 'TUY_CHINH' ? (
+            <p role="status">Bệnh án theo mẫu động (Mẫu ban đầu #{record.ma_mau_ban_dau || '—'}). Dữ liệu chuyên môn lưu tại mục Biểu mẫu động bên dưới.</p>
+          ) : (
+            <FieldDetails record={record.chi_tiet} fields={Object.entries(editorFields[record.loai_benh_an === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman']).map(([field, definition]) => [field, definition.label, { type: definition.type }])} />
+          )}
+        </details>
+        <RecordWorkflow record={record} onChanged={(status, options) => {
+          setNotice(status === 'completed' ? 'Đã hoàn tất hồ sơ.' : status === 'in_progress' ? 'Đã bắt đầu khám.' : '')
+          return reload(options)
         }} />
-      )}
-      {can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai) && <>
-        <ContentEditor title="Nhập và sửa bệnh án" path={`${path}/content`} reload={reload} expectedIdField="ma_ho_so" expectedId={record.ma_ho_so} groups={[
-          { key: 'record', table: 'hosobenhan', label: 'Thông tin chung', initial: record },
-          { key: 'detail', table: record.loai_benh_an === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman', label: 'Bệnh án cấp/mạn', initial: record.chi_tiet },
+        {can('accounts.write') ? (
+          <RecordCancelAction
+            record={record}
+            adminMode
+            onCancelled={() => navigate('/medical-records', { replace: true })}
+          />
+        ) : (
+          <RecordCancelAction record={record} onCancelled={() => {
+            setNotice('Đã hủy hồ sơ.')
+            return reload()
+          }} />
+        )}
+      </div>
+      <div id="rec-visits" className="jump-section">
+        {can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai) && <>
+          <ContentEditor
+            title="Nhập và sửa bệnh án"
+            path={`${path}/content`}
+            reload={reload}
+            expectedIdField="ma_ho_so"
+            expectedId={record.ma_ho_so}
+            groups={record.loai_benh_an === 'TUY_CHINH'
+              ? [{ key: 'record', table: 'hosobenhan', label: 'Thông tin chung', initial: record }]
+              : [
+                { key: 'record', table: 'hosobenhan', label: 'Thông tin chung', initial: record },
+                { key: 'detail', table: record.loai_benh_an === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman', label: 'Bệnh án cấp/mạn', initial: record.chi_tiet },
+              ]}
+          />
+          <VisitCreateForm recordPath={path} reload={() => setVisitsRevision((value) => value + 1)} recovery={visitLatch} />
+        </>}
+        <RemoteTable title="Phiên khám" path={`${path}/visits`} refreshKey={visitsRevision} idField="ma_phien_kham" detailBase={`${path}/visits`} columns={[
+          ['ma_phien_kham', 'Mã phiên'], ['ngay_kham', 'Ngày khám'], ['lan_kham_thu', 'Lần khám'], ['ma_bac_si', 'Mã bác sĩ'], ['ma_phong_kham', 'Mã phòng'], ['ngay_hen_tai_kham', 'Hẹn tái khám'],
         ]} />
-        <VisitCreateForm recordPath={path} reload={() => setVisitsRevision((value) => value + 1)} recovery={visitLatch} />
-      </>}
-      <RemoteTable title="Phiên khám" path={`${path}/visits`} refreshKey={visitsRevision} idField="ma_phien_kham" detailBase={`${path}/visits`} columns={[
-        ['ma_phien_kham', 'Mã phiên'], ['ngay_kham', 'Ngày khám'], ['lan_kham_thu', 'Lần khám'], ['ma_bac_si', 'Mã bác sĩ'], ['ma_phong_kham', 'Mã phòng'], ['ngay_hen_tai_kham', 'Hẹn tái khám'],
-      ]} />
-      <ClinicalHistory recordPath={path} type={record.loai_benh_an} writable={can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} />
-      <Prescriptions recordPath={path} canCancel={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} recovery={recovery} />
-      <LabRequestsPanel recordId={record.ma_ho_so} recordType={record.loai_benh_an} writable={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} />
-      <LabResults recordPath={path} />
-      <RecordAnswersPanel recordId={record.ma_ho_so} writable={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} />
-      <MediaPanel key={id} recordPath={path} writable={can('media.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} recovery={recovery.forKey('record:media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
-      {record.loai_benh_an === 'MAN' && <>
+        <ClinicalHistory recordPath={path} type={record.loai_benh_an} writable={can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} />
+      </div>
+      <div id="rec-rx-labs" className="jump-section">
+        <Prescriptions recordPath={path} canCancel={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} recovery={recovery} />
+        <LabRequestsPanel recordId={record.ma_ho_so} recordType={record.loai_benh_an} writable={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} />
+        <LabResults recordPath={path} />
+      </div>
+      <div id="rec-forms-media" className="jump-section">
+        <RecordAnswersPanel
+          recordId={record.ma_ho_so}
+          recordType={record.loai_benh_an}
+          initialTemplateId={record.ma_mau_ban_dau}
+          writable={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))}
+        />
+        <MediaPanel key={id} recordPath={path} writable={can('media.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} recovery={recovery.forKey('record:media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
+      </div>
+      {record.loai_benh_an === 'MAN' && <div id="rec-uas-lesions" className="jump-section">
         <UasRecordSummary recordPath={path} />
         <LesionHistory recordPath={path} writable={can('lesions.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} attachmentRevision={attachmentRevision} recovery={recovery} />
-      </>}
+      </div>}
       </>}
     </DetailView>
   </section>

@@ -51,10 +51,12 @@ export function ConfirmDeleteButton({ path, label, confirmLabel, onDeleted }) {
 
   return <div>
     {confirming ? (
-      <div role="status">
-        <span>{confirmLabel} </span>
-        <button type="button" className="danger" disabled={pending} onClick={execute}>{pending ? 'Đang xóa…' : 'Xác nhận xóa'}</button>
-        <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(false)}>Hủy</button>
+      <div role="status" className="confirm-inline-box">
+        <span>{confirmLabel}</span>
+        <div className="confirm-actions-row">
+          <button type="button" className="danger" disabled={pending} onClick={execute}>{pending ? 'Đang xóa…' : 'Xác nhận xóa'}</button>
+          <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(false)}>Hủy</button>
+        </div>
       </div>
     ) : (
       <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(true)}>{label}</button>

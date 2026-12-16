@@ -4,7 +4,7 @@ async function findRecord(db, recordId) {
 }
 
 async function lockRecord(client, recordId) {
-  return (await client.query('SELECT h.ma_ho_so::text AS id, h.trang_thai AS status FROM public.hosobenhan h WHERE h.ma_ho_so = $1 FOR UPDATE OF h', [recordId])).rows[0] || null;
+  return (await client.query('SELECT h.ma_ho_so::text AS id, h.ma_benh_nhan::text AS patient_id, h.trang_thai AS status FROM public.hosobenhan h WHERE h.ma_ho_so = $1 FOR UPDATE OF h', [recordId])).rows[0] || null;
 }
 
 // The doctor's most recent visit on the record; donthuoc.ma_phien_kham is NOT NULL and the Sheet has no visit field.

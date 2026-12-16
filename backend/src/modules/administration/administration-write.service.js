@@ -49,12 +49,37 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       // Patient role accounts get nguoi + benhnhan + taikhoan (same rows as public signup); everything else is staff.
       const patient = patientRoleId !== null && input.role_id === String(patientRoleId);
       return run(principal, async (repository, actor, names) => {
-        if (patient) return repository.createPatient(input, hash);
+        if (patient) {
+          if (input.department_id != null || input.room_id != null) throw validate.invalid();
+          return repository.createPatient(input, hash);
+        }
         await grantable(repository, input.role_id, names);
-        return repository.createStaff(input, actor, hash);
+        const created = await repository.createStaff(input, actor, hash);
+        if (!created) throw validate.invalid();
+        return created;
       }).catch((error) => {
         if (error?.status === 409 && ['2003', '3006'].includes(error.code)) throw new HttpError(409, '3006', 'User phone or email already exists');
         throw error;
+      });
+    },
+    async assignStaff(principal, id, body) {
+      const targetId = validate.identifier(id), input = validate.assignInput(body);
+      return run(principal, async (repository, actor, names) => {
+        if (input.branch_id && String(input.branch_id) !== String(actor.branch_id)) throw denied();
+        const target = await repository.account(targetId, actor.branch_id);
+        if (!target) throw new HttpError(404, '3007', 'User account not found');
+        if (target.is_patient) throw new HttpError(400, '2003', 'Patient account cannot be assigned to a department or room');
+        await grantable(repository, target.role_id, names);
+        const branchId = input.branch_id ?? actor.branch_id;
+        const placement = await repository.resolvePlacement(branchId, input.department_id, input.room_id);
+        if (!placement) throw validate.invalid();
+        await repository.assignStaff(target.person_id, branchId, placement.department_id, placement.room_id);
+        return {
+          user_id: target.account_id,
+          branch_id: branchId,
+          department_id: placement.department_id,
+          room_id: placement.room_id,
+        };
       });
     },
     async updateAccount(principal, id, body) {

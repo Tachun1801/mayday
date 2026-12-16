@@ -2,17 +2,26 @@ import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { DetailView, FieldDetails, RemoteTable } from '../../shared/ui/DataView.jsx'
 import { DeferredDetails } from '../../shared/ui/DeferredDetails.jsx'
+import { SectionJumpBar } from '../../shared/ui/SectionJumpBar.jsx'
+import { RecordStatusBadge, RecordTypeBadge } from '../../shared/ui/StatusBadge.jsx'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { acuteVisitFields, chronicVisitFields, recordSections, visitFields } from './clinical-fields.js'
 import { ContentEditor, HistoryEditor } from './ClinicalEditor.jsx'
 import { LabEntry, ObservationEntry, PrescriptionEntry } from './VisitEntry.jsx'
 import { LabResults, Prescriptions } from './ClinicalResults.jsx'
+import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
 import { PromsEntryForm, ProvocationTestEntryForm } from './ChronicScalesForms.jsx'
-import { ChronicScalesSummary } from './UasSummary.jsx'
+import { ChronicScalesSummary, UasAssessmentEntryForm } from './UasSummary.jsx'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 
 export function VisitDetails({ visit }) {
+  if (visit.loai_benh_an === 'TUY_CHINH') {
+    return <>
+      <FieldDetails record={visit} fields={visitFields} />
+      <p role="status">Phiên khám theo mẫu bệnh án tùy chỉnh{visit.ma_mau ? ` (Mẫu #${visit.ma_mau})` : ''}. Nội dung câu trả lời lưu tại mục Biểu mẫu động của hồ sơ.</p>
+    </>
+  }
   const fields = visit.loai_benh_an === 'CAP' ? acuteVisitFields : visit.loai_benh_an === 'MAN' ? chronicVisitFields : []
   return <>
     <FieldDetails record={visit} fields={visitFields} />
@@ -35,34 +44,76 @@ export function VisitPage() {
   const contentLatch = recovery.forKey('visit:content')
   const promsLatch = recovery.forKey('visit:proms')
   const provocationLatch = recovery.forKey('visit:provocation')
-  return <section><Link to={recordPath}>← Hồ sơ bệnh án</Link><h1>Chi tiết phiên khám</h1>
+  return <section><Link className="page-back-link" to={recordPath}>← Hồ sơ bệnh án</Link><h1>Chi tiết phiên khám</h1>
     <DetailView key={id} path={recordPath} fields={[]}>
       {(record) => <DetailView key={`${id}/${visitId}`} path={path} fields={[]}>
-        {(visit, reload) => <>
-          <VisitDetails visit={visit} />
-          {hasAllowedAction(session?.user, 'records.write') && record.assigned_to_current_doctor && String(visit.ma_bac_si) === String(session?.user.staff_id) && ['draft', 'in_progress'].includes(record.trang_thai) && <>
-            <ContentEditor title="Nhập và sửa nội dung khám" path={path} reload={reload} recovery={contentLatch} expectedIdField="ma_phien_kham" expectedId={visit.ma_phien_kham} groups={[
-              { key: 'visit', table: 'phienkham', label: 'Thông tin phiên khám', initial: visit },
-              { key: 'detail', table: visit.loai_benh_an === 'CAP' ? 'phienkhamcap' : 'phienkhamman', label: 'Nội dung khám cấp/mạn', initial: visit.chi_tiet },
-            ]} />
+        {(visit, reload) => {
+          const visitWritable = Boolean(hasAllowedAction(session?.user, 'records.write') && record.assigned_to_current_doctor && String(visit.ma_bac_si) === String(session?.user.staff_id) && ['draft', 'in_progress'].includes(record.trang_thai))
+          return <>
+          <SectionJumpBar
+            allowToggleAll={Boolean(visitWritable || visit.loai_benh_an === 'MAN')}
+            badges={<>
+              <span className="badge badge-neutral tabular-nums">Phiên #{visit.ma_phien_kham}</span>
+              <RecordTypeBadge type={visit.loai_benh_an} />
+              <RecordStatusBadge status={record.trang_thai} />
+            </>}
+            sections={[
+              { id: 'vis-summary', label: 'Tóm tắt phiên khám' },
+              visitWritable && { id: 'vis-entry', label: 'Nhập khám, Kê đơn & CLS' },
+              { id: 'vis-saved', label: 'Đơn thuốc & Kết quả đã lưu' },
+            ]}
+          />
+          <div id="vis-summary" className="jump-section">
+            <VisitDetails visit={visit} />
+          </div>
+          {visitWritable && <div id="vis-entry" className="jump-section">
+            <ContentEditor
+              title="Nhập và sửa nội dung khám"
+              path={path}
+              reload={reload}
+              recovery={contentLatch}
+              expectedIdField="ma_phien_kham"
+              expectedId={visit.ma_phien_kham}
+              groups={visit.loai_benh_an === 'TUY_CHINH'
+                ? [{ key: 'visit', table: 'phienkham', label: 'Thông tin phiên khám', initial: visit }]
+                : [
+                  { key: 'visit', table: 'phienkham', label: 'Thông tin phiên khám', initial: visit },
+                  { key: 'detail', table: visit.loai_benh_an === 'CAP' ? 'phienkhamcap' : 'phienkhamman', label: 'Nội dung khám cấp/mạn', initial: visit.chi_tiet },
+                ]}
+            />
             <ObservationEntry path={path} recordPath={recordPath} type={visit.loai_benh_an} reload={reload} recovery={recovery} />
+            {visit.loai_benh_an === 'TUY_CHINH' && (
+              <RecordAnswersPanel
+                recordId={id}
+                visitId={visit.ma_phien_kham}
+                recordType={visit.loai_benh_an}
+                initialTemplateId={visit.ma_mau || record.ma_mau_ban_dau}
+                writable={visitWritable}
+              />
+            )}
             <PrescriptionEntry path={path} recordPath={recordPath} reload={() => setRxRevision((value) => value + 1)} recovery={rxLatch} />
-            <LabEntry path={path} recordPath={recordPath} type={visit.loai_benh_an} reload={() => setLabRevision((value) => value + 1)} recovery={labLatch} />
+            {visit.loai_benh_an !== 'TUY_CHINH' && (
+              <LabEntry path={path} recordPath={recordPath} type={visit.loai_benh_an} reload={() => setLabRevision((value) => value + 1)} recovery={labLatch} />
+            )}
             {visit.loai_benh_an === 'MAN' && <>
+              <UasAssessmentEntryForm path={path} recordPath={recordPath} reload={() => setChronicRevision((value) => value + 1)} recovery={recovery.forKey('visit:uas-assessment')} />
               <PromsEntryForm path={path} recordPath={recordPath} reload={() => setChronicRevision((value) => value + 1)} recovery={promsLatch} />
               <ProvocationTestEntryForm path={path} recordPath={recordPath} reload={() => setChronicRevision((value) => value + 1)} recovery={provocationLatch} />
             </>}
-          </>}
+          </div>}
           {record.trang_thai === 'completed' && <p role="status">Hồ sơ đã hoàn tất. Nội dung chỉ được xem.</p>}
           {record.trang_thai === 'cancelled' && <p role="status">Hồ sơ đã hủy. Nội dung chỉ được xem.</p>}
-          <Prescriptions
-            recordPath={recordPath}
-            refreshKey={rxRevision}
-            canCancel={Boolean(hasAllowedAction(session?.user, 'records.write') && record.assigned_to_current_doctor && String(visit.ma_bac_si) === String(session?.user.staff_id) && ['draft', 'in_progress'].includes(record.trang_thai))}
-            recovery={recovery}
-          /><LabResults recordPath={recordPath} refreshKey={labRevision} />
-          {visit.loai_benh_an === 'MAN' && <ChronicScalesSummary recordPath={recordPath} refreshKey={chronicRevision} />}
-        </>}
+          <div id="vis-saved" className="jump-section">
+            <Prescriptions
+              recordPath={recordPath}
+              refreshKey={rxRevision}
+              canCancel={visitWritable}
+              recovery={recovery}
+            /><LabResults recordPath={recordPath} refreshKey={labRevision} />
+            {visit.loai_benh_an === 'MAN' && <ChronicScalesSummary recordPath={recordPath} refreshKey={chronicRevision} />}
+          </div>
+        </>
+        }}
       </DetailView>}
     </DetailView>
   </section>

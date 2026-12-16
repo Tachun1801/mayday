@@ -8,10 +8,72 @@ import {
   QUESTION_TYPES,
   buildQuestionPayload,
   buildSectionPayload,
+  buildTemplateCopyPayload,
   buildTemplatePayload,
   questionTypeLabel,
   templateStatusLabel,
+  templateVisibilityLabel,
 } from './forms-payload.js'
+
+export function TemplateShareCopyActions({
+  template,
+  isAuthor = false,
+  canWrite = true,
+  busy = false,
+  onToggleVisibility,
+  onCopy,
+}) {
+  const id = useId()
+  const [copyCode, setCopyCode] = useState('')
+  const type = template?.type ?? template?.loai_mau
+  if (type !== 'BENH_AN') return null
+  const visibility = template?.visibility ?? template?.pham_vi_chia_se ?? 'RIENG_TU'
+  const isPublic = visibility === 'CONG_KHAI'
+  const nextVisibility = isPublic ? 'RIENG_TU' : 'CONG_KHAI'
+
+  function submitCopy(event) {
+    event.preventDefault()
+    onCopy?.(copyCode)
+  }
+
+  return (
+    <div className="confirm-actions-row">
+      <span className={`badge ${isPublic ? 'badge-in-progress' : 'badge-neutral'}`}>
+        {templateVisibilityLabel(visibility)}
+      </span>
+      {canWrite && isAuthor && (
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => onToggleVisibility?.(nextVisibility)}
+        >
+          {isPublic ? 'Chuyển sang riêng tư' : 'Chuyển sang công khai'}
+        </button>
+      )}
+      {canWrite && (
+        <details>
+          <summary>Sao chép mẫu</summary>
+          <form onSubmit={submitCopy} className="intake-form" style={{ marginTop: '0.5rem' }}>
+            <label htmlFor={`${id}-copy`}>
+              {isAuthor ? 'Mã mẫu mới (bỏ trống để tạo phiên bản mới cùng mã)' : 'Mã mẫu bản sao mới (bắt buộc khi sao chép mẫu công khai của bác sĩ khác)'}
+              <input
+                id={`${id}-copy`}
+                name="copy_code"
+                maxLength={50}
+                required={!isAuthor}
+                value={copyCode}
+                onChange={(e) => setCopyCode(e.target.value)}
+                placeholder="VD: BA_MEDAY_BS_COPY"
+              />
+            </label>
+            <button type="submit" disabled={busy}>Tạo bản sao nháp</button>
+          </form>
+        </details>
+      )}
+    </div>
+  )
+}
 
 export function TemplatesPage() {
   const { session, signOut } = useSession()
@@ -23,6 +85,7 @@ export function TemplatesPage() {
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [type, setType] = useState('PHAN_LOAI')
+  const [visibility, setVisibility] = useState('RIENG_TU')
   const [version, setVersion] = useState('1')
   const [description, setDescription] = useState('')
   const [secTitle, setSecTitle] = useState('')
@@ -37,6 +100,8 @@ export function TemplatesPage() {
   const [qMin, setQMin] = useState('')
   const [qMax, setQMax] = useState('')
   const [qOptions, setQOptions] = useState('')
+  const [qParentId, setQParentId] = useState('')
+  const [qCondText, setQCondText] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmKey, setConfirmKey] = useState('')
   const [notice, setNotice] = useState('')
@@ -56,6 +121,8 @@ export function TemplatesPage() {
     setQMin('')
     setQMax('')
     setQOptions('')
+    setQParentId('')
+    setQCondText('')
     setConfirmKey('')
     setActionError('')
   }
@@ -113,7 +180,7 @@ export function TemplatesPage() {
     event.preventDefault()
     let payload
     try {
-      payload = buildTemplatePayload({ code, name, type, version, description })
+      payload = buildTemplatePayload({ code, name, type, version, description, visibility })
     } catch (err) {
       setActionError(err.message)
       return
@@ -124,6 +191,35 @@ export function TemplatesPage() {
       setDescription('')
       if (created?.id) selectTemplate(String(created.id))
     })
+  }
+
+  function handleToggleVisibility(tplId, nextVisibility) {
+    runMutation(
+      `/templates/${encodeURIComponent(tplId)}/visibility`,
+      'PATCH',
+      { visibility: nextVisibility },
+      `Đã chuyển chế độ chia sẻ sang ${templateVisibilityLabel(nextVisibility)}.`,
+    )
+  }
+
+  function handleCopyTemplate(tplId, rawCode) {
+    let payload
+    try {
+      payload = buildTemplateCopyPayload({ code: rawCode })
+    } catch (err) {
+      setActionError(err.message)
+      return
+    }
+    runMutation(
+      `/templates/${encodeURIComponent(tplId)}/copy`,
+      'POST',
+      payload,
+      'Đã sao chép mẫu bệnh án sang bản nháp mới.',
+      (copied) => {
+        const nextId = copied?.ma_mau ?? copied?.id
+        if (nextId) selectTemplate(String(nextId))
+      },
+    )
   }
 
   function submitSection(event) {
@@ -164,6 +260,8 @@ export function TemplatesPage() {
         minValue: qMin,
         maxValue: qMax,
         optionsText: qOptions,
+        parentQuestionId: qParentId,
+        displayConditionText: qCondText,
       })
     } catch (err) {
       setActionError(err.message)
@@ -173,6 +271,8 @@ export function TemplatesPage() {
       setQCode('')
       setQContent('')
       setQOptions('')
+      setQParentId('')
+      setQCondText('')
       setQOrder(String(Number(qOrder || 1) + 1))
     })
   }
@@ -198,6 +298,14 @@ export function TemplatesPage() {
               {types.map((t) => <option key={t.code} value={t.code}>{t.name} ({t.code})</option>)}
             </select>
           </label>
+          {type === 'BENH_AN' && (
+            <label htmlFor={`${id}-vis`}>Chế độ chia sẻ mẫu bệnh án
+              <select id={`${id}-vis`} name="visibility" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
+                <option value="RIENG_TU">Riêng tư (chỉ bác sĩ tạo sử dụng)</option>
+                <option value="CONG_KHAI">Công khai (cho phép bác sĩ khác dùng &amp; sao chép khi phát hành)</option>
+              </select>
+            </label>
+          )}
           <label htmlFor={`${id}-ver`}>Phiên bản
             <input id={`${id}-ver`} name="version" inputMode="numeric" value={version} onChange={(e) => setVersion(e.target.value.replace(/[^0-9]/g, ''))} required />
           </label>
@@ -213,31 +321,41 @@ export function TemplatesPage() {
     <ResourceState {...listState} />
     {!listState.loading && !listState.error && (
       templates.length === 0 ? <p>Chưa có biểu mẫu nào trong hệ thống.</p> : (
-        <ul>
+        <ul className="card-list">
           {templates.map((tpl) => (
             <li key={tpl.id}>
-              <strong>{tpl.name}</strong> ({tpl.code} · v{tpl.version} · {tpl.type}) — <span>{templateStatusLabel(tpl.status)}</span>{' '}
-              <button type="button" className="secondary" onClick={() => selectTemplate(String(tpl.id))}>Xem cấu trúc</button>
-              {canWrite && tpl.status === 'NHAP' && <>
-                {' '}
-                {confirmKey === `pub:${tpl.id}` ? (
-                  <>
-                    <button type="button" disabled={busy} onClick={() => runMutation(`/templates/${encodeURIComponent(tpl.id)}/publish`, 'POST', {}, `Đã phát hành mẫu ${tpl.code} v${tpl.version}.`)}>Xác nhận phát hành</button>{' '}
-                    <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
-                  </>
-                ) : (
-                  <button type="button" disabled={busy} onClick={() => setConfirmKey(`pub:${tpl.id}`)}>Phát hành</button>
-                )}
-                {' '}
-                {confirmKey === `del-tpl:${tpl.id}` ? (
-                  <>
-                    <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/templates/${encodeURIComponent(tpl.id)}`, 'DELETE', undefined, `Đã xóa bản nháp ${tpl.code}.`, () => { if (selectedId === String(tpl.id)) selectTemplate('') })}>Xác nhận xóa nháp</button>{' '}
-                    <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
-                  </>
-                ) : (
-                  <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey(`del-tpl:${tpl.id}`)}>Xóa nháp</button>
-                )}
-              </>}
+              <div>
+                <strong>{tpl.name}</strong> ({tpl.code} · v{tpl.version} · {tpl.type}) — <span className={`badge ${tpl.status === 'NHAP' ? 'badge-draft' : 'badge-completed'}`}>{templateStatusLabel(tpl.status)}</span>
+              </div>
+              <div className="confirm-actions-row">
+                <button type="button" className="secondary" onClick={() => selectTemplate(String(tpl.id))}>Xem cấu trúc</button>
+                <TemplateShareCopyActions
+                  template={tpl}
+                  isAuthor={String(tpl.created_by || '') === String(session?.user?.staff_id || session?.user?.person_id || '')}
+                  canWrite={canWrite}
+                  busy={busy}
+                  onToggleVisibility={(nextVis) => handleToggleVisibility(tpl.id, nextVis)}
+                  onCopy={(copyCode) => handleCopyTemplate(tpl.id, copyCode)}
+                />
+                {canWrite && tpl.status === 'NHAP' && <>
+                  {confirmKey === `pub:${tpl.id}` ? (
+                    <>
+                      <button type="button" disabled={busy} onClick={() => runMutation(`/templates/${encodeURIComponent(tpl.id)}/publish`, 'POST', {}, `Đã phát hành mẫu ${tpl.code} v${tpl.version}.`)}>Xác nhận phát hành</button>
+                      <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
+                    </>
+                  ) : (
+                    <button type="button" disabled={busy} onClick={() => setConfirmKey(`pub:${tpl.id}`)}>Phát hành</button>
+                  )}
+                  {confirmKey === `del-tpl:${tpl.id}` ? (
+                    <>
+                      <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/templates/${encodeURIComponent(tpl.id)}`, 'DELETE', undefined, `Đã xóa bản nháp ${tpl.code}.`, () => { if (selectedId === String(tpl.id)) selectTemplate('') })}>Xác nhận xóa nháp</button>
+                      <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
+                    </>
+                  ) : (
+                    <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey(`del-tpl:${tpl.id}`)}>Xóa nháp</button>
+                  )}
+                </>}
+              </div>
             </li>
           ))}
         </ul>
@@ -270,22 +388,24 @@ export function TemplatesPage() {
                     </>
                   )}
                 </h3>
-                <ul>
+                <ul className="card-list">
                   {(section.cau_hoi || []).map((q) => (
                     <li key={q.ma_cau_hoi}>
-                      <strong>{q.ma_code}</strong>: {q.noi_dung} ({questionTypeLabel(q.loai)}{q.bat_buoc ? ', bắt buộc' : ''})
-                      {(q.lua_chon || []).length > 0 && <span> — Lựa chọn: {q.lua_chon.map((opt) => `${opt.ma_code} (${opt.noi_dung})`).join(', ')}</span>}
+                      <div>
+                        <strong>{q.ma_code}</strong>: {q.noi_dung} ({questionTypeLabel(q.loai)}{q.bat_buoc ? ', bắt buộc' : ''})
+                        {(q.lua_chon || []).length > 0 && <span> — Lựa chọn: {q.lua_chon.map((opt) => `${opt.ma_code} (${opt.noi_dung})`).join(', ')}</span>}
+                      </div>
                       {canWrite && isDraft && (
-                        <> {' '}
+                        <div className="confirm-actions-row">
                           {confirmKey === `del-q:${q.ma_cau_hoi}` ? (
                             <>
-                              <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/templates/questions/${encodeURIComponent(q.ma_cau_hoi)}`, 'DELETE', undefined, 'Đã xóa câu hỏi.')}>Xác nhận xóa</button>{' '}
+                              <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/templates/questions/${encodeURIComponent(q.ma_cau_hoi)}`, 'DELETE', undefined, 'Đã xóa câu hỏi.')}>Xác nhận xóa</button>
                               <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
                             </>
                           ) : (
                             <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey(`del-q:${q.ma_cau_hoi}`)}>Xóa câu hỏi</button>
                           )}
-                        </>
+                        </div>
                       )}
                     </li>
                   ))}
@@ -343,6 +463,19 @@ export function TemplatesPage() {
                   {(qType === 'CHON_MOT' || qType === 'CHON_NHIEU') && (
                     <label htmlFor={`${id}-qopts`}>Danh sách lựa chọn (mỗi dòng dạng MA_CODE|Nội dung)
                       <textarea id={`${id}-qopts`} rows={4} value={qOptions} onChange={(e) => setQOptions(e.target.value)} placeholder={'SAN_PHU|Sẩn phù\nPHU_MACH|Phù mạch'} />
+                    </label>
+                  )}
+                  <label htmlFor={`${id}-qparent`}>Câu hỏi cha cho hiển thị có điều kiện (tùy chọn)
+                    <select id={`${id}-qparent`} value={qParentId} onChange={(e) => setQParentId(e.target.value)}>
+                      <option value="">Không phụ thuộc câu hỏi cha</option>
+                      {(activeTemplate.phan || []).flatMap((s) => s.cau_hoi || []).map((q) => (
+                        <option key={q.ma_cau_hoi} value={q.ma_cau_hoi}>{q.ma_code} · {q.noi_dung}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {qParentId && (
+                    <label htmlFor={`${id}-qcond`}>Điều kiện hiển thị JSON (VD: {`{"equals":"true"}`} hoặc {`{"in":["SAN_PHU"]}`})
+                      <input id={`${id}-qcond`} value={qCondText} onChange={(e) => setQCondText(e.target.value)} placeholder='{"equals":"true"}' />
                     </label>
                   )}
                   <button type="submit" disabled={busy}>Thêm câu hỏi</button>

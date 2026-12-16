@@ -82,6 +82,8 @@ export function UploadForm({ path, latch, onFinished }) {
     const formData = new FormData(event.currentTarget)
     const files = Array.from(formData.getAll('images')).filter((file) => file.size)
     const batchMode = formData.get('batch_upload') === 'on' && files.length > 1
+    const category = String(formData.get('category') || '').trim() || undefined
+    const description = String(formData.get('description') || '').trim() || undefined
     const recordId = /^\/medical-records\/([^/]+)\/attachments$/.exec(path)?.[1]
     if (!files.length || files.length > 10 || files.some((file) => !IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES)) {
       setError('Chọn 1–10 ảnh JPEG/PNG/WebP, mỗi ảnh tối đa 5 MB.')
@@ -99,11 +101,11 @@ export function UploadForm({ path, latch, onFinished }) {
     let failureMessage = ''
     try {
       if (batchMode && recordId) {
-        const savedItems = await uploadImagesBatch(decodeURIComponent(recordId), files, { token: requestToken, signal: controller.signal })
+        const savedItems = await uploadImagesBatch(decodeURIComponent(recordId), files, { token: requestToken, signal: controller.signal, category, description })
         for (const item of savedItems) confirmedIds.push(item.id)
       } else {
         for (const file of files) {
-          const saved = await uploadImage(path, file, { token: requestToken, signal: controller.signal })
+          const saved = await uploadImage(path, file, { token: requestToken, signal: controller.signal, category, description })
           confirmedIds.push(saved.id)
         }
       }
@@ -141,6 +143,12 @@ export function UploadForm({ path, latch, onFinished }) {
   return <form className="intake-form" onSubmit={submit} aria-busy={pending}>
     <fieldset disabled={pending || blocked}><legend>Thêm ảnh lâm sàng riêng tư</legend>
       <label htmlFor={id}>Ảnh JPEG/PNG/WebP (tối đa 10 ảnh/lượt, 5 MB/ảnh)<input id={id} name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required onChange={handleFileChange} /></label>
+      <label htmlFor={`${id}-cat`}>Phân loại mục đích ảnh (tùy chọn)
+        <input id={`${id}-cat`} name="category" maxLength={100} placeholder="VD: TON_THUONG, XET_NGHIEM, DON_THUOC_CU" />
+      </label>
+      <label htmlFor={`${id}-desc`}>Ghi chú / mô tả ảnh (tùy chọn)
+        <input id={`${id}-desc`} name="description" maxLength={2000} placeholder="VD: Sẩn phù vùng cổ tay trái sau 2 giờ" />
+      </label>
       <label htmlFor={`${id}-batch`}><input id={`${id}-batch`} name="batch_upload" type="checkbox" checked={batchChecked} onChange={(event) => setBatchChecked(event.currentTarget.checked)} /> Gửi gộp nhiều ảnh trong 1 yêu cầu (tối đa 10 ảnh, toàn bộ thành công hoặc không lưu ảnh nào)</label>
       {previews.length > 0 && <ul aria-label="Xem trước ảnh đã chọn">{previews.map((item) => <li key={`${item.name}-${item.size}`}><img className="private-image" src={item.url} alt={`Xem trước ${item.name}`} /><span>{item.name} ({item.size} byte)</span></li>)}</ul>}
       <p>{batchChecked ? 'Chế độ gửi gộp: tối đa 10 ảnh trong một yêu cầu, toàn bộ thành công hoặc không lưu ảnh nào.' : 'Chế độ tuần tự: mỗi ảnh lưu riêng. Nếu một ảnh lỗi, dừng lượt tải và kiểm tra danh sách trước khi gửi tiếp.'}</p><button type="submit">{pending ? 'Đang tải và lưu ảnh…' : 'Tải ảnh lên hồ sơ'}</button>
@@ -178,8 +186,9 @@ export function MediaPanel({ recordPath, writable = false, onAttachmentsChanged,
       {writable && <UploadForm key={latch.generation} path={path} latch={latch} onFinished={finished} />}
       {latch.locked && <ReadbackPanel recovery={latch} config={readbackConfig} />}
       <DataTable items={state.data?.items} idField="id" title="Ảnh đính kèm" columns={[
-        ['id', 'Mã tệp'], ['ten_tep_goc', 'Tên tệp'], ['dinh_dang_tep', 'Định dạng'], ['dung_luong_byte', 'Dung lượng (byte)'], ['thoi_diem_tao', 'Thời điểm lưu'],
+        ['id', 'Mã tệp'], ['ten_tep_goc', 'Tên tệp'], ['phan_loai_muc_dich', 'Phân loại'], ['dinh_dang_tep', 'Định dạng'], ['dung_luong_byte', 'Dung lượng (byte)'], ['thoi_diem_tao', 'Thời điểm lưu'],
       ]} renderDetails={(item) => <>
+        {item.mo_ta_tep && <p>Ghi chú ảnh: <strong>{item.mo_ta_tep}</strong></p>}
         {['jpg', 'png', 'webp'].includes(item.dinh_dang_tep) ? <PrivateImage path={`${path}/${encodeURIComponent(item.id)}/content`} /> : <p>Chưa hỗ trợ xem trực tiếp định dạng này.</p>}
         <AttachmentDeleteAction attachmentId={item.id} writable={writable} onDeleted={() => { state.retry(); onAttachmentsChanged?.() }} />
       </>} />

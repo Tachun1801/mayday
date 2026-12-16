@@ -12,6 +12,7 @@ function createSheetAdminControllers({ reads, writes, staffWrites = writes, sess
       async create(req, res) { const created = await writes.createStaff(req.auth, req.body); ok(res, await detail(req.auth.staff_id, created.account_id), {}, 201); },
       async createStaff(req, res) { const created = await staffWrites.createStaff(req.auth, req.body); ok(res, await detail(req.auth.staff_id, created.account_id), {}, 201); },
       async update(req, res) { await writes.updateAccount(req.auth, req.params.id, req.body); ok(res, await detail(req.auth.staff_id, identifier(req.params.id))); },
+      async assign(req, res) { ok(res, await writes.assignStaff(req.auth, req.params.id, req.body)); },
       async remove(req, res) { ok(res, await writes.deleteAccount(req.auth, req.params.id)); },
     },
     sessions: {

@@ -1,6 +1,5 @@
 // Slide 3 (admin module) adapter: Sheet-shaped routes over the existing administration services.
-// Covers staff of the caller's branch and patient accounts, as the slide's get_list_users describes.
-// PUT /users/:id/assign is not offered: nhanvien has no department/room column (see doc/slide-gaps.md).
+// Covers staff of the caller's branch (including PUT /users/:id/assign department/room assignment) and patient accounts.
 const { Router } = require('express');
 const { HttpError } = require('../../shared/errors');
 const { createSheetAdminReadService } = require('./sheet-admin.service');
@@ -24,6 +23,7 @@ function createSheetAdminRouters({ pool, authenticate, authorize, actionPermissi
   users.delete('/:id/sessions', authorize('sessions.revoke'), controller.sessions.revokeAll);
   users.delete('/:id/sessions/:session_id', authorize('sessions.revoke'), controller.sessions.revokeOne);
   users.post('/', authorize('accounts.write'), controller.users.create);
+  users.put('/:id/assign', authorize('accounts.write'), controller.users.assign);
   users.put('/:id', authorize('accounts.write'), controller.users.update);
   users.delete('/:id', authorize('accounts.write'), controller.users.remove);
 

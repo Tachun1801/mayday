@@ -4,10 +4,152 @@ import { useResource } from '../../shared/use-resource.js'
 import { useMutation } from '../../shared/use-mutation.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { UserAvatarBadge } from '../../shared/ui/UserAvatarBadge.jsx'
 import { requestApi } from '../../shared/api/business.js'
+import { uploadAvatar, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../shared/api/media.js'
 import { useSession } from './context.js'
 import { isValidClientPassword } from './session.js'
 import { CAREER_OPTIONS, buildExtendedProfilePatch } from './profile-payload.js'
+
+export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
+  const { session, signOut, updateUser } = useSession()
+  const id = useId()
+  const [pending, setPending] = useState('')
+  const [revision, setRevision] = useState(0)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [selectedFile, setSelectedFile] = useState(null)
+
+  function handleSelect(event) {
+    const file = event.currentTarget.files?.[0] || null
+    if (!file) {
+      setSelectedFile(null)
+      return
+    }
+    if (!IMAGE_TYPES.includes(file.type) || file.size < 1 || file.size > MAX_IMAGE_BYTES) {
+      setError('Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP tối đa 5 MB.')
+      setSelectedFile(null)
+      return
+    }
+    setError('')
+    setSelectedFile(file)
+  }
+
+  async function handleUpload(event) {
+    event.preventDefault()
+    if (!selectedFile || pending || !session?.id) return
+    const requestSessionId = session.id
+    setPending('upload')
+    setError('')
+    setNotice('')
+    try {
+      const uploaded = await uploadAvatar(selectedFile, { token: session.token })
+      if (session.user) {
+        updateUser({
+          ...session.user,
+          has_avatar: true,
+          avatar_url: uploaded?.avatar_url ?? session.user.avatar_url ?? null,
+          avatar_revision: (session.user.avatar_revision || 0) + 1,
+        }, requestSessionId)
+      }
+      setSelectedFile(null)
+      setRevision((v) => v + 1)
+      setNotice('Đã cập nhật ảnh đại diện.')
+      onChanged?.()
+    } catch (failure) {
+      if (failure.status === 401) signOut(requestSessionId)
+      else setError(failure.message || 'Không thể tải ảnh đại diện lên.')
+    } finally {
+      setPending('')
+    }
+  }
+
+  async function handleRemove() {
+    if (pending || !session?.id) return
+    const requestSessionId = session.id
+    setPending('remove')
+    setError('')
+    setNotice('')
+    try {
+      await requestApi('/profile/avatar', { method: 'DELETE', token: session.token })
+      if (session.user) {
+        updateUser({
+          ...session.user,
+          has_avatar: false,
+          avatar_url: null,
+          avatar_revision: (session.user.avatar_revision || 0) + 1,
+        }, requestSessionId)
+      }
+      setRevision((v) => v + 1)
+      setNotice('Đã gỡ ảnh đại diện.')
+      onChanged?.()
+    } catch (failure) {
+      if (failure.status === 401) signOut(requestSessionId)
+      else setError(failure.message || 'Không thể gỡ ảnh đại diện.')
+    } finally {
+      setPending('')
+    }
+  }
+
+  return (
+    <div className="profile-avatar-card">
+      <div className="profile-avatar-header">
+        <UserAvatarBadge fullName={fullName} hasAvatar={hasAvatar} token={session?.token || ''} revision={revision} size="lg" />
+        <div>
+          <h2>Ảnh đại diện</h2>
+          <p className="field-hint">Định dạng JPEG, PNG hoặc WebP (tối đa 5 MB). Ảnh được bảo vệ theo phiên đăng nhập.</p>
+        </div>
+      </div>
+      <form onSubmit={handleUpload} className="profile-avatar-actions" aria-busy={Boolean(pending)}>
+        <label htmlFor={`${id}-avatar`}>Chọn tệp ảnh mới
+          <input id={`${id}-avatar`} name="avatar" type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(pending)} onChange={handleSelect} />
+        </label>
+        <div className="button-row">
+          <button type="submit" disabled={Boolean(pending) || !selectedFile}>
+            {pending === 'upload' ? 'Đang tải ảnh…' : 'Tải ảnh đại diện'}
+          </button>
+          {hasAvatar && (
+            <button type="button" className="secondary" disabled={Boolean(pending)} onClick={handleRemove}>
+              {pending === 'remove' ? 'Đang gỡ…' : 'Gỡ ảnh đại diện'}
+            </button>
+          )}
+        </div>
+      </form>
+      {error && <p role="alert" className="error">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+    </div>
+  )
+}
+
+export function ProfileSummaryCard({ profile }) {
+  if (!profile) return null
+  const staff = profile.staff_info
+  const patient = profile.patient_info
+  if (!staff && !patient) return null
+
+  return (
+    <div className="clinical-detail" style={{ marginBottom: '1rem' }}>
+      {staff && (
+        <dl className="details" style={{ margin: 0 }}>
+          {profile.role_name && <div><dt>Vai trò chuyên môn</dt><dd>{profile.role_name}</dd></div>}
+          <div><dt>Chi nhánh</dt><dd>{staff.branch_name || (staff.branch_id ? `#${staff.branch_id}` : 'Chưa ghi nhận')}</dd></div>
+          <div><dt>Khoa công tác</dt><dd>{staff.department_name || 'Chưa phân công khoa'}</dd></div>
+          <div><dt>Phòng khám</dt><dd>{staff.room_name || 'Chưa phân công phòng'}</dd></div>
+          {staff.specialty && <div><dt>Chuyên khoa</dt><dd>{staff.specialty}</dd></div>}
+          {staff.academic_degree && <div><dt>Học hàm / học vị</dt><dd>{staff.academic_degree}</dd></div>}
+        </dl>
+      )}
+      {patient && (
+        <dl className="details" style={{ margin: 0 }}>
+          {patient.health_insurance_number && <div><dt>Số thẻ BHYT</dt><dd>{patient.health_insurance_number}{patient.health_insurance_validate ? ` (đến ${patient.health_insurance_validate})` : ''}</dd></div>}
+          <div><dt>Khám lần đầu</dt><dd>{patient.first_visit || 'Chưa ghi nhận'}</dd></div>
+          <div><dt>Bắt đầu ngoại trú</dt><dd>{patient.outpatient_start_date || '—'}</dd></div>
+          <div><dt>Kết thúc ngoại trú</dt><dd>{patient.outpatient_end_date || '—'}</dd></div>
+        </dl>
+      )}
+    </div>
+  )
+}
 
 export function ExtendedProfileForm({ profile, isPatient, onSaved }) {
   const id = useId()
@@ -151,28 +293,43 @@ export function ProfilePage() {
   }
   return <section><h1>Hồ sơ tài khoản</h1><ResourceState {...state} />
     {!state.loading && !state.error && user && <>
-      <p>Tên đăng nhập: <strong>{user.username}</strong> · Mã tài khoản: {user.account_id}</p>
+      <div className="clinical-detail" style={{ marginBottom: '1rem' }}>
+        Tên đăng nhập: <strong>{user.username}</strong> · Mã tài khoản: <strong className="tabular-nums">#{user.account_id}</strong>
+      </div>
+      <ProfileAvatarCard
+        fullName={user.full_name}
+        hasAvatar={Boolean(profileState.data?.has_avatar ?? user.has_avatar)}
+        onChanged={() => { state.retry(); profileState.retry() }}
+      />
+      {!profileState.loading && !profileState.error && profileState.data && (
+        <ProfileSummaryCard profile={profileState.data} />
+      )}
+      {error && <p role="alert" className="error">{error}</p>}{message && <p role="status">{message}</p>}
       <form onSubmit={saveProfile} className="intake-form" aria-busy={pending === 'profile'}>
-        <h2>Thông tin cá nhân</h2>
-        <label htmlFor="full-name">Họ và tên<input id="full-name" name="full_name" defaultValue={user.full_name || ''} required maxLength={150} /></label>
-        {'phone' in user && <label htmlFor="profile-phone">Số điện thoại<input id="profile-phone" name="phone" defaultValue={user.phone || ''} type="tel" pattern="[0-9]{10}" maxLength={10} required /></label>}
-        {'birth_date' in user && <label htmlFor="profile-birth">Ngày sinh<input id="profile-birth" name="birth_date" type="date" defaultValue={user.birth_date || ''} /></label>}
-        {'gender' in user && <label htmlFor="profile-gender">Giới tính<select id="profile-gender" name="gender" defaultValue={user.gender || ''}><option value="">Chưa nhập</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>}
-        <button type="submit" disabled={Boolean(pending)}>{pending === 'profile' ? 'Đang lưu…' : 'Lưu thông tin cá nhân'}</button>
+        <fieldset disabled={Boolean(pending)}>
+          <legend>Thông tin cá nhân</legend>
+          <label htmlFor="full-name">Họ và tên<input id="full-name" name="full_name" defaultValue={user.full_name || ''} required maxLength={150} /></label>
+          {'phone' in user && <label htmlFor="profile-phone">Số điện thoại<input id="profile-phone" name="phone" defaultValue={user.phone || ''} type="tel" pattern="[0-9]{10}" maxLength={10} required /></label>}
+          {'birth_date' in user && <label htmlFor="profile-birth">Ngày sinh<input id="profile-birth" name="birth_date" type="date" defaultValue={user.birth_date || ''} /></label>}
+          {'gender' in user && <label htmlFor="profile-gender">Giới tính<select id="profile-gender" name="gender" defaultValue={user.gender || ''}><option value="">Chưa nhập</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>}
+          <button type="submit" disabled={Boolean(pending)}>{pending === 'profile' ? 'Đang lưu…' : 'Lưu thông tin cá nhân'}</button>
+        </fieldset>
       </form>
       <ResourceState {...profileState} />
       {!profileState.loading && !profileState.error && profileState.data && (
         <ExtendedProfileForm profile={profileState.data} isPatient={Boolean(session?.user?.patient_id)} onSaved={profileState.retry} />
       )}
       <form onSubmit={changePassword} className="intake-form" aria-busy={pending === 'password'}>
-        <h2>Đổi mật khẩu</h2><p>Đổi mật khẩu làm mất hiệu lực các token cũ. Bạn sẽ cần đăng nhập lại.</p>
-        <label htmlFor="old-password">Mật khẩu hiện tại<input id="old-password" name="old_password" type="password" autoComplete="current-password" required /></label>
-        <label htmlFor="new-password">Mật khẩu mới (6–72 byte)<input id="new-password" name="new_password" type="password" autoComplete="new-password" required aria-describedby="password-help" /></label>
-        <p id="password-help">Ký tự có dấu có thể chiếm nhiều byte; backend tiếp tục kiểm tra mật khẩu.</p>
-        <label htmlFor="confirm-password">Nhập lại mật khẩu mới<input id="confirm-password" name="confirm_password" type="password" autoComplete="new-password" required /></label>
-        <button type="submit" disabled={Boolean(pending)}>{pending === 'password' ? 'Đang đổi…' : 'Đổi mật khẩu'}</button>
+        <fieldset disabled={Boolean(pending)}>
+          <legend>Đổi mật khẩu</legend>
+          <p>Sau khi đổi mật khẩu thành công, bạn sẽ cần đăng nhập lại bằng mật khẩu mới.</p>
+          <label htmlFor="old-password">Mật khẩu hiện tại<input id="old-password" name="old_password" type="password" autoComplete="current-password" required /></label>
+          <label htmlFor="new-password">Mật khẩu mới<input id="new-password" name="new_password" type="password" autoComplete="new-password" required aria-describedby="password-help" /></label>
+          <label htmlFor="confirm-password">Nhập lại mật khẩu mới<input id="confirm-password" name="confirm_password" type="password" autoComplete="new-password" required /></label>
+          <p id="password-help"><small>Sử dụng mật khẩu từ 6 ký tự trở lên và không chỉ gồm khoảng trắng.</small></p>
+          <button type="submit" disabled={Boolean(pending)}>{pending === 'password' ? 'Đang đổi…' : 'Đổi mật khẩu'}</button>
+        </fieldset>
       </form>
     </>}
-    {error && <p role="alert" className="error">{error}</p>}{message && <p role="status">{message}</p>}
   </section>
 }

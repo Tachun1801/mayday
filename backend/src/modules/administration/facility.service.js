@@ -21,8 +21,11 @@ function createFacilityService(pool) {
   return {
     async list(kind, query) {
       const definition = FACILITY_KINDS[kind];
-      const filterValue = definition.filter && query[definition.filter[0]] !== undefined ? identifier(query[definition.filter[0]]) : undefined;
-      const rows = await repository.listFacilities(db(), kind, filterValue);
+      const filters = {};
+      for (const param of Object.keys(definition.filters ?? {})) {
+        if (query[param] !== undefined && query[param] !== '') filters[param] = identifier(query[param]);
+      }
+      const rows = await repository.listFacilities(db(), kind, filters);
       if (rows.length > 1000) throw new Error('Facility list exceeds supported limit');
       return rows;
     },
@@ -35,6 +38,11 @@ function createFacilityService(pool) {
       const definition = FACILITY_KINDS[kind];
       const values = parseFacilityBody(kind, body, true);
       return transact(async (client) => {
+        if (kind === 'rooms' && !values.ma_chi_nhanh) {
+          const branchId = await repository.findDepartmentBranch(client, values.ma_khoa_phong);
+          if (!branchId) throw new HttpError(400, '2003', 'Referenced resource does not exist');
+          values.ma_chi_nhanh = branchId;
+        }
         if (definition.uniqueName && await repository.facilityNameTaken(client, kind, values[definition.uniqueName])) throw duplicate();
         return repository.findFacility(client, kind, await repository.insertFacility(client, kind, values));
       });

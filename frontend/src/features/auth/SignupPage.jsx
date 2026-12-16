@@ -34,8 +34,8 @@ export function SignupPage() {
     } finally { if (!controller.signal.aborted) { request.current = null; setPending(false) } }
   }
   return <section className="login-panel"><p className="eyebrow">Dành cho bệnh nhân</p><h1>Đăng ký tài khoản</h1>
-    {done ? <div role="status"><h2>Đã tạo tài khoản</h2><p>Bạn có thể đăng nhập để xem thông tin cá nhân. Khi đến khám, cung cấp tên đăng nhập và số điện thoại cho cơ sở y tế để tiếp nhận hồ sơ lần đầu.</p></div> : <>
-      <p>Đăng ký không thay thế việc tiếp nhận hoặc khám tại cơ sở y tế. Số điện thoại chưa được xác minh bằng OTP.</p>
+    {done ? <div role="status" className="clinical-detail"><h2>Đã tạo tài khoản</h2><p>Bạn có thể đăng nhập để gửi khai báo trước khám hoặc cung cấp tên đăng nhập và số điện thoại khi đến cơ sở y tế để tiếp nhận hồ sơ lần đầu.</p></div> : <>
+      <p>Tạo tài khoản cổng bệnh nhân để gửi khai báo triệu chứng, tải ảnh tổn thương và theo dõi lịch khám.</p>
       <form className="intake-form" onSubmit={submit} aria-busy={pending}>
         <fieldset disabled={pending || uncertain}><legend>Thông tin tài khoản bệnh nhân</legend>
           <label htmlFor="signup-name">Họ và tên<input id="signup-name" name="full_name" autoComplete="name" required maxLength={150} /></label>
@@ -43,13 +43,15 @@ export function SignupPage() {
           <label htmlFor="signup-birth">Ngày sinh (không bắt buộc)<input id="signup-birth" name="birth_date" type="date" autoComplete="bday" /></label>
           <label htmlFor="signup-gender">Giới tính (không bắt buộc)<select id="signup-gender" name="gender"><option value="">Chưa nhập</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>
           <label htmlFor="signup-username">Tên đăng nhập<input id="signup-username" name="username" autoComplete="username" required maxLength={100} /></label>
-          <label htmlFor="signup-password">Mật khẩu (6–72 byte)<input id="signup-password" name="password" type="password" autoComplete="new-password" required /></label>
+          <label htmlFor="signup-password">Mật khẩu (tối thiểu 6 ký tự)<input id="signup-password" name="password" type="password" autoComplete="new-password" required /></label>
           <label htmlFor="signup-confirm">Nhập lại mật khẩu<input id="signup-confirm" name="confirm" type="password" autoComplete="new-password" required /></label>
           <button disabled={pending} type="submit">{pending ? 'Đang đăng ký…' : 'Tạo tài khoản bệnh nhân'}</button>
         </fieldset>
       </form>{error && <p className="error" role="alert">{error}</p>}
       {uncertain && <p role="status">Chưa rõ tài khoản đã được tạo hay chưa. Vui lòng thử đăng nhập hoặc liên hệ cơ sở y tế trước khi đăng ký lại.</p>}
     </>}
-    <p><Link to="/login">Đăng nhập</Link></p>
+    <div className="auth-links">
+      <p>Đã có tài khoản? <Link to="/login">Đăng nhập</Link></p>
+    </div>
   </section>
 }

@@ -48,7 +48,7 @@ export function ObservationEntry({ path, recordPath, type, reload, recovery }) {
   const lesionLatch = recovery?.forKey('visit:lesion-detail')
   const baseRecordPath = recordPath || path.replace(/\/visits\/[^/]+$/, '')
   return <><ObservationForm path={`${path}/details/vitals`} readbackPath={`${baseRecordPath}/clinical/vitals`} idField="ma_dau_hieu_sinh_ton" table="dauhieusinhton" title="Thêm lần ghi nhận sinh hiệu" reload={reload} recovery={vitalsLatch} />
-    <ObservationForm path={`${path}/details/${sectionKind}`} readbackPath={`${baseRecordPath}/clinical/${sectionKind}`} idField={type === 'CAP' ? 'ma_chi_tiet_ton_thuong_cap_tinh' : 'ma_chi_tiet_ton_thuong'} table={table} title="Thêm mô tả tổn thương trong phiên" reload={reload} recovery={lesionLatch} /></>
+    {(type === 'CAP' || type === 'MAN') && <ObservationForm path={`${path}/details/${sectionKind}`} readbackPath={`${baseRecordPath}/clinical/${sectionKind}`} idField={type === 'CAP' ? 'ma_chi_tiet_ton_thuong_cap_tinh' : 'ma_chi_tiet_ton_thuong'} table={table} title="Thêm mô tả tổn thương trong phiên" reload={reload} recovery={lesionLatch} />}</>
 }
 function ObservationForm({ path, readbackPath, idField, table, title, reload, recovery }) {
   const mutation = useMutation(path, 'POST', reload, { recovery, kind: 'create' })

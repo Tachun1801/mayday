@@ -4,9 +4,9 @@ import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
-import { buildAnswersPayload } from './forms-payload.js'
+import { buildAnswersPayload, isQuestionVisible } from './forms-payload.js'
 
-export function RecordAnswersPanel({ recordId, writable = false }) {
+export function RecordAnswersPanel({ recordId, visitId = null, recordType = null, initialTemplateId = null, writable = false }) {
   const { session, signOut } = useSession()
   const id = useId()
   const [revision, setRevision] = useState(0)
@@ -28,16 +28,33 @@ export function RecordAnswersPanel({ recordId, writable = false }) {
 
   const answersPath = recordId ? `/medical_records/${encodeURIComponent(recordId)}/answers` : ''
   const answersState = useResource(answersPath, { enabled: Boolean(session?.token && answersPath), refreshKey: revision })
-  const classifyState = useResource('/medical_records/classify-questions', { enabled: Boolean(session?.token && writable) })
-
   const forms = Array.isArray(answersState.data?.forms) ? answersState.data.forms : []
-  const activeTemplate = classifyState.data?.ma_mau ? classifyState.data : null
+  const customDraft = forms.find((f) => f.type === 'BENH_AN' && f.status !== 'DA_NOP') || null
+  const customTemplateId = initialTemplateId || customDraft?.template_id || forms.find((f) => f.type === 'BENH_AN')?.template_id || null
+  const useCustomTemplate = Boolean(session?.user?.staff_id && (recordType === 'TUY_CHINH' || customTemplateId))
+  const customTplState = useResource(
+    useCustomTemplate && customTemplateId ? `/templates/${encodeURIComponent(customTemplateId)}` : '',
+    { enabled: Boolean(session?.token && useCustomTemplate && customTemplateId) },
+  )
+  const classifyState = useResource('/medical_records/classify-questions', {
+    enabled: Boolean(session?.token && writable && !useCustomTemplate),
+  })
+  const classificationsState = useResource(
+    recordId ? `/medical_records/${encodeURIComponent(recordId)}/classifications` : '',
+    { enabled: Boolean(session?.token && recordId), refreshKey: revision },
+  )
+
+  const templateSourceState = useCustomTemplate ? customTplState : classifyState
+  const activeTemplate = templateSourceState.data?.ma_mau ? templateSourceState.data : null
   const sections = Array.isArray(activeTemplate?.phan) ? activeTemplate.phan : []
   const allQuestions = sections.flatMap((section) => section.cau_hoi || [])
   const questionLabels = new Map(allQuestions.map((q) => [q.ma_code, q.noi_dung]))
+  const visibleForms = visitId
+    ? forms.filter((f) => !f.visit_id || String(f.visit_id) === String(visitId))
+    : forms
   const existingDraft = activeTemplate
-    ? (forms.find((f) => String(f.template_id) === String(activeTemplate.ma_mau) && f.status !== 'DA_NOP')
-      || forms.find((f) => f.type === activeTemplate.loai_mau && f.status !== 'DA_NOP')
+    ? (visibleForms.find((f) => String(f.template_id) === String(activeTemplate.ma_mau) && f.status !== 'DA_NOP' && (!visitId || String(f.visit_id || '') === String(visitId)))
+      || (!visitId ? visibleForms.find((f) => f.type === activeTemplate.loai_mau && f.status !== 'DA_NOP') : null)
       || null)
     : null
   const draftHydrateKey = `${recordId}:${existingDraft?.form_id || 'new'}:${revision}:${answersState.loading ? 'L' : 'R'}`
@@ -78,6 +95,7 @@ export function RecordAnswersPanel({ recordId, writable = false }) {
       payload = buildAnswersPayload({
         formId: existingDraft?.form_id || null,
         templateId: existingDraft ? null : activeTemplate.ma_mau,
+        visitId: existingDraft ? null : visitId,
         questions: allQuestions,
         values,
       })
@@ -110,18 +128,66 @@ export function RecordAnswersPanel({ recordId, writable = false }) {
     }
   }
 
+  async function handleFormalSubmit(formId) {
+    if (busy || !session?.token || !recordId || !formId) return
+    const expectedSessionId = session.id
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setBusy(true)
+    setActionError('')
+    setNotice('')
+    try {
+      await requestApi(`/medical_records/${encodeURIComponent(recordId)}/forms/${encodeURIComponent(formId)}/submit`, {
+        method: 'POST',
+        token: session.token,
+        signal: controller.signal,
+        data: {},
+      })
+      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
+      setNotice(`Đã nộp chính thức phiếu #${formId}.`)
+      setRevision((value) => value + 1)
+    } catch (failure) {
+      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
+      if (failure.status === 401) {
+        signOut(expectedSessionId)
+        return
+      }
+      setActionError(failure.message)
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null
+      if (!controller.signal.aborted && sessionRef.current?.id === expectedSessionId) setBusy(false)
+    }
+  }
+
+  const classifications = Array.isArray(classificationsState.data?.items) ? classificationsState.data.items : []
+
   return <section>
     <h2>Câu trả lời biểu mẫu động</h2>
     {notice && <p role="status">{notice}</p>}
     {actionError && <p role="alert" className="error">{actionError}</p>}
+    {classifications.length > 0 && (
+      <div className="clinical-detail" style={{ marginBottom: '0.85rem' }}>
+        <strong>Đối chiếu phân loại đã chốt:</strong>{' '}
+        {classifications.map((c) => `Phiếu #${c.ma_phieu}: gợi ý ${c.ket_qua_goi_y} → bác sĩ chốt ${c.ket_qua_bac_si_chot}`).join(' · ')}
+      </div>
+    )}
     <ResourceState {...answersState} />
     {!answersState.loading && !answersState.error && (
       forms.length === 0 ? <p>Chưa có câu trả lời biểu mẫu nào được lưu trên hồ sơ này.</p> : (
-        <ul>
+        <ul className="card-list">
           {forms.map((form) => (
-            <li key={form.form_id}>
-              <strong>Phiếu #{form.form_id}</strong> (Mẫu #{form.template_id} · {form.type} · {form.status})
-              <dl>
+            <li key={form.form_id} style={{ display: 'grid', width: '100%' }}>
+              <div className="confirm-actions-row">
+                <strong>Phiếu #{form.form_id}</strong>
+                <span>(Mẫu #{form.template_id} · {form.type} · {form.status})</span>
+                {writable && form.status === 'DANG_TRA_LOI' && form.type !== 'PHAN_LOAI' && (
+                  <button type="button" className="secondary" disabled={busy} onClick={() => handleFormalSubmit(form.form_id)}>
+                    Nộp phiếu chính thức
+                  </button>
+                )}
+              </div>
+              <dl className="details" style={{ width: '100%' }}>
                 {Object.entries(form.answers || {}).map(([code, val]) => (
                   <div key={code}>
                     <dt>{questionLabels.get(code) || code}</dt>
@@ -137,18 +203,18 @@ export function RecordAnswersPanel({ recordId, writable = false }) {
 
     {writable && (
       <div>
-        <ResourceState {...classifyState} />
-        {!classifyState.loading && !classifyState.error && (
+        <ResourceState {...templateSourceState} />
+        {!templateSourceState.loading && !templateSourceState.error && (
           !activeTemplate || allQuestions.length === 0 ? (
-            <p role="status">Chưa có bộ câu hỏi phân loại đang phát hành (bác sĩ/quản trị có thể tạo và phát hành tại mục Biểu mẫu động).</p>
+            <p role="status">Chưa có bộ câu hỏi biểu mẫu đang phát hành (bác sĩ/quản trị có thể tạo và phát hành tại mục Biểu mẫu động).</p>
           ) : (
             <form onSubmit={submitAnswers} className="intake-form" aria-busy={busy}>
               <fieldset disabled={busy}>
-                <legend>Điền & lưu câu trả lời ({activeTemplate.ten_mau})</legend>
+                <legend>Điền &amp; lưu câu trả lời ({activeTemplate.ten_mau})</legend>
                 {sections.map((section) => (
-                  <div key={section.ma_phan}>
+                  <div key={section.ma_phan} style={{ display: 'grid', gap: '0.85rem' }}>
                     <h3>{section.tieu_de}</h3>
-                    {(section.cau_hoi || []).map((q) => {
+                    {(section.cau_hoi || []).filter((q) => isQuestionVisible(q, values)).map((q) => {
                       const fieldId = `${id}-${q.ma_code}`
                       if (q.loai === 'CO_KHONG') {
                         return <label key={q.ma_code} htmlFor={fieldId}>{q.noi_dung}
@@ -184,8 +250,8 @@ export function RecordAnswersPanel({ recordId, writable = false }) {
                           id={fieldId}
                           type={q.loai === 'NGAY' ? 'date' : q.loai === 'SO' ? 'number' : 'text'}
                           step={q.loai === 'SO' ? 'any' : undefined}
-                          min={q.loai === 'SO' && q.gia_tri_nho_nhat != null ? q.gia_tri_nho_nhat : undefined}
-                          max={q.loai === 'SO' && q.gia_tri_lon_nhat != null ? q.gia_tri_lon_nhat : undefined}
+                          min={q.loai === 'SO' && (q.nho_nhat ?? q.gia_tri_nho_nhat) != null ? (q.nho_nhat ?? q.gia_tri_nho_nhat) : undefined}
+                          max={q.loai === 'SO' && (q.lon_nhat ?? q.gia_tri_lon_nhat) != null ? (q.lon_nhat ?? q.gia_tri_lon_nhat) : undefined}
                           value={values[q.ma_code] ?? ''}
                           onChange={(e) => setAnswer(q.ma_code, e.target.value)}
                         />

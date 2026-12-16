@@ -225,6 +225,67 @@ function validateRedFlagScreeningInput(body) {
   };
 }
 
+function validateUasAssessmentInput(body) {
+  object(body, [
+    'du_du_lieu_7_ngay',
+    'hss7_san_phu_khong_dung_thuoc',
+    'hss7_san_phu_dung_thuoc_deu',
+    'hss7_san_phu_dung_thuoc_khong_deu',
+    'iss7_ngua_khong_dung_thuoc',
+    'iss7_ngua_dung_thuoc_deu',
+    'iss7_ngua_dung_thuoc_khong_deu',
+    'uas7_tong_khong_dung_thuoc',
+    'uas7_tong_dung_thuoc_deu',
+    'uas7_tong_dung_thuoc_khong_deu',
+    'ghi_chu',
+  ]);
+  let du_du_lieu_7_ngay = true;
+  if (body.du_du_lieu_7_ngay !== undefined && body.du_du_lieu_7_ngay !== null) {
+    if (typeof body.du_du_lieu_7_ngay !== 'boolean') throw invalid();
+    du_du_lieu_7_ngay = body.du_du_lieu_7_ngay;
+  }
+  const hss7_san_phu_khong_dung_thuoc = optionalBoundedInt(body.hss7_san_phu_khong_dung_thuoc, 0, 21);
+  const hss7_san_phu_dung_thuoc_deu = optionalBoundedInt(body.hss7_san_phu_dung_thuoc_deu, 0, 21);
+  const hss7_san_phu_dung_thuoc_khong_deu = optionalBoundedInt(body.hss7_san_phu_dung_thuoc_khong_deu, 0, 21);
+  const iss7_ngua_khong_dung_thuoc = optionalBoundedInt(body.iss7_ngua_khong_dung_thuoc, 0, 21);
+  const iss7_ngua_dung_thuoc_deu = optionalBoundedInt(body.iss7_ngua_dung_thuoc_deu, 0, 21);
+  const iss7_ngua_dung_thuoc_khong_deu = optionalBoundedInt(body.iss7_ngua_dung_thuoc_khong_deu, 0, 21);
+  const uas7_tong_khong_dung_thuoc = optionalBoundedInt(body.uas7_tong_khong_dung_thuoc, 0, 42);
+  const uas7_tong_dung_thuoc_deu = optionalBoundedInt(body.uas7_tong_dung_thuoc_deu, 0, 42);
+  const uas7_tong_dung_thuoc_khong_deu = optionalBoundedInt(body.uas7_tong_dung_thuoc_khong_deu, 0, 42);
+  const ghi_chu = body.ghi_chu === undefined || body.ghi_chu === null || (typeof body.ghi_chu === 'string' && !body.ghi_chu.trim())
+    ? null
+    : text(body.ghi_chu, 4000).trim();
+
+  const valuesToCheck = [
+    hss7_san_phu_khong_dung_thuoc,
+    hss7_san_phu_dung_thuoc_deu,
+    hss7_san_phu_dung_thuoc_khong_deu,
+    iss7_ngua_khong_dung_thuoc,
+    iss7_ngua_dung_thuoc_deu,
+    iss7_ngua_dung_thuoc_khong_deu,
+    uas7_tong_khong_dung_thuoc,
+    uas7_tong_dung_thuoc_deu,
+    uas7_tong_dung_thuoc_khong_deu,
+    ghi_chu,
+  ];
+  if (valuesToCheck.every((v) => v === null)) throw invalid();
+
+  return {
+    du_du_lieu_7_ngay,
+    hss7_san_phu_khong_dung_thuoc,
+    hss7_san_phu_dung_thuoc_deu,
+    hss7_san_phu_dung_thuoc_khong_deu,
+    iss7_ngua_khong_dung_thuoc,
+    iss7_ngua_dung_thuoc_deu,
+    iss7_ngua_dung_thuoc_khong_deu,
+    uas7_tong_khong_dung_thuoc,
+    uas7_tong_dung_thuoc_deu,
+    uas7_tong_dung_thuoc_khong_deu,
+    ghi_chu,
+  };
+}
+
 function invalidOtherCause() {
   return new HttpError(400, '2003', 'Invalid provocation type details');
 }
@@ -236,5 +297,6 @@ module.exports = {
   validateDailyAasInput,
   validateProvocationInput,
   validateRedFlagScreeningInput,
+  validateUasAssessmentInput,
   invalidOtherCause,
 };

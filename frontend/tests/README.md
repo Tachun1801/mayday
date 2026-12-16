@@ -6,6 +6,6 @@ Review K02/N03: `patient-portal.test.js` kiểm missing/tri-state answers, UUID/
 
 Từ frontend: `npm test` bằng Node test runner; thêm `npm run lint`, `npm run build`. Không đọc env thật hoặc gọi DB/provider.
 
-Các `*.test.js` kiểm tra health URL, session/Bearer/envelope, state machine `mutation-recovery`, intake/UAS/workflow payload, dirty clinical fields, định dạng `interval` zero `{}`, media requests và portal ownership/timezone. render-fixture.js bọc `RecoveryContext` tường minh phục vụ rendering.test.js: Vite bundle JSX và React server render kiểm tra allowlist, escaping, precision, labels, loading/empty/error và controls.
+Các `*.test.js` (tổng 105 test) kiểm tra health URL, session/Bearer/envelope, state machine `mutation-recovery`, intake/UAS/workflow payload, dirty clinical fields, định dạng `interval` zero `{}`, media requests, portal ownership/timezone, giao diện **Clinical Precision** (`ui-upgrade`), nâng cấp lâm sàng (`clinical-upgrades`), phân công khoa/phòng + avatar (`topology-avatar-ui`), quản trị mẫu bệnh án `BENH_AN` + hồ sơ `TUY_CHINH` & chốt phân loại (`forms-custom-record-ui`). `render-fixture.js` bọc `RecoveryContext` tường minh phục vụ `rendering.test.js`: Vite bundle JSX và React server render kiểm tra allowlist, escaping, precision, labels, loading/empty/error và controls.
 
 Unit/render không chứng minh DOM interaction. Browser opt-in CAP/MAN/PATIENT/RECOVERY tách ở [scripts](../scripts/README.md), dùng localhost API tổng hợp; không thay live backend/PG/provider acceptance.

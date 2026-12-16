@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -518,4 +518,45 @@ test('DB-62 forms UI: TemplatesPage gates writes on catalogs.write and RecordAns
   assert.match(staffNav, /href="\/templates"/)
   const ansReadOnly = render('RecordAnswersPanel', { recordId: '21', writable: false }, { token: 't', user: { patient_id: '11' } })
   assert.match(ansReadOnly, /Câu trả lời biểu mẫu động/)
+})
+
+test('Clinical Precision UI: decorative SVG icons keep textContent clean, SectionJumpBar/StatusBadge render accessible navigation, [hidden] CSS guard is enforced and technical jargon is omitted', async () => {
+  const baseCss = await readFile(new URL('../src/styles/base.css', import.meta.url), 'utf8')
+  assert.match(baseCss, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/)
+
+  const iconHtml = render('AppIcon', { name: 'records' })
+  assert.match(iconHtml, /<svg[^>]*aria-hidden="true"/)
+  assert.doesNotMatch(iconHtml, /<title|<text/)
+
+  const jumpHtml = render('SectionJumpBar', {
+    badges: ui.createElement(ui.RecordTypeBadge, { type: 'MAN' }),
+    sections: [{ id: 'sec-a', label: 'Tóm tắt' }, null, { id: 'sec-b', label: 'Đơn thuốc' }],
+  })
+  assert.match(jumpHtml, /MAN · Mề đay mạn/)
+  assert.match(jumpHtml, /href="#sec-a"/)
+  assert.match(jumpHtml, /href="#sec-b"/)
+  assert.match(jumpHtml, /Mở rộng các mục/)
+  const readOnlyJumpHtml = render('SectionJumpBar', {
+    allowToggleAll: false,
+    sections: [{ id: 'sec-a', label: 'Tóm tắt' }],
+  })
+  assert.doesNotMatch(readOnlyJumpHtml, /Mở rộng các mục/)
+  assert.match(render('RecordStatusBadge', { status: 'in_progress' }), /Đang khám/)
+
+  const loginHtml = render('LoginPage', {}, null)
+  const staffHtml = render('Workspace', {}, { token: 't', expiresAt: Date.now() + 60000, user: { staff_id: '7', full_name: 'Dr', allowed_actions: ['patients.read', 'records.read', 'records.write'] } })
+  const portalHtml = render('PatientWorkspace', {}, { token: 't', expiresAt: Date.now() + 60000, user: { patient_id: '11', full_name: 'BN' } })
+  const recordsListHtml = render('RecordsPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['records.read'] } })
+  const wfCompleteHtml = render('RecordWorkflow', { record: { ma_ho_so: '21', trang_thai: 'in_progress', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } })
+  const uasWeekHtml = render('UasWeeklySeverityCard', { patientId: '11' }, { token: 't', user: { patient_id: '11', allowed_actions: ['uas.read'] } })
+  const rxCancelHtml = render('PrescriptionCancelAction', { recordPath: '/medical-records/21', item: { ma_don_thuoc: '77', ma_phien_kham: '55', trang_thai_don: 'DANG_DIEU_TRI' } }, { token: 't', user: { staff_id: '7' } })
+  const docCreateHtml = render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.write'] } })
+  const patientUsersHtml = render('PatientUsersPanel', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.read'] } })
+
+  assert.match(staffHtml, /aria-controls="staff-sidebar-drawer"/)
+  assert.match(portalHtml, /aria-controls="patient-sidebar-drawer"/)
+
+  for (const html of [loginHtml, staffHtml, portalHtml, recordsListHtml, wfCompleteHtml, uasWeekHtml, rxCancelHtml, docCreateHtml, patientUsersHtml]) {
+    assert.doesNotMatch(html, /xóa token trong bộ nhớ|medrec04|uas701|PUT \/medical_records|Google Sheet|Slide 3|PUT \/admin\/users|lưu rỗng theo DB|trang_thai_don = HUY|6–72 byte/)
+  }
 })

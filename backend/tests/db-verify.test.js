@@ -8,9 +8,9 @@ const { DEFAULT_ACTION_PERMISSIONS } = require('../src/config/auth');
 const dump = readFileSync(resolve(__dirname, '../../doc/mayday.sql'), 'utf8');
 const baseline = parseSchema(dump);
 
-test('local schema baseline parses all 62 tables/663 columns and respects generated/identity declarations', () => {
+test('local schema baseline parses all 62 tables/671 columns and respects generated/identity declarations', () => {
   assert.equal(new Set(baseline.map((column) => column.table_name)).size, 62);
-  assert.equal(baseline.length, 663);
+  assert.equal(baseline.length, 671);
   const column = (table, name) => baseline.find((item) => item.table_name === table && item.column_name === name);
   assert.equal(column('hosobenhan', 'ma_ho_so').identity, true);
   assert.equal(column('hosobenhan', 'ma_subtype_cap').generated, true);
@@ -54,7 +54,7 @@ function fixture({ schema = baseline, grants, fail = '', mode = 'on', rollbackFa
 test('database verification is opt-in, read-only and queries only metadata/role catalogue', async () => {
   const { calls, options } = fixture();
   const result = await verifyDatabase(options);
-  assert.equal(result.ok, true); assert.equal(result.columns, 663); assert.equal(result.tables, 62);
+  assert.equal(result.ok, true); assert.equal(result.columns, 671); assert.equal(result.tables, 62);
   assert.doesNotMatch(JSON.stringify(result), /synthetic-private-secret|role_id/);
   assert.equal(calls[0].sql, 'BEGIN READ ONLY');
   assert.deepEqual(calls.find(({ sql }) => sql === COLUMNS).values, ['public']);

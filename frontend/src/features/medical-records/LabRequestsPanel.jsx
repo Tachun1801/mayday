@@ -103,7 +103,7 @@ export function LabRequestsPanel({ recordId, recordType = '', writable = false }
           <legend>Tạo phiếu chỉ định mới</legend>
           <ResourceState {...catalogState} />
           {!catalogState.loading && !catalogState.error && (
-            <div>
+            <div className="lab-checkbox-grid">
               {catalogItems.map((item) => (
                 <label key={item.code}>
                   <input type="checkbox" name="lab_code" value={item.code} checked={selectedCodes.includes(item.code)} onChange={() => toggleCode(item.code)} />
@@ -131,16 +131,24 @@ export function LabRequestsPanel({ recordId, recordType = '', writable = false }
     <ResourceState {...labState} />
     {!labState.loading && !labState.error && (
       requests.length === 0 ? <p>Chưa có phiếu chỉ định cận lâm sàng nào.</p> : (
-        <ul>
-          {requests.map((req) => (
-            <li key={req.lab_request_id}>
+        <ul className="card-list">
+          {requests.map((req) => {
+            const reqBadgeClass = req.status === 'HUY'
+              ? 'badge-cancelled'
+              : ['HOAN_THANH', 'HOAN_TAT', 'CO_KET_QUA'].includes(req.status)
+                ? 'badge-completed'
+                : req.status === 'MOT_PHAN'
+                  ? 'badge-in-progress'
+                  : 'badge-draft'
+            return (
+            <li key={req.lab_request_id} style={{ display: 'grid', gap: '0.65rem' }}>
               <div>
-                <strong>Phiếu #{req.lab_request_id}</strong> — {labPriorityLabel(req.priority)} — <span>{labStatusLabel(req.status)}</span>
+                <strong>Phiếu #{req.lab_request_id}</strong> — {labPriorityLabel(req.priority)} — <span className={`badge ${reqBadgeClass}`}>{labStatusLabel(req.status)}</span>
                 <small> (Chỉ định lúc: {showValue(req.ordered_at)})</small>
                 {req.reason && <p>Lý do: {req.reason}</p>}
                 {req.note && <p>Ghi chú: {req.note}</p>}
               </div>
-              <ul>
+              <ul className="card-list" style={{ margin: 0 }}>
                 {(req.items || []).map((item) => {
                   const activeItemCount = (req.items || []).filter((entry) => entry.status !== 'HUY').length
                   const itemConfirm = `cancel-item:${req.lab_request_id}:${item.code}`
@@ -205,7 +213,8 @@ export function LabRequestsPanel({ recordId, recordType = '', writable = false }
                 </div>
               )}
             </li>
-          ))}
+            )
+          })}
         </ul>
       )
     )}

@@ -15,10 +15,19 @@ const STATUS_LABELS = new Map([
   ['NGUNG_DUNG', 'Ngừng sử dụng'],
 ])
 
+const VISIBILITY_LABELS = new Map([
+  ['RIENG_TU', 'Riêng tư'],
+  ['CONG_KHAI', 'Công khai'],
+])
+
 const TYPE_LABELS = new Map(QUESTION_TYPES)
 
 export function templateStatusLabel(status) {
   return STATUS_LABELS.get(status) || String(status || '')
+}
+
+export function templateVisibilityLabel(visibility) {
+  return VISIBILITY_LABELS.get(visibility) || 'Riêng tư'
 }
 
 export function questionTypeLabel(type) {
@@ -31,7 +40,14 @@ function cleanPositiveInt(raw, label) {
   return Number(text)
 }
 
-export function buildTemplatePayload({ code, name, type = 'PHAN_LOAI', version = 1, description = '' }) {
+export function buildTemplatePayload({
+  code,
+  name,
+  type = 'PHAN_LOAI',
+  version = 1,
+  description = '',
+  visibility = 'RIENG_TU',
+}) {
   const upper = String(code ?? '').trim().toUpperCase()
   if (!upper || upper.length > 50 || !CODE_RE.test(upper)) {
     throw new Error('Mã mẫu chỉ gồm chữ in hoa, số và dấu gạch dưới (VD: PHAN_LOAI_V1).')
@@ -44,7 +60,22 @@ export function buildTemplatePayload({ code, name, type = 'PHAN_LOAI', version =
   const payload = { code_template: upper, name: cleanName, type: cleanType, version: parsedVersion }
   const desc = String(description ?? '').trim()
   if (desc) payload.description = desc
+  if (cleanType === 'BENH_AN') {
+    const cleanVis = String(visibility || 'RIENG_TU').trim().toUpperCase()
+    if (!VISIBILITY_LABELS.has(cleanVis)) throw new Error('Chế độ chia sẻ mẫu bệnh án không hợp lệ.')
+    payload.visibility = cleanVis
+  }
   return payload
+}
+
+export function buildTemplateCopyPayload({ code = '' } = {}) {
+  const trimmed = String(code ?? '').trim()
+  if (!trimmed) return {}
+  const upper = trimmed.toUpperCase()
+  if (upper.length > 50 || !CODE_RE.test(upper)) {
+    throw new Error('Mã bản sao chỉ gồm chữ in hoa, số và dấu gạch dưới (tối đa 50 ký tự).')
+  }
+  return { code: upper }
 }
 
 export function buildSectionPayload({ title, order, description = '' }) {
@@ -67,6 +98,8 @@ export function buildQuestionPayload({
   minValue = '',
   maxValue = '',
   optionsText = '',
+  parentQuestionId = '',
+  displayConditionText = '',
 }) {
   const upper = String(code ?? '').trim().toUpperCase()
   if (!upper || upper.length > 50 || !CODE_RE.test(upper)) {
@@ -83,6 +116,25 @@ export function buildQuestionPayload({
     type: cleanType,
     required: Boolean(required),
     order: parsedOrder,
+  }
+  const cleanParent = String(parentQuestionId ?? '').trim()
+  const cleanCond = String(displayConditionText ?? '').trim()
+  if (cleanParent) {
+    if (!/^[1-9]\d*$/.test(cleanParent)) throw new Error('Mã câu hỏi cha không hợp lệ.')
+    payload.parent_question_id = cleanParent
+  }
+  if (cleanCond) {
+    if (!cleanParent) throw new Error('Cần chọn câu hỏi cha khi thiết lập điều kiện hiển thị.')
+    let parsedCond
+    try {
+      parsedCond = JSON.parse(cleanCond)
+    } catch {
+      throw new Error('Điều kiện hiển thị phải là JSON object hợp lệ (VD: {"equals":"CO"}).')
+    }
+    if (!parsedCond || typeof parsedCond !== 'object' || Array.isArray(parsedCond)) {
+      throw new Error('Điều kiện hiển thị phải là JSON object.')
+    }
+    payload.display_condition = parsedCond
   }
   if (cleanType === 'SO') {
     const cleanUnit = String(unit ?? '').trim()
@@ -117,9 +169,45 @@ export function buildQuestionPayload({
   return payload
 }
 
-export function buildAnswersPayload({ formId = null, templateId = null, questions = [], values = {} }) {
+function matchesExpectedValue(actual, expected) {
+  if (actual === undefined || actual === null || actual === '') return false
+  if (Array.isArray(actual)) {
+    return actual.map((item) => String(item)).includes(String(expected))
+  }
+  return String(actual) === String(expected)
+}
+
+export function isQuestionVisible(question, values = {}) {
+  const parentCode = question?.ma_code_cau_hoi_cha
+  const cond = question?.dieu_kien_hien_thi
+  if (!parentCode || !cond || typeof cond !== 'object' || Array.isArray(cond)) return true
+  const parentValue = values?.[parentCode]
+  if (Object.hasOwn(cond, 'equals')) {
+    return matchesExpectedValue(parentValue, cond.equals)
+  }
+  if (Object.hasOwn(cond, 'value')) {
+    return matchesExpectedValue(parentValue, cond.value)
+  }
+  if (Object.hasOwn(cond, 'notEquals')) {
+    if (parentValue === undefined || parentValue === null || parentValue === '') return false
+    return !matchesExpectedValue(parentValue, cond.notEquals)
+  }
+  if (Array.isArray(cond.in)) {
+    return cond.in.some((item) => matchesExpectedValue(parentValue, item))
+  }
+  if (Object.hasOwn(cond, parentCode)) {
+    const target = cond[parentCode]
+    return Array.isArray(target)
+      ? target.some((item) => matchesExpectedValue(parentValue, item))
+      : matchesExpectedValue(parentValue, target)
+  }
+  return true
+}
+
+export function buildAnswersPayload({ formId = null, templateId = null, visitId = null, questions = [], values = {} }) {
   const answers = {}
   for (const question of questions) {
+    if (!isQuestionVisible(question, values)) continue
     const code = question.ma_code
     const raw = values[code]
     if (raw === undefined || raw === null || raw === '') continue
@@ -141,5 +229,6 @@ export function buildAnswersPayload({ formId = null, templateId = null, question
   const payload = { answers }
   if (formId) payload.form_id = String(formId)
   else if (templateId) payload.template_id = String(templateId)
+  if (visitId) payload.visit_id = String(visitId)
   return payload
 }

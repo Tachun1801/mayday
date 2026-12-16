@@ -11,8 +11,11 @@ const ACCOUNT_COLUMNS = `
   n.so_dien_thoai AS phone,
   n.ngay_sinh::text AS birth_date,
   n.gioi_tinh AS gender,
+  n.duong_dan_anh_dai_dien AS avatar_path,
   nv.ma_nhan_vien::text AS staff_id,
   nv.ma_chi_nhanh::text AS branch_id,
+  nv.ma_khoa_phong::text AS department_id,
+  nv.ma_phong_kham::text AS room_id,
   bn.ma_benh_nhan::text AS patient_id,
   ARRAY(
     SELECT q.ten_quyen_han

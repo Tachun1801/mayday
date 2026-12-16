@@ -5,6 +5,8 @@ const validate = require('./clinical-write.validation');
 const repository = require('./clinical-write.repository');
 const { lockAssignedRecord } = require('./record-workflow.repository');
 const { serialize } = require('./clinical.service');
+const { setActorContext } = require('../forms/forms.repository');
+const { publishPatientNotification } = require('../notifications/notifications.publisher');
 
 const history = {
   'personal-history': ['tiensubanthan', 'ma_tien_su_ban_than', null],
@@ -20,6 +22,7 @@ async function transaction(pool, operation) {
   if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
   try { return serialize(await withTransaction(pool, operation)); }
   catch (error) {
+    if (error.code === '42501') throw new HttpError(403, '3103', 'Doctor permission required for this template');
     if (['23505', '40001', '40P01'].includes(error.code)) throw new HttpError(409, '2003', 'Conflicting clinical data');
     if (['23503', '23514', '23502', '22001', '22003', '22007', '22008', '22P02', '22015'].includes(error.code)) throw validate.invalid();
     throw error;
@@ -32,7 +35,8 @@ function createClinicalWriteService(pool) {
       const record = await lockAssignedRecord(client, recordId, staffId);
       if (!record) throw new HttpError(404, '4001', 'Medical record not found');
       if (!['draft', 'in_progress'].includes(record.status)) throw new HttpError(409, record.status === 'completed' ? '4003' : '4009', 'Medical record is not writable');
-      if (!['CAP', 'MAN'].includes(record.loai_benh_an)) throw new Error('Invalid persisted record type');
+      if (!['CAP', 'MAN', 'TUY_CHINH'].includes(record.loai_benh_an)) throw new Error('Invalid persisted record type');
+      if (record.loai_benh_an === 'TUY_CHINH') await setActorContext(client, principal);
       return operation(client, record, staffId, recordId);
     });
   }
@@ -67,8 +71,13 @@ function createClinicalWriteService(pool) {
     async addVisit(principal, id, body) {
       staff(principal);
       const input = validate.visitInput(body);
-      return assigned(principal, id, async (client, record, staffId, recordId) =>
-        ({ record_id: recordId, ...await repository.insertVisit(client, recordId, staffId, record.loai_benh_an, input) }));
+      return assigned(principal, id, async (client, record, staffId, recordId) => {
+        if (record.loai_benh_an !== 'TUY_CHINH' && input.ma_mau !== null) throw validate.invalid();
+        const visitPayload = record.loai_benh_an === 'TUY_CHINH'
+          ? { ...input, ma_mau: input.ma_mau || record.initial_template_id }
+          : input;
+        return { record_id: recordId, ...await repository.insertVisit(client, recordId, staffId, record.loai_benh_an, visitPayload) };
+      });
     },
     async updateRecord(principal, id, body) {
       staff(principal);
@@ -76,6 +85,11 @@ function createClinicalWriteService(pool) {
       const common = validate.patch('hosobenhan', body.record ?? {}, true);
       if (!Object.keys(common).length && !Object.keys(body.detail ?? {}).length) throw validate.invalid();
       return assigned(principal, id, async (client, record, _staffId, recordId) => {
+        if (record.loai_benh_an === 'TUY_CHINH') {
+          if (Object.keys(body.detail ?? {}).length) throw validate.invalid();
+          await repository.updateFields(client, 'hosobenhan', 'ma_ho_so', recordId, common);
+          return { id: recordId };
+        }
         const table = record.loai_benh_an === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman';
         const detail = validate.patch(table, body.detail ?? {}, true);
         await repository.updateFields(client, 'hosobenhan', 'ma_ho_so', recordId, common);
@@ -91,10 +105,24 @@ function createClinicalWriteService(pool) {
       if (!Object.keys(common).length && !Object.keys(body.detail ?? {}).length) throw validate.invalid();
       return assigned(principal, id, async (client, record, staffId, recordId) => {
         await repository.lockVisit(client, recordId, visitId, staffId);
-        const table = record.loai_benh_an === 'CAP' ? 'phienkhamcap' : 'phienkhamman';
-        const detail = validate.patch(table, body.detail ?? {}, true);
-        await repository.updateFields(client, 'phienkham', 'ma_phien_kham', visitId, common);
-        await repository.updateFields(client, table, 'ma_phien_kham', visitId, detail);
+        if (record.loai_benh_an === 'TUY_CHINH') {
+          if (Object.keys(body.detail ?? {}).length) throw validate.invalid();
+          await repository.updateFields(client, 'phienkham', 'ma_phien_kham', visitId, common);
+        } else {
+          const table = record.loai_benh_an === 'CAP' ? 'phienkhamcap' : 'phienkhamman';
+          const detail = validate.patch(table, body.detail ?? {}, true);
+          await repository.updateFields(client, 'phienkham', 'ma_phien_kham', visitId, common);
+          await repository.updateFields(client, table, 'ma_phien_kham', visitId, detail);
+        }
+        if (common.ngay_hen_tai_kham) {
+          await publishPatientNotification(client, {
+            patientId: record.patient_id,
+            type: 'NHAC_TAI_KHAM',
+            title: 'Lịch hẹn tái khám mới',
+            content: `Ngày hẹn tái khám: ${common.ngay_hen_tai_kham}`,
+            data: { medical_record_id: recordId, visit_id: String(visitId), follow_up_date: common.ngay_hen_tai_kham },
+          });
+        }
         return { id: visitId, record_id: recordId };
       });
     },
@@ -133,10 +161,17 @@ function createClinicalWriteService(pool) {
       if (!Object.keys(common).length && !Object.keys(body.detail ?? {}).length) throw validate.invalid();
       return assigned(principal, id, async (client, record, staffId, recordId) => {
         await repository.lockVisit(client, recordId, visitId, staffId);
+        if (record.loai_benh_an === 'TUY_CHINH') throw validate.invalid();
         const table = record.loai_benh_an === 'CAP' ? 'ketquacanlamsangcap' : 'ketquacanlamsangman';
         const detail = validate.patch(table, body.detail ?? {}, true);
         const row = await repository.insertFields(client, 'ketquacanlamsang', { ma_phien_kham: visitId, loai_ket_qua_can_lam_sang: record.loai_benh_an }, common);
         await repository.insertFields(client, table, { ma_ket_qua_can_lam_sang: row.ma_ket_qua_can_lam_sang }, detail);
+        await publishPatientNotification(client, {
+          patientId: record.patient_id,
+          type: 'KET_QUA_CAN_LAM_SANG',
+          title: 'Đã có kết quả cận lâm sàng',
+          data: { medical_record_id: recordId, visit_id: String(visitId), result_id: String(row.ma_ket_qua_can_lam_sang) },
+        });
         return { result_id: String(row.ma_ket_qua_can_lam_sang), record_id: recordId };
       });
     },
@@ -144,9 +179,16 @@ function createClinicalWriteService(pool) {
       staff(principal);
       identifier(visitId);
       const input = validate.prescription(body);
-      return assigned(principal, id, async (client, _record, staffId, recordId) => {
+      return assigned(principal, id, async (client, record, staffId, recordId) => {
         await repository.lockVisit(client, recordId, visitId, staffId);
         const prescriptionId = await repository.insertPrescription(client, recordId, visitId, input);
+        await publishPatientNotification(client, {
+          patientId: record.patient_id,
+          type: 'DON_THUOC',
+          title: 'Bạn có đơn thuốc mới',
+          content: input.ghi_chu_dieu_tri || null,
+          data: { medical_record_id: recordId, visit_id: String(visitId), prescription_id: String(prescriptionId) },
+        });
         return { prescription_id: String(prescriptionId), record_id: recordId };
       });
     },

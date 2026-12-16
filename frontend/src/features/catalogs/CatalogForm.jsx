@@ -18,7 +18,7 @@ const idFields = {
 const definitions = {
   branches: [['ten_chi_nhanh', 'Tên chi nhánh', 150, true], ['dia_chi', 'Địa chỉ', 8000, true], ['so_dien_thoai', 'Điện thoại', 20], ['trang_thai', 'Trạng thái hoạt động', 'boolean', true]],
   departments: [['ten_khoa_phong', 'Tên khoa/phòng', 150, true], ['loai_khoa', 'Loại khoa', 50, true], ['mo_ta', 'Mô tả', 8000]],
-  rooms: [['ten_phong_kham', 'Tên phòng khám', 150, true]],
+  rooms: [['ten_phong_kham', 'Tên phòng khám', 150, true], ['ma_khoa_phong', 'Mã khoa trực thuộc (bỏ trống nếu chưa gắn khoa)', 20]],
   drugs: [['ten_thuoc', 'Tên thuốc', 255, true], ['hoat_chat', 'Hoạt chất', 255], ['nhom_dieu_tri', 'Nhóm điều trị', groups]],
   'wheal-characteristics': [['ten_dac_diem', 'Tên đặc điểm sẩn phù', 150, true], ['mo_ta', 'Mô tả', 8000]],
 }
@@ -69,7 +69,15 @@ export function CatalogForm({ kind, initial, id: resourceId, reload, recovery })
               return <option key={value} value={value}>{text}</option>
             })}
           </select>
-          : <input id={`${id}-${key}`} name={key} defaultValue={currentInitial?.[key] || ''} required={required} maxLength={type} />}
+          : <input
+            id={`${id}-${key}`}
+            name={key}
+            defaultValue={currentInitial?.[key] || ''}
+            required={required}
+            maxLength={type}
+            inputMode={key === 'ma_khoa_phong' ? 'numeric' : undefined}
+            pattern={key === 'ma_khoa_phong' ? '[1-9][0-9]*' : undefined}
+          />}
       </label>)}<button type="submit">{creating ? 'Thêm mới' : 'Lưu thay đổi'}</button>
     </fieldset>{error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
   </form></details>

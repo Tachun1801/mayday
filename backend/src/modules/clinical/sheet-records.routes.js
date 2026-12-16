@@ -1,5 +1,5 @@
 // Slide 5 (patients + medical records) adapter routes. Layers: controller -> service -> repository (see README).
-// POST /medical_records is not built (template_id has nowhere to be stored). See doc/slide-gaps.md and doc/current-api.md.
+// Includes medrec01..03/08/10 classification, custom BENH_AN (TUY_CHINH) record creation, and answers. See doc/current-api.md.
 const { Router } = require('express');
 const { HttpError } = require('../../shared/errors');
 const { createSheetRecordService } = require('./sheet-records.service');
@@ -25,10 +25,16 @@ function createSheetRecordRouters({ pool, authenticate, authorize, patientSignup
   const records = Router();
   records.use(authenticate);
   records.get('/classify-questions', anyone, authorize('records.read'), recordForms.classifyQuestions);
+  records.post('/classify', anyone, authorize('records.read'), recordForms.classify);
+  records.post('/', anyone, authorize('records.write'), controller.createRecord);
   records.get('/all', staffOnly, authorize('records.read'), controller.listRecords);
   records.get('/patients/:id/history', anyone, authorize('records.read'), controller.history);
+  records.get('/:id/classifications', anyone, authorize('records.read'), recordForms.listClassifications);
+  records.post('/:id/confirm-classification', staffOnly, authorize('records.write'), recordForms.confirmClassification);
   records.get('/:id/answers', anyone, authorize('records.read'), recordForms.getAnswers);
   records.put('/:id/answers', anyone, authorize('records.write'), recordForms.putAnswers);
+  records.post('/:id/answers', anyone, authorize('records.write'), recordForms.putAnswers);
+  records.post('/:id/forms/:formId/submit', anyone, authorize('records.write'), recordForms.submitForm);
   records.get('/:id', anyone, authorize('records.read'), controller.getRecord);
   records.get('/:id/summary', anyone, authorize('records.read'), controller.summary);
   records.post('/:id/accept', staffOnly, authorize('records.write'), controller.accept);

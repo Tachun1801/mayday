@@ -1,6 +1,6 @@
 # DrMayDay / Mayday
 
-Quản lý khám và theo dõi mề đay cấp/mạn: Web cho bác sĩ/nhân viên/quản trị và cổng bệnh nhân. Backend Node.js/Express, frontend React/Vite; database-first trên PostgreSQL hiện hữu.
+Hệ thống quản lý khám chữa bệnh và theo dõi mề đay cấp tính (`CAP`), mạn tính (`MAN`) và bệnh án biểu mẫu động tùy chỉnh (`TUY_CHINH` / `BENH_AN`): ứng dụng Web giao diện **Clinical Precision** cho bác sĩ/nhân viên y tế/quản trị viên và cổng bệnh nhân `/portal`, đồng thời cung cấp đầy đủ REST API `/api/v1` cho ứng dụng Mobile và cổng proxy tích hợp AI phân tích ảnh tổn thương. Backend Node.js/Express 5, Frontend React 19/Vite; kiến trúc *database-first* trên PostgreSQL dùng chung (**62 bảng / 671 cột / 6 view**).
 
 ## Bắt đầu
 
@@ -30,8 +30,9 @@ Backend mặc định `http://127.0.0.1:3000`, frontend `http://127.0.0.1:5173`.
 |---|---|
 | Chức năng đã có, phần thiếu | [Trạng thái dự án](doc/project-report.md) |
 | Cấu trúc và cách chạy từng app | [Backend](backend/README.md), [frontend](frontend/README.md) |
-| Endpoint, DTO và quyền | [API hiện hành](doc/current-api.md) |
-| Schema, ownership và giới hạn DB | [Schema map](doc/project-schema-map.md), [ranh giới DB](doc/database-boundaries.md) |
+| Endpoint, DTO và quyền | [API hiện hành](doc/current-api.md), [OpenAPI 3.0](doc/openapi.json), [Postman Collection](doc/postman-collection.json) |
+| Phần khác biệt / ngoài biên DB của Slide & Sheet | [Đối chiếu Slide/Sheet](doc/slide-gaps.md) |
+| Schema, ownership và giới hạn DB | [Schema map 62 bảng](doc/project-schema-map.md), [ranh giới DB](doc/database-boundaries.md) |
 | Quy tắc lâm sàng và phần cần chốt | [Nghiệp vụ](doc/clinical-policy.md), [bản đồ tự khai](doc/self-report-field-map.md) |
 | Test và báo cáo | [Kiểm thử](doc/testing.md) |
 | Cấu hình hosting, an toàn trước chia sẻ | [Runbook](doc/production-runbook.md) |

@@ -37,7 +37,7 @@ function PatientUserEditor({ user, reload }) {
     <form key={JSON.stringify(user)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
         <legend>Cập nhật tài khoản bệnh nhân #{user.user_id}</legend>
-        <p>Số điện thoại (chỉ đọc theo PUT /admin/users/:id): <strong>{user.phone || '—'}</strong></p>
+        <p>Số điện thoại (chỉ xem): <strong>{user.phone || '—'}</strong></p>
         <label htmlFor={`${id}-name`}>Họ tên<input id={`${id}-name`} name="full_name" required maxLength={150} defaultValue={user.full_name || ''} /></label>
         {!isSelf && (
           <label htmlFor={`${id}-active`}>Trạng thái hoạt động
@@ -84,7 +84,7 @@ export function PatientUsersPanel({ refreshKey = 0, onChanged }) {
     onChanged?.()
   }
 
-  return <section aria-label="Tài khoản bệnh nhân (Slide 3)">
+  return <section aria-label="Tài khoản bệnh nhân">
     <h2>Tài khoản bệnh nhân</h2>
     <ResourceState {...state} />
     {!state.loading && !state.error && <>

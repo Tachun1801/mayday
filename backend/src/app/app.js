@@ -5,7 +5,7 @@ const { createRequestLogMiddleware } = require('../shared/request-log');
 const { corsMiddleware } = require('./cors');
 const { createWritePolicy } = require('./write-policy');
 
-function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSender = null, databaseWriteEnabled = false, corsOrigins = [], trustProxyHops = 0, logger, createRequestId } = {}) {
+function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSender = null, aiConfig = null, databaseWriteEnabled = false, corsOrigins = [], trustProxyHops = 0, logger, createRequestId } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxyHops);
@@ -25,10 +25,20 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSende
     const { createAdministrationRouter } = require('../modules/administration/administration.routes');
     const { createMediaRouter } = require('../modules/media/media.routes');
     const auth = createAuthModule({ pool, ...authConfig, smsSender });
-    app.use('/api/v1/auth', auth.router);
-    app.use('/api/v1/profile', auth.profileRouter);
     const { createCapacity } = require('../modules/media/capacity');
-    const dependencies = { capacity: createCapacity(), pool, mediaStorage, patientSignupRoleId: authConfig.patientSignupRoleId, authenticate: auth.authenticate, authorize: auth.authorize };
+    const capacity = createCapacity();
+    const { createAvatarService } = require('../modules/auth/avatar.service');
+    const { createAvatarRouters } = require('../modules/auth/avatar.routes');
+    const avatarRouters = createAvatarRouters({
+      service: createAvatarService({ pool, storage: mediaStorage }),
+      authenticate: auth.authenticate,
+      capacity,
+    });
+    app.use('/api/v1/auth', auth.router);
+    app.use('/api/v1/profile/avatar', avatarRouters.profileAvatar);
+    app.use('/api/v1/profile', auth.profileRouter);
+    app.use('/api/v1/users', avatarRouters.userAvatar);
+    const dependencies = { capacity, pool, mediaStorage, patientSignupRoleId: authConfig.patientSignupRoleId, authenticate: auth.authenticate, authorize: auth.authorize };
     const { createSheetAdminRouters } = require('../modules/administration/sheet-admin.routes');
     const sheetAdmin = createSheetAdminRouters({ ...dependencies, actionPermissions: authConfig.actionPermissions });
     // Slide 2 create-staff alias (auth.router does not match /admin/create-staff); Slide 3 routes precede the legacy /admin router.
@@ -65,6 +75,8 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSende
     app.use('/api/v1/notifications', createNotificationsRouter(dependencies));
     const { createFormsRouter } = require('../modules/forms/forms.routes');
     app.use('/api/v1/templates', createFormsRouter(dependencies));
+    const { createAiPredictRouter } = require('../modules/integrations/ai-predict.routes');
+    app.use('/api/v1/ai', createAiPredictRouter({ aiConfig, authenticate: auth.authenticate, capacity }));
     app.use('/api/v1/admin', createAdministrationRouter({ ...dependencies, actionPermissions: authConfig.actionPermissions }));
     app.use('/api/v1/medical-records/:id/attachments', createMediaRouter(dependencies));
     app.use('/api/v1', createClinicalRouter(dependencies));

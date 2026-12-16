@@ -28,19 +28,21 @@ export function PrescriptionCancelAction({ recordPath, item, onCancelled = null,
     apply: () => onCancelled?.(),
   }
   return <div className="prescription-cancel">
-    <p><small>Chỉ bác sĩ phụ trách đúng phiên khám mới được hủy đơn đang ở trạng thái DANG_DIEU_TRI trên hồ sơ còn đang theo dõi (schema hiện chỉ cập nhật cột trang_thai_don = HUY, không lưu lý do hoặc lịch sử phiên bản).</small></p>
+    <p><small>Chỉ bác sĩ phụ trách đúng phiên khám mới được hủy đơn đang điều trị trên hồ sơ còn đang theo dõi. Đơn sau khi hủy sẽ chuyển sang trạng thái Đã hủy.</small></p>
     {confirming ? (
-      <div role="status">
-        <span>Xác nhận hủy đơn thuốc #{rxId}? Thao tác này không thể hoàn tác. </span>
-        <button
-          type="button"
-          className="danger"
-          disabled={mutation.pending || mutation.requiresReadback}
-          onClick={() => mutation.save({})}
-        >
-          {mutation.pending ? 'Đang hủy đơn…' : `Xác nhận hủy đơn #${rxId}`}
-        </button>
-        <button type="button" className="secondary" disabled={mutation.pending} onClick={() => setConfirming(false)}>Không hủy</button>
+      <div role="status" className="confirm-inline-box">
+        <span>Xác nhận hủy đơn thuốc #{rxId}? Thao tác này không thể hoàn tác.</span>
+        <div className="confirm-actions-row">
+          <button
+            type="button"
+            className="danger"
+            disabled={mutation.pending || mutation.requiresReadback}
+            onClick={() => mutation.save({})}
+          >
+            {mutation.pending ? 'Đang hủy đơn…' : `Xác nhận hủy đơn #${rxId}`}
+          </button>
+          <button type="button" className="secondary" disabled={mutation.pending} onClick={() => setConfirming(false)}>Không hủy</button>
+        </div>
       </div>
     ) : (
       <button

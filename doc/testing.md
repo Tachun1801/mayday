@@ -60,15 +60,22 @@ Bộ `test:api` (173 case HTTP→PG) đã được gỡ ngày 08/12/2026, cùng 
 
 ## Việc owner còn phải quyết định
 
-- Slide 10 (thông báo đẩy) và 11 (biểu mẫu động): cần nhóm thêm bảng vào DB chung, hoặc cho phép tạo bảng trên DB riêng.
+- ~~Slide 10 (thông báo đẩy) và 11 (biểu mẫu động): cần nhóm thêm bảng vào DB chung, hoặc cho phép tạo bảng trên DB riêng.~~ *(Đã có bảng trong schema 62 bảng và đã triển khai đầy đủ ngày 14–16/12/2026; chỉ còn cấu hình Firebase FCM thật nếu nhóm Mobile cần bắn push ra ngoài.)*
 - ~~Logout/thu hồi phiên: có chuyển sang `phiendangnhap`/`refreshtoken` hay không.~~ *(Đã chốt và hoàn tất từ 08/12/2026.)*
-- Đổi mật khẩu Postgres đã lộ; xử lý cảnh báo `npm audit` ở dev dependencies (không dùng `--force` khi chưa hỏi).
+- Cấu hình URL dịch vụ AI thật (`AI_PREDICT_URL`) từ nhóm AI khi tích hợp môi trường demo/staging.
+- Đổi mật khẩu Postgres nếu từng lộ trong lịch sử cũ; xử lý cảnh báo `npm audit` ở dev dependencies (không dùng `--force` khi chưa hỏi).
 
 - Số test sau khi chuyển sang phiên/refresh token (08/12): backend 270/270, frontend 67/67. Kết quả `test:api` 173/173 ở trên có trước thay đổi này (token không có `sid` và đăng nhập trả thêm `refresh_token`), nên chưa còn đúng; phải sửa lại bộ đó và chạy lại trước khi dùng làm bằng chứng. Luồng phiên đã được chạy thật trên DB chung bằng một tài khoản tổng hợp (login, refresh xoay vòng, dùng lại token cũ bị thu hồi phiên, logout).
 - Sau khi thêm job dọn và API thu hồi phiên: backend 274/274. Hai phần này mới có unit test với DB giả; chưa chạy thật trên DB chung vì không có tài khoản admin và job chưa được bật.
 - Sau khi chuyển sang bảng response gộp và gỡ `test:api` (08/12): backend 274/274, frontend 67/67, lint backend/frontend sạch, build web đạt. Test mức HTTP kiểm mã công khai qua `publicCode` (`tests/response-codes.test.js` kiểm bảng đổi và mã dự phòng theo status).
-- Checkpoint hiện tại (14/12/2026): sau khi hoàn thiện toàn bộ nâng cấp không sửa DB + đợt siết chặt kiểm toán Phase 3 (siết subset quyền `role_permissions`, sửa toàn bộ nhãn đơn vị lâm sàng `editor-fields.js`, quản trị tài khoản bệnh nhân lọc `user_type=patient` phía server & khoa/phòng đa chi nhánh, lọc/chốt kèm lời dặn/xóa hồ sơ `medrec04/12/14`, kiểm tra điều kiện UAS7 `uas701` + lọc `HOP_LE`, gom ảnh 3 mốc + đổi mốc nhanh tổn thương da, lịch sử cờ đỏ phía bác sĩ, cập nhật `doc/openapi.json` & `doc/postman-collection.json`): backend **284/284**, frontend **83/83**, lint backend/frontend sạch, `vite build` sạch không còn cảnh báo chunk `> 500 kB`, 5 luồng browser synthetic (`CAP`, `MAN`, `PATIENT`, `RECOVERY`, `CONSULTATION`) PASS, và `db:check` / `db:verify` chỉ đọc trên DB chung đạt (`46` bảng, `527` cột).
-- Cập nhật DB 62 bảng + UI mới + OTP Telegram (14/12/2026): bổ sung `medrec14` (hủy mềm qua `fn_huy_ho_so`), Slide 10 (thông báo & đăng ký thiết bị), Slide 2 (`forgot-password` / `verify-otp` / `reset-password` qua Telegram Bot), Slide 7 (phiếu chỉ định & kết quả CLS), Slide 11 (biểu mẫu động + `medrec01`/`08`/`10`) và toàn bộ UI tương ứng trên frontend. Kết quả xác minh: backend **300/300**, frontend **98/98**, lint backend/frontend sạch, `vite build` sạch, `db:verify` khớp **62 bảng / 663 cột / 6 view**.
+- Checkpoint 14/12/2026 (đợt 1): sau khi hoàn thiện nâng cấp không sửa DB + siết chặt kiểm toán Phase 3: backend **284/284**, frontend **83/83**, lint sạch, `vite build` sạch, 5 luồng browser synthetic PASS, `db:verify` đạt (`46` bảng, `527` cột).
+- Checkpoint 14/12/2026 (đợt 2 — DB 62 bảng / 663 cột): bổ sung `medrec14` (`fn_huy_ho_so`), Slide 10 (thông báo & thiết bị), Slide 2 (OTP Telegram), Slide 7 (phiếu chỉ định CLS), Slide 11 (biểu mẫu động `PHAN_LOAI`/`KHAO_SAT`) và UI tương ứng: backend **300/300**, frontend **98/98**, `db:verify` khớp **62 bảng / 663 cột / 6 view**.
+- **Checkpoint hiện tại (16/12/2026 — DB 62 bảng / 671 cột & UI Clinical Precision)**: hoàn thiện toàn bộ 8 cột/quan hệ mới và các API còn lại trên Slide 1–11 (gắn phòng vào khoa `phongkham.ma_khoa_phong`, phân công nhân sự `PUT /admin/users/:id/assign`, hồ sơ `/profile` v2 + avatar nhị phân `nguoi.duong_dan_anh_dai_dien`, mẫu bệnh án `BENH_AN` `RIENG_TU`/`CONG_KHAI` + sao chép `fn_sao_chep_mau_cong_khai`, bác sĩ chốt phân loại `medrec02`, hồ sơ tùy chỉnh `TUY_CHINH` `medrec03`/`08`/`10` gắn `visit_id`, tự động sinh thông báo `thongbao`, metadata tệp `category`/`description`, đánh giá UAS7 bác sĩ `danhgiamucdohoatdongbenh`, adapter AI `POST /ai/predict/image` và nâng cấp toàn bộ giao diện Web **Clinical Precision**). Kết quả nghiệm thu:
+  - Backend unit/integration: **318/318 PASS**, `npm run lint` sạch (`0` lỗi).
+  - Frontend unit/render/build: **105/105 PASS**, `npm run lint` sạch (`0` lỗi), `vite build` sạch (**173 modules**).
+  - Browser synthetic workflows: **5/5 PASS** (`CAP`, `MAN`, `PATIENT`, `RECOVERY`, `CONSULTATION`).
+  - `npm --prefix backend run db:verify` (READ ONLY): `ok: true`, `columnsMatch: true` (**62 bảng / 671 cột**).
+  - Kiểm thử E2E HTTP thật trên PostgreSQL dùng chung (bọc giao dịch/savepoint và rollback sạch 100%): **82/82 bước PASS** (`zeroResidualRowsVerified: true` trên 14 bảng lõi) + **4 pha chạy trực quan trên trình duyệt** (`admin_demo` → `bn_hoa_demo` → `bs_bao_demo` → `bn_hoa_demo`).
 
 ## Hướng dẫn test Quên mật khẩu (OTP qua Telegram)
 

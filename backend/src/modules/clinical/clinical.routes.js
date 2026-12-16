@@ -48,7 +48,12 @@ function createClinicalRouter({ pool, authenticate, authorize, patientSignupRole
   get('/patients/:id/uas', 'uas.read', (req) => service.uas(req.auth, identifier(req.params.id), pagination(req.query)));
   get('/patients/:id/uas-cycles', 'uas.read', (req) => service.uasCycles(req.auth, identifier(req.params.id), pagination(req.query)));
   for (const kind of ['branches', 'departments', 'rooms']) {
-    get(`/facilities/${kind}`, 'facilities.read', (req) => service.facilities(req.auth, kind, pagination(req.query)));
+    get(`/facilities/${kind}`, 'facilities.read', (req) => {
+      const filters = kind === 'rooms' && req.query.department_id !== undefined && req.query.department_id !== ''
+        ? { departmentId: identifier(req.query.department_id) }
+        : undefined;
+      return service.facilities(req.auth, kind, pagination(req.query), filters);
+    });
   }
   get('/medical-records', 'records.read', (req) => service.records(req.auth, pagination(req.query)));
   get('/medical-records/:id', 'records.read', (req) => service.record(req.auth, identifier(req.params.id)));
@@ -106,6 +111,10 @@ function createClinicalRouter({ pool, authenticate, authorize, patientSignupRole
   router.patch('/medical-records/:id/visits/:visitId/prescriptions/:prescriptionId/cancel', authorize('records.write'), write.cancelPrescription);
   router.post('/medical-records/:id/visits/:visitId/proms', authorize('records.write'), async (req, res) => {
     const data = await chronicScales.addProms(req.auth, req.params.id, req.params.visitId, req.body);
+    res.status(201).json({ code: '1000', message: 'OK', data });
+  });
+  router.post('/medical-records/:id/visits/:visitId/uas-assessments', authorize('records.write'), async (req, res) => {
+    const data = await chronicScales.addUasAssessment(req.auth, req.params.id, req.params.visitId, req.body);
     res.status(201).json({ code: '1000', message: 'OK', data });
   });
   router.post('/medical-records/:id/visits/:visitId/provocation-tests', authorize('records.write'), async (req, res) => {

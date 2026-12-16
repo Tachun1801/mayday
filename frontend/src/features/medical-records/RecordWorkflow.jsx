@@ -148,7 +148,7 @@ export function RecordWorkflow({ record, onChanged }) {
     )}
     {action.status === 'completed' && (
       <label htmlFor={`wf-instructions-${record.ma_ho_so}`}>
-        Lời dặn kết luận khi chốt hồ sơ (tùy chọn — lưu qua PUT /medical_records/:id)
+        Lời dặn kết luận khi chốt hồ sơ (tùy chọn)
         <textarea id={`wf-instructions-${record.ma_ho_so}`} name="instructions" maxLength={8000} disabled={isBusy || requiresReload} placeholder="Nhập dặn dò điều trị / tái khám trước khi chốt…" />
       </label>
     )}

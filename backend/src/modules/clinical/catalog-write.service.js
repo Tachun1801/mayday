@@ -16,9 +16,14 @@ function createCatalogWriteService(pool) {
     const input = {};
     if (kind === 'drugs' && id === null) input.ma_thuoc = text(body.ma_thuoc, 50, true);
     for (const [field, [max, required]] of Object.entries(definition.fields)) {
-      if (id !== null && !Object.hasOwn(body, field)) continue;
+      if (!Object.hasOwn(body, field) && (id !== null || !required)) continue;
       if (max === 'boolean') { if (typeof body[field] !== 'boolean') throw invalid(); input[field] = body[field]; }
-      else input[field] = text(body[field], max, required);
+      else if (max === 'identifier') {
+        const raw = body[field];
+        if (raw === null) input[field] = null;
+        else if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) input[field] = String(raw);
+        else input[field] = identifier(raw);
+      } else input[field] = text(body[field], max, required);
     }
     if (kind === 'drugs' && input.nhom_dieu_tri != null && !drugGroups.includes(input.nhom_dieu_tri)) throw invalid();
     if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');

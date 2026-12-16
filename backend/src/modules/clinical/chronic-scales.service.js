@@ -12,6 +12,7 @@ const {
   validateDailyAasInput,
   validateProvocationInput,
   validateRedFlagScreeningInput,
+  validateUasAssessmentInput,
   invalidOtherCause,
 } = require('./chronic-scales.validation');
 const repository = require('./chronic-scales.repository');
@@ -65,6 +66,19 @@ function createChronicScalesService(pool, { today = scoreDate } = {}) {
         const scope = await lockAssignedManVisit(client, principal, recordId, visitId);
         const created = await repository.insertProms(client, scope.visitId, input);
         return { prom_id: created.prom_id, record_id: scope.recordId, visit_id: scope.visitId };
+      });
+    },
+
+    async addUasAssessment(principal, recordId, visitId, body) {
+      if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
+      const assessorId = identifier(String(principal.person_id || principal.staff_id));
+      identifier(recordId);
+      identifier(visitId);
+      const input = validateUasAssessmentInput(body);
+      return inTx(async (client) => {
+        const scope = await lockAssignedManVisit(client, principal, recordId, visitId);
+        const created = await repository.insertUasAssessment(client, scope.visitId, assessorId, input);
+        return { assessment_id: created.assessment_id, record_id: scope.recordId, visit_id: scope.visitId };
       });
     },
 

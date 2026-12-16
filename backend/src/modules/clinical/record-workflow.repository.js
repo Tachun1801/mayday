@@ -1,6 +1,6 @@
 async function lockAssignedRecord(client, recordId, staffId) {
   const { rows } = await client.query(`SELECT h.ma_ho_so::text AS id, h.trang_thai AS status,
-    h.loai_benh_an, h.ma_benh_nhan::text AS patient_id
+    h.loai_benh_an, h.ma_mau_ban_dau::text AS initial_template_id, h.ma_benh_nhan::text AS patient_id
     FROM public.hosobenhan h
     WHERE h.ma_ho_so = $1 AND EXISTS (
       SELECT 1 FROM public.phienkham v

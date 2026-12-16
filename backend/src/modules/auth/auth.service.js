@@ -39,8 +39,12 @@ function safeUserInfo(account, actionPermissions = {}) {
     gender: account.gender ?? null,
     role_id: id(account.role_id),
     branch_id: id(account.branch_id),
+    department_id: id(account.department_id),
+    room_id: id(account.room_id),
     staff_id: id(account.staff_id),
     patient_id: id(account.patient_id),
+    has_avatar: Boolean(account.avatar_path),
+    avatar_url: account.avatar_path && account.account_id ? `/api/v1/users/${account.account_id}/avatar` : null,
     permissions,
     allowed_actions: resolveAllowedActions(permissions, actionPermissions),
   };

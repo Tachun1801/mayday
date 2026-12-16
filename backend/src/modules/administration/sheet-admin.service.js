@@ -7,10 +7,35 @@ const { present } = require('../auth/profile.service');
 
 const GENDER_OUT = { Nam: 'male', Nu: 'female' };
 const basic = (row) => ({ user_id: row.user_id, full_name: row.full_name, phone: row.phone, role_id: row.role_id, is_active: row.is_active ? 1 : 0, user_type: row.user_type });
-const staffDetail = (row) => ({
-  ...basic(row), user_type: 'staff', username: row.username, gender: GENDER_OUT[row.gender] ?? null,
-  year_of_birth: row.birth_date ? Number(row.birth_date.slice(0, 4)) : null, branch_id: row.branch_id,
-});
+const staffDetail = (row) => {
+  const hasAvatar = Boolean(row.avatar_path);
+  return {
+    ...basic(row),
+    user_type: 'staff',
+    role_name: row.role_name ?? null,
+    role_display_name: row.role_display_name ?? null,
+    username: row.username,
+    gender: GENDER_OUT[row.gender] ?? null,
+    year_of_birth: row.birth_date ? Number(row.birth_date.slice(0, 4)) : null,
+    has_avatar: hasAvatar,
+    avatar_url: hasAvatar && row.user_id ? `/api/v1/users/${row.user_id}/avatar` : null,
+    branch_id: row.branch_id,
+    branch_name: row.branch_name ?? null,
+    department_id: row.department_id ?? null,
+    department_name: row.department_name ?? null,
+    room_id: row.room_id ?? null,
+    room_name: row.room_name ?? null,
+    patient_info: null,
+    staff_info: {
+      branch_id: row.branch_id ?? null,
+      branch_name: row.branch_name ?? null,
+      department_id: row.department_id ?? null,
+      department_name: row.department_name ?? null,
+      room_id: row.room_id ?? null,
+      room_name: row.room_name ?? null,
+    },
+  };
+};
 function page(query) {
   const pageText = query.page ?? '1', limitText = query.limit ?? '20';
   if (typeof pageText !== 'string' || !/^[1-9]\d*$/.test(pageText) || typeof limitText !== 'string' || !/^[1-9]\d*$/.test(limitText)) throw new HttpError(400, '2003', 'Invalid pagination');

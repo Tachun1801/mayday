@@ -11,8 +11,9 @@ Từ backend chạy `npm test` (node:test), `npm run lint`; chạy riêng bằng
 - Clinical/intake/first-contact/workflow/UAS/lesions: scope, allowlists theo DDL, subtype, duplicate, rollback và queued-lock race doubles.
 - Administration/catalog: branch, subset grant, self-lockout và transaction.
 - Media: ảnh tổng hợp, transport giả, private metadata/binary, compensation và ambiguous COMMIT.
-- Adapter theo slide/Sheet (`sheet-admin`, `sheet-records`, `sheet-uas`, `sheet-prescriptions`, `sheet-media`, `sheet-media-upload`, `sheet-lesions`): pool và kho ảnh giả; mã lỗi theo bảng chi tiết, trường bị từ chối, quyền `3105`/`3106`, RESTRICT trả `409/2003`, multipart (`multer`) và giới hạn đồng thời dùng chung.
-- DB check/verify/patient-access: CLI bằng fake pool; parser DDL không dùng phần dữ liệu dump.
+- Adapter theo slide/Sheet (`sheet-admin`, `sheet-records`, `sheet-uas`, `sheet-prescriptions`, `sheet-media`, `sheet-media-upload`, `sheet-lesions`, `sheet-labs`): pool và kho ảnh giả; mã lỗi theo bảng chi tiết, trường bị từ chối, quyền `3105`/`3106`, RESTRICT trả `409/2003`, multipart (`multer`) và giới hạn đồng thời dùng chung.
+- Mở rộng 62 bảng / 671 cột (`otp-password-recovery`, `notifications`, `forms`, `forms-benh-an`, `custom-records-classify`, `topology-assign`, `profile-avatar`, `clinical-extras-ai`): OTP Telegram, thông báo & tự sinh thông báo, biểu mẫu động `PHAN_LOAI`/`KHAO_SAT`/`BENH_AN` (`RIENG_TU`/`CONG_KHAI` + `copy`), phân loại `medrec01`/`02` & bệnh án `TUY_CHINH` theo `visit_id`, phân công khoa/phòng, avatar nhị phân, đánh giá UAS7 bác sĩ và proxy AI `/ai/predict/image`.
+- DB check/verify/patient-access: CLI bằng fake pool; parser DDL khớp 62 bảng / 671 cột, không dùng phần dữ liệu dump.
 - Deployment: production/local host/port, CORS allowlist/preflight (JSON/Bearer/media), auth401/error headers, proxy trust và IP login limiter bằng HTTP loopback; không DB/provider thật.
 
 Mock lock/transaction không thay nghiệm thu PostgreSQL constraint/concurrency thật. Browser acceptance nằm ở frontend và dùng API tổng hợp.

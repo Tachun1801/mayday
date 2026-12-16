@@ -1,6 +1,8 @@
 import { useId, useState } from 'react'
 import { DeferredDetails } from '../../shared/ui/DeferredDetails.jsx'
 import { DataTable, FieldDetails, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
+import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { useMutation } from '../../shared/use-mutation.js'
 import { useResource } from '../../shared/use-resource.js'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
@@ -224,6 +226,105 @@ export function ChronicScalesSummary({ recordPath, refreshKey = 0 }) {
   </DeferredDetails>
 }
 
+export function UasAssessmentEntryForm({ path, recordPath, reload, recovery = null }) {
+  const id = useId()
+  const [error, setError] = useState('')
+  const mutation = useMutation(`${path}/uas-assessments`, 'POST', reload, { recovery, kind: 'create' })
+
+  function parseOptionalInt(raw, min, max, label) {
+    const text = String(raw ?? '').trim()
+    if (!text) return null
+    if (!/^\d+$/.test(text)) throw new Error(`${label} phải là số nguyên từ ${min} đến ${max}.`)
+    const num = Number(text)
+    if (num < min || num > max) throw new Error(`${label} phải nằm trong khoảng ${min}..${max}.`)
+    return num
+  }
+
+  function submit(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    let payload
+    try {
+      payload = {
+        du_du_lieu_7_ngay: form.get('du_du_lieu_7_ngay') === 'true',
+        hss7_san_phu_dung_thuoc_deu: parseOptionalInt(form.get('hss7_san_phu_dung_thuoc_deu'), 0, 21, 'HSS7 dùng thuốc đều'),
+        iss7_ngua_dung_thuoc_deu: parseOptionalInt(form.get('iss7_ngua_dung_thuoc_deu'), 0, 21, 'ISS7 dùng thuốc đều'),
+        uas7_tong_dung_thuoc_deu: parseOptionalInt(form.get('uas7_tong_dung_thuoc_deu'), 0, 42, 'UAS7 tổng dùng thuốc đều'),
+        hss7_san_phu_khong_dung_thuoc: parseOptionalInt(form.get('hss7_san_phu_khong_dung_thuoc'), 0, 21, 'HSS7 không dùng thuốc'),
+        iss7_ngua_khong_dung_thuoc: parseOptionalInt(form.get('iss7_ngua_khong_dung_thuoc'), 0, 21, 'ISS7 không dùng thuốc'),
+        uas7_tong_khong_dung_thuoc: parseOptionalInt(form.get('uas7_tong_khong_dung_thuoc'), 0, 42, 'UAS7 tổng không dùng thuốc'),
+        hss7_san_phu_dung_thuoc_khong_deu: parseOptionalInt(form.get('hss7_san_phu_dung_thuoc_khong_deu'), 0, 21, 'HSS7 dùng thuốc không đều'),
+        iss7_ngua_dung_thuoc_khong_deu: parseOptionalInt(form.get('iss7_ngua_dung_thuoc_khong_deu'), 0, 21, 'ISS7 dùng thuốc không đều'),
+        uas7_tong_dung_thuoc_khong_deu: parseOptionalInt(form.get('uas7_tong_dung_thuoc_khong_deu'), 0, 42, 'UAS7 tổng dùng thuốc không đều'),
+        ghi_chu: String(form.get('ghi_chu') || '').trim() || null,
+      }
+      const hasAny = Object.entries(payload).some(([k, v]) => k !== 'du_du_lieu_7_ngay' && v !== null)
+      if (!hasAny) throw new Error('Vui lòng nhập ít nhất một chỉ số UAS7/HSS7/ISS7 hoặc nhận xét lâm sàng.')
+    } catch (err) {
+      setError(err.message)
+      return
+    }
+    setError('')
+    mutation.save(payload)
+  }
+
+  return (
+    <details>
+      <summary>Ghi nhận đánh giá mức độ hoạt động bệnh UAS7 (mạn)</summary>
+      <form key={mutation.recovery.generation} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+        <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+          <legend>Đánh giá mức độ hoạt động bệnh UAS7</legend>
+          <label htmlFor={`${id}-full7`}>Đủ dữ liệu 7 ngày
+            <select id={`${id}-full7`} name="du_du_lieu_7_ngay" defaultValue="true">
+              <option value="true">Có (đủ 7/7 ngày)</option>
+              <option value="false">Chưa đủ 7 ngày</option>
+            </select>
+          </label>
+          <label htmlFor={`${id}-hss-reg`}>HSS7 · Sẩn phù khi dùng thuốc đều (0..21)
+            <input id={`${id}-hss-reg`} name="hss7_san_phu_dung_thuoc_deu" type="number" min="0" max="21" />
+          </label>
+          <label htmlFor={`${id}-iss-reg`}>ISS7 · Ngứa khi dùng thuốc đều (0..21)
+            <input id={`${id}-iss-reg`} name="iss7_ngua_dung_thuoc_deu" type="number" min="0" max="21" />
+          </label>
+          <label htmlFor={`${id}-uas-reg`}>UAS7 tổng · Dùng thuốc đều (0..42)
+            <input id={`${id}-uas-reg`} name="uas7_tong_dung_thuoc_deu" type="number" min="0" max="42" />
+          </label>
+          <label htmlFor={`${id}-hss-no`}>HSS7 · Không dùng thuốc (0..21)
+            <input id={`${id}-hss-no`} name="hss7_san_phu_khong_dung_thuoc" type="number" min="0" max="21" />
+          </label>
+          <label htmlFor={`${id}-iss-no`}>ISS7 · Không dùng thuốc (0..21)
+            <input id={`${id}-iss-no`} name="iss7_ngua_khong_dung_thuoc" type="number" min="0" max="21" />
+          </label>
+          <label htmlFor={`${id}-uas-no`}>UAS7 tổng · Không dùng thuốc (0..42)
+            <input id={`${id}-uas-no`} name="uas7_tong_khong_dung_thuoc" type="number" min="0" max="42" />
+          </label>
+          <label htmlFor={`${id}-hss-irr`}>HSS7 · Dùng thuốc không đều (0..21)
+            <input id={`${id}-hss-irr`} name="hss7_san_phu_dung_thuoc_khong_deu" type="number" min="0" max="21" />
+          </label>
+          <label htmlFor={`${id}-iss-irr`}>ISS7 · Dùng thuốc không đều (0..21)
+            <input id={`${id}-iss-irr`} name="iss7_ngua_dung_thuoc_khong_deu" type="number" min="0" max="21" />
+          </label>
+          <label htmlFor={`${id}-uas-irr`}>UAS7 tổng · Dùng thuốc không đều (0..42)
+            <input id={`${id}-uas-irr`} name="uas7_tong_dung_thuoc_khong_deu" type="number" min="0" max="42" />
+          </label>
+          <label htmlFor={`${id}-note`}>Nhận xét / ghi chú lâm sàng
+            <textarea id={`${id}-note`} name="ghi_chu" rows={2} maxLength={4000} />
+          </label>
+          <button type="submit">{mutation.pending ? 'Đang lưu…' : 'Lưu đánh giá UAS7'}</button>
+        </fieldset>
+        {error && <p role="alert" className="error">{error}</p>}
+        <MutationStatus mutation={mutation} reload={reload} readback={{
+          path: `${recordPath}/uas-assessments`,
+          paginated: true,
+          mode: 'create',
+          idField: 'ma_danh_gia_hoat_dong',
+          columns: [['ma_danh_gia_hoat_dong', 'Mã đánh giá'], ['ma_phien_kham_man', 'Mã phiên khám'], ['thoi_diem_danh_gia', 'Thời điểm']],
+        }} />
+      </form>
+    </details>
+  )
+}
+
 export function UasRecordSummary({ recordPath }) {
   return <DeferredDetails summary="Theo dõi UAS7 đã lưu (chỉ đọc)">
     <p>Chỉ hiển thị dữ liệu chu kỳ và đánh giá đã lưu thuộc phạm vi hồ sơ này; hệ thống không tự tính tổng tuần hoặc diễn giải lâm sàng.</p>
@@ -269,9 +370,11 @@ export function UasWeeklySeverityCard({ patientId, refreshKey = 0 }) {
   const severityClass = weekScoreNum >= 16 ? 'badge badge-severity-high' : weekScoreNum >= 7 ? 'badge badge-severity-mid' : 'badge badge-severity-low'
   return <section aria-label="Tổng hợp mức độ UAS7 7 ngày">
     <h2>Tổng hợp mức độ UAS7 7 ngày {state.data?.severity_label && <span className={severityClass}>{state.data.severity_label}</span>}</h2>
-    <p><small>Phạm vi toàn viện theo Google Sheet (chỉ tính các ngày có trạng thái <code>HOP_LE</code>).</small></p>
-    <label htmlFor={`${id}-start`}>Từ ngày (bỏ trống = 7 ngày gần nhất)<input id={`${id}-start`} name="uas_week_start_date" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
-    {startDate && <button type="button" className="secondary" onClick={() => setStartDate('')}>Về 7 ngày gần nhất</button>}
+    <p><small>Tổng hợp từ các ngày chấm điểm hợp lệ trong cửa sổ 7 ngày.</small></p>
+    <div className="filters">
+      <label htmlFor={`${id}-start`}>Từ ngày (bỏ trống = 7 ngày gần nhất)<input id={`${id}-start`} name="uas_week_start_date" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
+      {startDate && <button type="button" className="secondary" onClick={() => setStartDate('')}>Về 7 ngày gần nhất</button>}
+    </div>
     <ResourceState {...state} />
     {!state.loading && !state.error && state.data && typeof state.data === 'object' && <>
       <FieldDetails record={state.data} fields={weeklySeverityFields} />

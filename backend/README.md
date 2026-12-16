@@ -1,6 +1,6 @@
 # Backend
 
-**Quy tắc owner hiện hành (08/12 & 14/12/2026):** Bản DB riêng đã được gỡ khỏi dự án; backend kết nối trực tiếp PostgreSQL dùng chung (`46` bảng / `527` cột khớp [mayday.sql](../doc/mayday.sql)). Được phép ghi dữ liệu nghiệp vụ/test khi bật tường minh `DATABASE_WRITE_ENABLED=true`, nhưng **tuyệt đối không thay đổi cấu trúc/schema** (không DDL, migration, seed, `GRANT`/`REVOKE` hay dựng DB thay thế).
+**Quy tắc owner hiện hành (cập nhật 16/12/2026):** Bản DB riêng đã được gỡ khỏi dự án; backend kết nối trực tiếp PostgreSQL dùng chung (**`62` bảng / `671` cột / `6` view** khớp `100%` với [mayday.sql](../doc/mayday.sql) qua `npm run db:verify`). Được phép ghi dữ liệu nghiệp vụ/test khi bật tường minh `DATABASE_WRITE_ENABLED=true`, nhưng **tuyệt đối không thay đổi cấu trúc/schema** (không DDL, migration, seed, `GRANT`/`REVOKE` hay dựng DB thay thế).
 
 Mặc định trong mã nguồn và `.env.example`, HTTP API chạy ở chế độ **chỉ đọc** (`DATABASE_WRITE_ENABLED=false`): chỉ GET/HEAD/OPTIONS, `POST /api/v1/patients/first-contact/lookup` và 3 route phiên `/auth/login`, `/auth/refresh-token`, `/auth/logout` (chỉ ghi bảng phiên qua hàm DB) đi tiếp; mọi mutation nghiệp vụ khác bị chặn `403` (`1009`) trước khi chạm DB/provider. Cờ này chỉ là lớp chắn tầng HTTP, không cách ly dữ liệu giữa các nhóm hoặc hạn chế SQL client khác.
 

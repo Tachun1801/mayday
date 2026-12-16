@@ -98,12 +98,9 @@ test('list validates the status filter, hides cancelled by default, and allows e
   assert.doesNotMatch(minOnly.sql, /n\.ngay_sinh < make_date/);
 });
 
-test('POST /medical_records is not offered (template_id has no storage)', async (t) => {
-  const server = setup().app.listen(0, '127.0.0.1');
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  await once(server, 'listening');
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/medical_records`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  assert.equal(response.status, 404);
+test('POST /medical_records validates required template_id (2001 -> 1002)', async (t) => {
+  const call = await serve(t, setup().app);
+  assert.deepEqual(pair(await call('POST', '/medical_records', {})), [400, pc('2001')]);
 });
 
 test('accept: pending only, one winner, completed/cancelled and already-accepted use 4004/4005', async (t) => {

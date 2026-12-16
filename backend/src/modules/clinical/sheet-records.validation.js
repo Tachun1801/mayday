@@ -1,7 +1,10 @@
 const { HttpError } = require('../../shared/errors');
+const { isBigintId } = require('../../shared/ids');
+const { parseAnswersMap } = require('../forms/forms.validation');
 
 const invalid = (message = 'Invalid parameter value', code = '2003') => new HttpError(400, code, message);
 const RECORD_STATUSES = ['pending', 'in_progress', 'completed', 'cancelled'];
+const TEMPLATE_CODE_RE = /^[A-Z0-9_]{1,50}$/;
 
 function object(body, allowed) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Request body invalid', '2007');
@@ -49,4 +52,67 @@ function removeInput(body) {
   return { reason: reasonText(body.reason) };
 }
 
-module.exports = { invalid, object, patientSearchFilters, listStatus, closeInput, removeInput };
+function createRecordInput(body) {
+  object(body, [
+    'patient_id',
+    'template_id', 'ma_mau',
+    'room_id', 'ma_phong_kham',
+    'classification_form_id',
+    'answers',
+  ]);
+  const rawPatient = body.patient_id;
+  let patientId = null;
+  if (rawPatient !== undefined && rawPatient !== null && rawPatient !== '') {
+    const p = String(rawPatient).trim();
+    if (!isBigintId(p)) throw invalid();
+    patientId = p;
+  }
+
+  const rawTemplate = body.template_id ?? body.ma_mau;
+  if (rawTemplate === undefined || rawTemplate === null || rawTemplate === '') {
+    throw invalid('Missing required parameter', '2001');
+  }
+  const templateText = String(rawTemplate).trim();
+  let templateRef;
+  if (isBigintId(templateText)) {
+    templateRef = { by: 'id', value: templateText };
+  } else {
+    const upper = templateText.toUpperCase();
+    if (upper === 'CAP' || upper === 'MAN') {
+      templateRef = { by: 'builtin', value: upper };
+    } else if (TEMPLATE_CODE_RE.test(upper)) {
+      templateRef = { by: 'code', value: upper };
+    } else {
+      throw invalid();
+    }
+  }
+
+  const rawRoom = body.room_id ?? body.ma_phong_kham;
+  let roomId = null;
+  if (rawRoom !== undefined && rawRoom !== null && rawRoom !== '') {
+    const r = String(rawRoom).trim();
+    if (!isBigintId(r)) throw invalid();
+    roomId = r;
+  }
+
+  const rawClassForm = body.classification_form_id;
+  let classificationFormId = null;
+  if (rawClassForm !== undefined && rawClassForm !== null && rawClassForm !== '') {
+    const cf = String(rawClassForm).trim();
+    if (!isBigintId(cf)) throw invalid();
+    classificationFormId = cf;
+  }
+
+  let answersMap = null;
+  if (body.answers !== undefined && body.answers !== null) {
+    const isEmptyArray = Array.isArray(body.answers) && body.answers.length === 0;
+    const isEmptyObject = typeof body.answers === 'object' && !Array.isArray(body.answers) && Object.keys(body.answers).length === 0;
+    if (!isEmptyArray && !isEmptyObject) {
+      answersMap = parseAnswersMap(body.answers, { emptyCode: '2001' });
+    }
+  }
+
+  return { patientId, templateRef, roomId, classificationFormId, answersMap };
+}
+
+module.exports = { invalid, object, patientSearchFilters, listStatus, closeInput, removeInput, createRecordInput };

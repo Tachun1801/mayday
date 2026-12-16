@@ -39,17 +39,65 @@ function validatePatch(input) {
 
 const genderOut = (value) => (value === 'Nam' ? 'male' : value === 'Nu' ? 'female' : null);
 function present(principal, row) {
+  const yearOfBirth = row.birth_date ? Number(row.birth_date.slice(0, 4)) : null;
+  const isPatient = Boolean(principal.patient_id);
+  const isStaff = Boolean(principal.staff_id || row.branch_id);
+  const userType = isStaff && !isPatient ? 'staff' : isPatient ? 'patient' : 'staff';
+  const hasAvatar = Boolean(row.avatar_path);
+  const avatarUrl = hasAvatar && principal.account_id ? `/api/v1/users/${principal.account_id}/avatar` : null;
+  const firstVisit = row.first_visit instanceof Date ? row.first_visit.toISOString() : row.first_visit ?? null;
+
   const out = {
-    user_id: principal.account_id, full_name: row.full_name, phone: row.phone, role_id: principal.role_id, gender: genderOut(row.gender),
-    year_of_birth: row.birth_date ? Number(row.birth_date.slice(0, 4)) : null,
-    hamlet_address: row.hamlet_address, commune_address: row.commune_address, city_address: row.city_address,
+    user_id: principal.account_id,
+    full_name: row.full_name,
+    phone: row.phone,
+    role_id: principal.role_id,
+    role_name: row.role_name ?? null,
+    role_display_name: row.role_display_name ?? null,
+    user_type: userType,
+    is_active: row.is_active === false ? '0' : '1',
+    has_avatar: hasAvatar,
+    avatar_url: avatarUrl,
+    gender: genderOut(row.gender),
+    year_of_birth: yearOfBirth,
+    hamlet_address: row.hamlet_address ?? null,
+    commune_address: row.commune_address ?? null,
+    city_address: row.city_address ?? null,
+    patient_info: isPatient ? {
+      year_of_birth: yearOfBirth === null ? null : String(yearOfBirth),
+      career: row.career ?? null,
+      ethnic: row.ethnic ?? null,
+      hamlet_address: row.hamlet_address ?? null,
+      commune_address: row.commune_address ?? null,
+      city_address: row.city_address ?? null,
+      health_insurance_number: row.health_insurance_number ?? null,
+      health_insurance_validate: row.health_insurance_validate ?? null,
+      next_of_kin_name: row.next_of_kin_name ?? null,
+      next_of_kin_phone: row.next_of_kin_phone ?? null,
+      first_visit: firstVisit,
+      outpatient_start_date: row.outpatient_start_date ?? null,
+      outpatient_end_date: row.outpatient_end_date ?? null,
+    } : null,
+    staff_info: isStaff ? {
+      branch_id: row.branch_id ?? (principal.branch_id ? String(principal.branch_id) : null),
+      branch_name: row.branch_name ?? null,
+      department_id: row.department_id ?? null,
+      department_name: row.department_name ?? null,
+      room_id: row.room_id ?? null,
+      room_name: row.room_name ?? null,
+    } : null,
   };
-  if (principal.patient_id) {
+  if (isPatient) {
     Object.assign(out, {
-      career: row.career, ethnic: row.ethnic, health_insurance_number: row.health_insurance_number,
-      health_insurance_validate: row.health_insurance_validate, next_of_kin_name: row.next_of_kin_name,
-      next_of_kin_phone: row.next_of_kin_phone,
-      first_visit: row.first_visit instanceof Date ? row.first_visit.toISOString() : row.first_visit ?? null,
+      career: row.career ?? null,
+      ethnic: row.ethnic ?? null,
+      health_insurance_number: row.health_insurance_number ?? null,
+      health_insurance_validate: row.health_insurance_validate ?? null,
+      next_of_kin_name: row.next_of_kin_name ?? null,
+      next_of_kin_phone: row.next_of_kin_phone ?? null,
+      first_visit: firstVisit,
+      outpatient_start_date: row.outpatient_start_date ?? null,
+      outpatient_end_date: row.outpatient_end_date ?? null,
     });
   }
   return out;

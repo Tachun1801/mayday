@@ -61,10 +61,12 @@ export function AccountSessionsPanel({ accountId }) {
     <ResourceState {...state} />
     {!state.loading && !state.error && <>
       {items.length > 0 && (confirmTarget === 'all' ? (
-        <div role="status">
-          <span>Xác nhận thu hồi toàn bộ phiên đang hiệu lực của tài khoản #{accountId}? </span>
-          <button type="button" disabled={pending} onClick={() => executeRevoke(basePath)}>{pending ? 'Đang thu hồi…' : 'Xác nhận thu hồi tất cả'}</button>
-          <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget(null)}>Hủy</button>
+        <div role="status" className="confirm-inline-box">
+          <span>Xác nhận thu hồi toàn bộ phiên đang hiệu lực của tài khoản #{accountId}?</span>
+          <div className="confirm-actions-row">
+            <button type="button" className="danger" disabled={pending} onClick={() => executeRevoke(basePath)}>{pending ? 'Đang thu hồi…' : 'Xác nhận thu hồi tất cả'}</button>
+            <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget(null)}>Hủy</button>
+          </div>
         </div>
       ) : (
         <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget('all')}>Thu hồi tất cả phiên</button>
@@ -81,12 +83,14 @@ export function AccountSessionsPanel({ accountId }) {
           ['expires_at', 'Hết hạn'],
         ]}
         renderDetails={(row) => confirmTarget === row.session_id ? (
-          <div role="status">
-            <span>Xác nhận thu hồi phiên #{row.session_id}? </span>
-            <button type="button" disabled={pending} onClick={() => executeRevoke(`${basePath}/${encodeURIComponent(row.session_id)}`)}>
-              {pending ? 'Đang thu hồi…' : 'Xác nhận thu hồi phiên'}
-            </button>
-            <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget(null)}>Hủy</button>
+          <div role="status" className="confirm-inline-box">
+            <span>Xác nhận thu hồi phiên #{row.session_id}?</span>
+            <div className="confirm-actions-row">
+              <button type="button" className="danger" disabled={pending} onClick={() => executeRevoke(`${basePath}/${encodeURIComponent(row.session_id)}`)}>
+                {pending ? 'Đang thu hồi…' : 'Xác nhận thu hồi phiên'}
+              </button>
+              <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget(null)}>Hủy</button>
+            </div>
           </div>
         ) : (
           <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget(row.session_id)}>
