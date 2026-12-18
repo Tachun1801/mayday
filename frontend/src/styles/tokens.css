@@ -1,59 +1,61 @@
 :root {
   color-scheme: light;
 
-  /* 1. Primitive Palette — Clinical Navy & Medical Teal */
-  --dm-teal-900: #133554;
-  --dm-teal-800: #183f63;
-  --dm-teal-700: #1f4e79;
-  --dm-teal-600: #2a66a0;
-  --dm-teal-200: #b9cde2;
-  --dm-teal-100: #d4e5f7;
-  --dm-teal-50: #eaf2fb;
+  /* 1. Primitive Palette — Botanical Emerald & Warm Ivory */
+  --dm-teal-900: #083d30;
+  --dm-teal-800: #0b5643;
+  --dm-teal-700: #0f6e56;
+  --dm-teal-600: #16866a;
+  --dm-teal-200: #a7ddd0;
+  --dm-teal-100: #ccece3;
+  --dm-teal-50: #e6f5f0;
 
-  --dm-accent: #0e7c72;
-  --dm-accent-soft: #e4f5f2;
-  --dm-portal-topbar: #0e6f66;
+  --dm-accent: #1d6f8a;
+  --dm-accent-soft: #e5f3f7;
+  --dm-portal-topbar: #1d6f8a;
+  --dm-portal-soft: #e5f3f7;
+  --dm-portal-border: #a8d4e2;
 
-  --dm-sage-50: #f2f6f5;
-  --dm-sage-100: #e8f1ef;
-  --dm-sage-200: #cde0dc;
+  --dm-sage-50: #f3f8fa;
+  --dm-sage-100: #e5f0f4;
+  --dm-sage-200: #c6dce4;
 
-  --dm-ink-900: #18212b;
-  --dm-ink-700: #3c4855;
-  --dm-ink-500: #5c6875;
-  --dm-ink-400: #788492;
+  --dm-ink-900: #142620;
+  --dm-ink-700: #3e524b;
+  --dm-ink-500: #556962;
+  --dm-ink-400: #6f827b;
 
-  --dm-slate-50: #f8fafc;
-  --dm-slate-100: #f2f4f7;
-  --dm-slate-200: #e1e6ed;
-  --dm-slate-300: #cfd6df;
-  --dm-slate-500: #9aa6b3;
+  --dm-slate-50: #f9fbfa;
+  --dm-slate-100: #f6f8f7;
+  --dm-slate-200: #dce4e0;
+  --dm-slate-300: #c5d2cc;
+  --dm-slate-500: #93a39c;
 
   /* 2. Semantic Tokens */
-  --dm-primary: #1f4e79;
-  --dm-primary-hover: #183f63;
+  --dm-primary: #0f6e56;
+  --dm-primary-hover: #0b5643;
   --dm-on-primary: #ffffff;
-  --dm-primary-soft: #eaf2fb;
-  --dm-primary-soft-hover: #d4e5f7;
-  --dm-primary-border: #b9cde2;
+  --dm-primary-soft: #e6f5f0;
+  --dm-primary-soft-hover: #ccece3;
+  --dm-primary-border: #a7ddd0;
 
-  --dm-bg: #f2f4f7;
-  --dm-portal-bg: #f2f6f5;
+  --dm-bg: #f6f8f7;
+  --dm-portal-bg: #f3f8fa;
   --dm-surface: #ffffff;
-  --dm-surface-subtle: #f8fafc;
+  --dm-surface-subtle: #f9fbfa;
   --dm-sidebar-bg: #ffffff;
   --dm-portal-sidebar-bg: #ffffff;
 
   --dm-text: var(--dm-ink-900);
   --dm-text-secondary: var(--dm-ink-700);
   --dm-text-muted: var(--dm-ink-500);
-  --dm-placeholder: var(--dm-ink-400);
+  --dm-placeholder: #556962;
 
   --dm-border: var(--dm-slate-200);
   --dm-border-strong: var(--dm-slate-300);
-  --dm-input-border: #b8c2ce;
-  --dm-input-disabled-bg: #f4f6f8;
-  --dm-input-disabled-fg: #667382;
+  --dm-input-border: #b3c3bc;
+  --dm-input-disabled-bg: #eef3f1;
+  --dm-input-disabled-fg: #4b5563;
 
   /* Data Provenance Tokens (HIS / Patient / Doctor Edited) */
   --dm-his-bg: #e8efff;
@@ -64,9 +66,9 @@
   --dm-edited-fg: #5b35b5;
 
   /* Clinical & System Status */
-  --dm-info-bg: #eaf2fb;
-  --dm-info-fg: #173f63;
-  --dm-info-border: #b9cde2;
+  --dm-info-bg: #e5f3f7;
+  --dm-info-fg: #15566b;
+  --dm-info-border: #a8d4e2;
 
   --dm-ok-bg: #e5f6ec;
   --dm-ok-fg: #147a3d;
@@ -87,11 +89,24 @@
   --dm-cap-border: #fdba74;
 
   --dm-man-bg: #f3e8ff;
-  --dm-man-fg: #5b21b6;
+  --dm-man-fg: #6d28d9;
   --dm-man-border: #d8b4fe;
 
   --dm-focus-ring: #b45309;
-  --dm-focus-glow: rgba(31, 78, 121, 0.16);
+  --dm-focus-ring-dark: #fde68a;
+  --dm-focus-glow: rgba(15, 110, 86, 0.16);
+  --dm-amber-badge: #b45309;
+  --dm-toast-info: #38bdf8;
+  --dm-toast-ok: #34d399;
+  --dm-toast-warn: #fbbf24;
+  --dm-toast-error: #f87171;
+  --dm-accent-border: #a8d4e2;
+  --dm-warn-border-strong: #fcd34d;
+  --dm-portal-alert-bg: #fff7ed;
+  --dm-portal-alert-border: #fed7aa;
+  --dm-media-frame-bg: #0f172a;
+  --dm-table-row-hover: #f2f7f5;
+  --dm-shape-bg: #fffafa;
 
   /* 3. Typography, Sizing, Radius & Elevation (High-Density Clinical Scale) */
   --dm-font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;

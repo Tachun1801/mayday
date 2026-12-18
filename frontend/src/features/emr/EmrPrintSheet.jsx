@@ -20,7 +20,39 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
   const activePrescriptions = Array.isArray(snapshot?.prescriptions)
     ? snapshot.prescriptions.filter((rx) => rx.trang_thai_don !== 'HUY')
     : []
-  const latestRx = activePrescriptions[0] || null
+  const customTemplate = snapshot?.active_template_structure || snapshot?.forms?.initial_template || null
+  const customAnswerForm = Array.isArray(snapshot?.forms?.answers)
+    ? snapshot.forms.answers.find((f) => f?.type === 'BENH_AN' || f?.loai_mau === 'BENH_AN') || snapshot.forms.answers[0]
+    : null
+  const customAnswers = (draft?.formAnswers?.answers && Object.keys(draft.formAnswers.answers).length > 0)
+    ? draft.formAnswers.answers
+    : (customAnswerForm?.answers || {})
+  const customAnswerRows = (() => {
+    if (rec.type !== 'TUY_CHINH' || !customAnswers || typeof customAnswers !== 'object') return []
+    const rows = []
+    const seenCodes = new Set()
+    for (const sec of customTemplate?.phan || []) {
+      for (const q of sec?.cau_hoi || []) {
+        const val = customAnswers[q.ma_code]
+        if (val === undefined || val === null || val === '') continue
+        seenCodes.add(q.ma_code)
+        rows.push({
+          code: q.ma_code,
+          label: q.noi_dung || q.ma_code,
+          value: Array.isArray(val) ? val.join(', ') : (typeof val === 'boolean' ? (val ? 'Có' : 'Không') : String(val)),
+        })
+      }
+    }
+    for (const [code, val] of Object.entries(customAnswers)) {
+      if (seenCodes.has(code) || val === undefined || val === null || val === '') continue
+      rows.push({
+        code,
+        label: code,
+        value: Array.isArray(val) ? val.join(', ') : (typeof val === 'boolean' ? (val ? 'Có' : 'Không') : String(val)),
+      })
+    }
+    return rows
+  })()
 
   const address = [
     person.dia_chi_so_nha_thon_pho,
@@ -118,39 +150,56 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
             <strong>Tóm tắt lâm sàng:</strong> {visit.common.tom_tat_buoi_kham}
           </div>
         )}
+        {rec.type === 'TUY_CHINH' && customAnswerRows.length > 0 && (
+          <div style={{ marginTop: '6pt' }}>
+            <strong>Nội dung biểu mẫu chuyên khoa{customTemplate?.ten_mau ? ` (${customTemplate.ten_mau})` : ''}:</strong>
+            <div className="emr-print-grid" style={{ marginTop: '4pt' }}>
+              {customAnswerRows.map((row) => (
+                <div key={row.code}><strong>{row.label}:</strong> {row.value}</div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
-      {latestRx && (
+      {activePrescriptions.length > 0 && (
         <section className="emr-print-section">
-          <h3>III. ĐƠN THUỐC ĐIỀU TRỊ (#{latestRx.ma_don_thuoc} · Ngày kê {latestRx.ngay_ke_don})</h3>
-          {Array.isArray(latestRx.items) && latestRx.items.length > 0 && (
-            <table className="emr-print-table">
-              <thead>
-                <tr>
-                  <th>STT</th>
-                  <th>Tên thuốc</th>
-                  <th>Liều dùng &amp; Cách dùng</th>
-                  <th>Thời gian</th>
-                </tr>
-              </thead>
-              <tbody>
-                {latestRx.items.map((item, idx) => (
-                  <tr key={item.ma_chi_tiet_don_thuoc || idx}>
-                    <td>{idx + 1}</td>
-                    <td>{item.ten_thuoc || item.ten_thuoc_bo_sung || item.ma_thuoc}</td>
-                    <td>{item.lieu_dung}</td>
-                    <td>{item.thoi_gian_dung}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {Array.isArray(latestRx.stop_instructions) && latestRx.stop_instructions.length > 0 && (
-            <div style={{ marginTop: '5pt' }}>
-              <strong>Lưu ý ngừng thuốc trước tái khám / xét nghiệm:</strong>{' '}
-              {latestRx.stop_instructions.map((s) => `${s.thuoc_can_ngung}${s.thoi_gian_ngung_ngay != null ? ` (ngừng trước ${s.thoi_gian_ngung_ngay} ngày)` : ''}`).join('; ')}
+          <h3>III. ĐƠN THUỐC ĐIỀU TRỊ ({activePrescriptions.length} đơn hiệu lực)</h3>
+          {activePrescriptions.map((rx) => (
+            <div key={rx.ma_don_thuoc} style={{ marginTop: '6pt' }}>
+              <div style={{ marginBottom: '3pt' }}>
+                <strong>Đơn #{rx.ma_don_thuoc}</strong> · Ngày kê {rx.ngay_ke_don || '—'}
+              </div>
+              {Array.isArray(rx.items) && rx.items.length > 0 && (
+                <table className="emr-print-table">
+                  <thead>
+                    <tr>
+                      <th>STT</th>
+                      <th>Tên thuốc</th>
+                      <th>Liều dùng &amp; Cách dùng</th>
+                      <th>Thời gian</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rx.items.map((item, idx) => (
+                      <tr key={item.ma_chi_tiet_don_thuoc || idx}>
+                        <td>{idx + 1}</td>
+                        <td>{item.ten_thuoc || item.ten_thuoc_bo_sung || item.ma_thuoc}</td>
+                        <td>{item.lieu_dung}</td>
+                        <td>{item.thoi_gian_dung}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {Array.isArray(rx.stop_instructions) && rx.stop_instructions.length > 0 && (
+                <div style={{ marginTop: '4pt' }}>
+                  <strong>Lưu ý ngừng thuốc trước tái khám / xét nghiệm:</strong>{' '}
+                  {rx.stop_instructions.map((s) => `${s.thuoc_can_ngung}${s.thoi_gian_ngung_ngay != null ? ` (ngừng trước ${s.thoi_gian_ngung_ngay} ngày)` : ''}`).join('; ')}
+                </div>
+              )}
             </div>
-          )}
+          ))}
         </section>
       )}
 

@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import { useMutation } from '../../shared/use-mutation.js'
-import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { RolePicker } from '../../shared/ui/CatalogPickers.jsx'
 import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
@@ -279,7 +278,7 @@ export function RoleSessionPolicyForm({ role, reload }) {
   if (!roleId) return null
 
   const defaultRefreshDays = parseTtlDays(role?.refresh_ttl_seconds, role?.thoi_han_refresh_token, 14)
-  const defaultAbsoluteDays = parseTtlDays(role?.han_tuyet_doi_phien ? role?.absolute_ttl_seconds : role?.absolute_ttl_seconds, role?.han_tuyet_doi_phien, 30)
+  const defaultAbsoluteDays = parseTtlDays(role?.absolute_ttl_seconds, role?.han_tuyet_doi_phien, 30)
 
   if (ownRole) {
     return (
@@ -377,26 +376,37 @@ export function RoleSessionPolicyForm({ role, reload }) {
 function PermissionForm({ roleId, items, reload, ownRole }) {
   const { session } = useSession()
   const rolePermissionsPath = `/admin/roles/${encodeURIComponent(roleId)}/permissions`
-  const grantRecovery = useMutationRecovery(rolePermissionsPath).forKey('grant-permission')
-  const id = useId(), mutation = useMutation(rolePermissionsPath, 'PUT', reload, { kind: 'update' })
-  const grantMutation = useMutation('/role_permissions', 'POST', reload, {
-    recovery: grantRecovery,
-    kind: 'update',
-    validateResponse: (data) => Boolean(data && typeof data === 'object' && !Array.isArray(data)),
-  })
+  const id = useId()
+  const mutation = useMutation(rolePermissionsPath, 'PUT', reload, { kind: 'update' })
+  const canReadCatalog = hasAllowedAction(session?.user, 'permissions.read')
+  const catalogState = useResource('/admin/permissions?page=1&limit=100', { enabled: canReadCatalog && !ownRole })
+  const allPermissions = Array.isArray(catalogState.data?.items) ? catalogState.data.items : []
+  const itemsKey = items.map((item) => String(item.ma_quyen_han)).join(',')
+  const [selectedState, setSelectedState] = useState({ key: '', ids: [] })
+  const initialIds = items.map((item) => String(item.ma_quyen_han))
+  const selectedIds = selectedState.key === itemsKey ? selectedState.ids : initialIds
   const canWrite = !ownRole && hasAllowedAction(session?.user, 'permissions.write')
+
+  function togglePerm(permId) {
+    const key = String(permId)
+    setSelectedState(() => ({
+      key: itemsKey,
+      ids: selectedIds.includes(key) ? selectedIds.filter((item) => item !== key) : [...selectedIds, key],
+    }))
+  }
+
   function submit(event) {
     event.preventDefault()
+    if (allPermissions.length > 0 && !catalogState.error) {
+      mutation.save({ permission_ids: selectedIds })
+      return
+    }
     const ids = String(new FormData(event.currentTarget).get('ids') || '').trim()
     mutation.save({ permission_ids: ids ? ids.split(/[\s,]+/) : [] })
   }
-  function grantSingle(event) {
-    event.preventDefault()
-    const permissionId = String(new FormData(event.currentTarget).get('permission_id') || '').trim()
-    if (!permissionId) return
-    grantMutation.save({ role_id: roleId, permissions: [permissionId] })
-  }
-  return <><p>Quyền hiện có: {items.length ? items.map((item) => `${item.ma_quyen_han}: ${item.ten_quyen_han}`).join('; ') : 'Chưa có quyền'}</p>
+
+  return <>
+    <p>Quyền hiện có ({items.length}): {items.length ? items.map((item) => item.ten_quyen_han).join(', ') : 'Chưa có quyền'}</p>
     {canWrite && items.length > 0 && <ul className="card-list">
       {items.map((item) => <li key={item.ma_quyen_han}>
         <span>#{item.ma_quyen_han} · {item.ten_quyen_han}</span>
@@ -408,25 +418,35 @@ function PermissionForm({ roleId, items, reload, ownRole }) {
         />
       </li>)}
     </ul>}
-    {ownRole ? <p>Không được sửa mapping của vai trò đang sử dụng.</p> : <>
-      {canWrite && <form onSubmit={grantSingle} className="intake-form" aria-busy={grantMutation.pending}>
-        <fieldset disabled={grantMutation.pending || grantMutation.requiresReadback}><legend>Cấp thêm một quyền</legend>
-          <label htmlFor={`${id}-single`}>Mã quyền cần thêm<input id={`${id}-single`} name="permission_id" required inputMode="numeric" pattern="[1-9][0-9]*" /></label>
-          <button type="submit">Cấp quyền</button>
-        </fieldset><MutationStatus mutation={grantMutation} reload={reload} readback={{
-          path: rolePermissionsPath,
-          mode: 'update',
-          requireItemsArray: true,
-          idField: 'ma_quyen_han',
-          columns: [['ma_quyen_han', 'Mã quyền'], ['ten_quyen_han', 'Tên quyền']],
-        }} />
-      </form>}
-      {canWrite && <form key={JSON.stringify(items)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
-        <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Thay toàn bộ tập quyền</legend>
-          <label htmlFor={id}>Mã quyền, cách nhau bởi dấu phẩy<input id={id} name="ids" defaultValue={items.map((item) => item.ma_quyen_han).join(', ')} maxLength={20000} /></label>
-          <p>Để trống sẽ gỡ toàn bộ quyền của vai trò này.</p><button type="submit">Lưu tập quyền</button>
-        </fieldset><MutationStatus mutation={mutation} reload={reload} readback={{ mode: 'update', requireItemsArray: true }} />
-      </form>}
-    </>}
+    {ownRole ? <p>Không được sửa phân quyền của vai trò đang sử dụng.</p> : (
+      canWrite && (
+        <form key={itemsKey} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+          <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+            <legend>Cập nhật tập quyền cho vai trò #{roleId}</legend>
+            {allPermissions.length > 0 && !catalogState.error ? (
+              <div className="lab-checkbox-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.45rem' }}>
+                {allPermissions.map((perm) => {
+                  const pId = String(perm.ma_quyen_han)
+                  const checked = selectedIds.includes(pId)
+                  return (
+                    <label key={pId} htmlFor={`${id}-perm-${pId}`}>
+                      <input id={`${id}-perm-${pId}`} type="checkbox" checked={checked} onChange={() => togglePerm(pId)} />
+                      {' '}#{pId} · {perm.ten_quyen_han}
+                    </label>
+                  )
+                })}
+              </div>
+            ) : (
+              <label htmlFor={id}>Mã quyền, cách nhau bởi dấu phẩy
+                <input id={id} name="ids" defaultValue={items.map((item) => item.ma_quyen_han).join(', ')} maxLength={20000} />
+              </label>
+            )}
+            <p style={{ margin: '0.35rem 0 0' }}>Bỏ chọn tất cả sẽ gỡ toàn bộ quyền của vai trò này.</p>
+            <button type="submit">{mutation.pending ? 'Đang lưu…' : 'Lưu tập quyền'}</button>
+          </fieldset>
+          <MutationStatus mutation={mutation} reload={reload} readback={{ mode: 'update', requireItemsArray: true }} />
+        </form>
+      )
+    )}
   </>
 }

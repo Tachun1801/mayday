@@ -48,7 +48,7 @@ export function buildDoctorCreatePatientPayload(raw = {}) {
   const confirm = String(raw.confirm_password || '')
   if (!fullName || [...fullName].length > 150) return { payload: null, error: 'Họ tên không hợp lệ.' }
   if (!VN_PHONE.test(phone)) return { payload: null, error: 'Số điện thoại phải đúng chuẩn di động Việt Nam (10 số bắt đầu 03/05/07/08/09).' }
-  if (!isValidClientPassword(password)) return { payload: null, error: 'Mật khẩu phải từ 6 đến 72 byte UTF-8 và không chứa ký tự rỗng.' }
+  if (!isValidClientPassword(password)) return { payload: null, error: 'Mật khẩu phải từ 6 đến 72 ký tự hợp lệ và không chứa ký tự rỗng.' }
   if (password !== confirm) return { payload: null, error: 'Xác nhận mật khẩu chưa khớp.' }
   const payload = { full_name: fullName, phone, password, confirm_password: confirm }
   for (const key of OPTIONAL_TEXT_KEYS) {
@@ -58,6 +58,32 @@ export function buildDoctorCreatePatientPayload(raw = {}) {
     if (key === 'career' && !CAREER_VALUES.has(text)) return { payload: null, error: 'Nghề nghiệp không hợp lệ.' }
     if (key === 'next_of_kin_phone' && !/^\d{10}$/.test(text)) return { payload: null, error: 'SĐT người liên hệ phải gồm đúng 10 chữ số.' }
     payload[key] = text
+  }
+  return { payload, error: '' }
+}
+
+const ADMIN_PATIENT_GENDERS = { male: 'Nam', female: 'Nu', Nam: 'Nam', Nu: 'Nu' }
+
+export function buildAdminCreatePatientUserPayload(raw = {}, patientRoleId = '4') {
+  const fullName = String(raw.full_name || '').trim()
+  const phone = String(raw.phone || '').trim()
+  const password = String(raw.password || '')
+  const confirm = String(raw.confirm_password || '')
+  const gender = String(raw.gender || '').trim()
+  if (!fullName || [...fullName].length > 150) return { payload: null, error: 'Họ tên không hợp lệ.' }
+  if (!VN_PHONE.test(phone)) return { payload: null, error: 'Số điện thoại phải đúng chuẩn di động Việt Nam (10 số bắt đầu 03/05/07/08/09).' }
+  if (!isValidClientPassword(password)) return { payload: null, error: 'Mật khẩu phải từ 6 đến 72 ký tự và không chứa ký tự rỗng.' }
+  if (password !== confirm) return { payload: null, error: 'Xác nhận mật khẩu chưa khớp.' }
+  const payload = {
+    full_name: fullName,
+    phone,
+    username: phone,
+    password,
+    role_id: String(patientRoleId || '4'),
+  }
+  if (gender) {
+    if (!['male', 'female', 'other', 'Nam', 'Nu'].includes(gender)) return { payload: null, error: 'Giới tính không hợp lệ.' }
+    if (ADMIN_PATIENT_GENDERS[gender]) payload.gender = ADMIN_PATIENT_GENDERS[gender]
   }
   return { payload, error: '' }
 }

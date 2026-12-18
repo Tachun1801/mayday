@@ -64,7 +64,7 @@ export function PromsEntryForm({ path, recordPath, reload, recovery }) {
         <p>Nhập ít nhất một chỉ số chất lượng cuộc sống / kiểm soát bệnh đã đánh giá.</p>
         <label htmlFor={`${id}-uct`}>UCT (0..16)<input id={`${id}-uct`} name="uct_diem" type="number" min={0} max={16} step={1} /></label>
         <label htmlFor={`${id}-aect`}>AE-CT (0..16)<input id={`${id}-aect`} name="aect_diem" type="number" min={0} max={16} step={1} /></label>
-        <label htmlFor={`${id}-act`}>ACT legacy (0..16)<input id={`${id}-act`} name="act_diem_legacy" type="number" min={0} max={16} step={1} /></label>
+        <label htmlFor={`${id}-act`}>ACT (thang cũ, 0..16)<input id={`${id}-act`} name="act_diem_legacy" type="number" min={0} max={16} step={1} /></label>
         <label htmlFor={`${id}-dlqi`}>DLQI (0..30)<input id={`${id}-dlqi`} name="dlqi_diem" type="number" min={0} max={30} step={1} /></label>
         <label htmlFor={`${id}-cuq2ol`}>CU-Q2oL (tối đa 999.99)<input id={`${id}-cuq2ol`} name="cu_q2ol_diem" type="text" inputMode="decimal" placeholder="VD: 24.50" /></label>
         <button type="submit">{mutation.pending ? 'Đang lưu…' : 'Lưu điểm PROMs'}</button>

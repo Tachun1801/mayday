@@ -44,6 +44,17 @@ export function VisitPage() {
   const contentLatch = recovery.forKey('visit:content')
   const promsLatch = recovery.forKey('visit:proms')
   const provocationLatch = recovery.forKey('visit:provocation')
+  if (!session?.user?.staff_id || !hasAllowedAction(session.user, 'records.read')) {
+    return (
+      <section>
+        <Link className="page-back-link" to={recordPath}>← Hồ sơ bệnh án</Link>
+        <h1>Chi tiết phiên khám</h1>
+        <p role="alert">Bạn không có quyền xem thông tin phiên khám bệnh án.</p>
+      </section>
+    )
+  }
+  const canRx = hasAllowedAction(session.user, 'prescriptions.read')
+  const canLabs = hasAllowedAction(session.user, 'labs.read')
   return <section><Link className="page-back-link" to={recordPath}>← Hồ sơ bệnh án</Link><h1>Chi tiết phiên khám</h1>
     <DetailView key={id} path={recordPath} fields={[]}>
       {(record) => <DetailView key={`${id}/${visitId}`} path={path} fields={[]}>
@@ -104,12 +115,13 @@ export function VisitPage() {
           {record.trang_thai === 'completed' && <p role="status">Hồ sơ đã hoàn tất. Nội dung chỉ được xem.</p>}
           {record.trang_thai === 'cancelled' && <p role="status">Hồ sơ đã hủy. Nội dung chỉ được xem.</p>}
           <div id="vis-saved" className="jump-section">
-            <Prescriptions
+            {canRx && <Prescriptions
               recordPath={recordPath}
               refreshKey={rxRevision}
               canCancel={visitWritable}
               recovery={recovery}
-            /><LabResults recordPath={recordPath} refreshKey={labRevision} />
+            />}
+            {canLabs && <LabResults recordPath={recordPath} refreshKey={labRevision} />}
             {visit.loai_benh_an === 'MAN' && <ChronicScalesSummary recordPath={recordPath} refreshKey={chronicRevision} />}
           </div>
         </>

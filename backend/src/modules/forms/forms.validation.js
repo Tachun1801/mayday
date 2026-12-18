@@ -227,12 +227,12 @@ function updateQuestionInput(body, currentType) {
   if (changes.minValue !== undefined && changes.minValue !== null && changes.maxValue !== undefined && changes.maxValue !== null && changes.minValue > changes.maxValue) {
     throw fail(400, '2003', 'min_value cannot exceed max_value');
   }
-  if (body.parent_question_id !== undefined || body.ma_cau_hoi_cha !== undefined) {
-    const rawParent = body.parent_question_id ?? body.ma_cau_hoi_cha;
+  if (Object.hasOwn(body, 'parent_question_id') || Object.hasOwn(body, 'ma_cau_hoi_cha')) {
+    const rawParent = Object.hasOwn(body, 'parent_question_id') ? body.parent_question_id : body.ma_cau_hoi_cha;
     changes.parentQuestionId = rawParent === null ? null : bigintId(rawParent);
   }
-  if (body.display_condition !== undefined || body.dieu_kien_hien_thi !== undefined) {
-    const rawCond = body.display_condition ?? body.dieu_kien_hien_thi;
+  if (Object.hasOwn(body, 'display_condition') || Object.hasOwn(body, 'dieu_kien_hien_thi')) {
+    const rawCond = Object.hasOwn(body, 'display_condition') ? body.display_condition : body.dieu_kien_hien_thi;
     if (rawCond !== null && (typeof rawCond !== 'object' || Array.isArray(rawCond) || JSON.stringify(rawCond).includes('\\u0000'))) {
       throw fail(400, '2003', 'Invalid display_condition');
     }

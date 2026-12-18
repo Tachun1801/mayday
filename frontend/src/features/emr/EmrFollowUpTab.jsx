@@ -30,6 +30,7 @@ export function EmrFollowUpTab({
   draft,
   snapshot = null,
   canEditVisit = false,
+  workspaceRevision = 0,
   onReloadWorkspace,
 }) {
   const recordId = draft?.record?.id
@@ -124,7 +125,7 @@ export function EmrFollowUpTab({
           <PrescriptionEntry path={visitPath} reload={onReloadWorkspace} />
         )}
         {snapshot?.prescriptions !== null && (
-          <Prescriptions recordPath={recordPath} canCancel={canEditVisit} />
+          <Prescriptions recordPath={recordPath} refreshKey={workspaceRevision} canCancel={canEditVisit} onCancelled={onReloadWorkspace} />
         )}
       </section>
 
@@ -134,9 +135,9 @@ export function EmrFollowUpTab({
             <h2 className="emr-card__title">III. Chỉ định &amp; Lịch sử Cận lâm sàng</h2>
           </div>
         </div>
-        <LabRequestsPanel recordId={recordId} recordType={draft?.record?.type} writable={canEditVisit} />
+        <LabRequestsPanel recordId={recordId} recordType={draft?.record?.type} writable={canEditVisit} onChanged={onReloadWorkspace} />
         {snapshot?.labs !== null && (
-          <LabResults recordPath={recordPath} />
+          <LabResults recordPath={recordPath} refreshKey={workspaceRevision} />
         )}
       </section>
     </div>

@@ -81,6 +81,21 @@ export function canActAsTreatingDoctor(user) {
   return Boolean(user?.staff_id && !isAdminRole(user) && !isNurseRole(user) && hasAllowedAction(user, 'records.write'))
 }
 
+export function isStaffPathCompatible(user, path) {
+  if (!path || !path.startsWith('/') || path.startsWith('//')) return false
+  if (path.startsWith('/portal')) return Boolean(user?.patient_id)
+  if (/^\/(?:emr|patients\/new|patients\/first-contact)(?:\/|\?|$)/.test(path)) return isDoctorRole(user)
+  if (/^\/medical-records\/[^/?#]+\/visits(?:\/|\?|$)/.test(path)) return isDoctorRole(user)
+  if (/^\/(?:admin|system)(?:\/|\?|$)/.test(path)) return isAdminRole(user)
+  if (/^\/consultations\/queue(?:\/|\?|$)/.test(path)) return !isAdminRole(user)
+  if (/^\/analytics(?:\/|\?|$)/.test(path)) return !isNurseRole(user)
+  if (/^\/facilities(?:\/|\?|$)/.test(path)) return hasAllowedAction(user, 'facilities.read')
+  if (/^\/(?:drugs|templates)(?:\/|\?|$)/.test(path)) return hasAllowedAction(user, 'catalogs.read')
+  if (/^\/patients(?:\/|\?|$)/.test(path)) return hasAllowedAction(user, 'patients.read')
+  if (/^\/medical-records(?:\/|\?|$)/.test(path)) return hasAllowedAction(user, 'records.read')
+  return true
+}
+
 export function isSessionActive(session, now = Date.now()) {
   return Boolean(session?.token && session.expiresAt > now)
 }

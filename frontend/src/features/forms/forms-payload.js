@@ -88,6 +88,143 @@ export function buildSectionPayload({ title, order, description = '' }) {
   return payload
 }
 
+function parseQuestionConstraints({
+  cleanType,
+  unit = '',
+  minValue = '',
+  maxValue = '',
+  optionsText = '',
+  parentQuestionId = '',
+  displayConditionText = '',
+  allowClear = false,
+}) {
+  const extra = {}
+  const cleanParent = String(parentQuestionId ?? '').trim()
+  const cleanCond = String(displayConditionText ?? '').trim()
+  if (cleanParent) {
+    if (!/^[1-9]\d*$/.test(cleanParent)) throw new Error('Mã câu hỏi cha không hợp lệ.')
+    extra.parent_question_id = cleanParent
+  } else if (allowClear) {
+    extra.parent_question_id = null
+  }
+  if (cleanCond) {
+    if (!cleanParent) throw new Error('Cần chọn câu hỏi cha khi thiết lập điều kiện hiển thị.')
+    let parsedCond
+    try {
+      parsedCond = JSON.parse(cleanCond)
+    } catch {
+      throw new Error('Điều kiện hiển thị phải là JSON object hợp lệ (VD: {"equals":"CO"}).')
+    }
+    if (!parsedCond || typeof parsedCond !== 'object' || Array.isArray(parsedCond)) {
+      throw new Error('Điều kiện hiển thị phải là JSON object.')
+    }
+    extra.display_condition = parsedCond
+  } else if (allowClear) {
+    extra.display_condition = null
+  }
+  if (cleanType === 'SO') {
+    const cleanUnit = String(unit ?? '').trim()
+    if (cleanUnit) extra.unit = cleanUnit
+    else if (allowClear) extra.unit = null
+
+    const minStr = String(minValue ?? '').trim()
+    const maxStr = String(maxValue ?? '').trim()
+    if (minStr !== '') {
+      const parsedMin = Number(minStr)
+      if (!Number.isFinite(parsedMin)) throw new Error('Giá trị nhỏ nhất không hợp lệ.')
+      extra.min_value = parsedMin
+    } else if (allowClear) {
+      extra.min_value = null
+    }
+    if (maxStr !== '') {
+      const parsedMax = Number(maxStr)
+      if (!Number.isFinite(parsedMax)) throw new Error('Giá trị lớn nhất không hợp lệ.')
+      extra.max_value = parsedMax
+    } else if (allowClear) {
+      extra.max_value = null
+    }
+    if (
+      extra.min_value !== undefined && extra.min_value !== null
+      && extra.max_value !== undefined && extra.max_value !== null
+      && extra.min_value > extra.max_value
+    ) {
+      throw new Error('Giá trị nhỏ nhất phải nhỏ hơn hoặc bằng giá trị lớn nhất.')
+    }
+  }
+  if (cleanType === 'CHON_MOT' || cleanType === 'CHON_NHIEU') {
+    const lines = String(optionsText ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    if (!lines.length) throw new Error('Câu hỏi trắc nghiệm cần ít nhất một lựa chọn (dạng MA_CODE|Nội dung).')
+    extra.options = lines.map((line, index) => {
+      const [rawCode, ...rest] = line.split('|')
+      const optCode = String(rawCode ?? '').trim().toUpperCase()
+      const optContent = rest.join('|').trim() || optCode
+      if (!optCode || !CODE_RE.test(optCode)) throw new Error(`Mã lựa chọn không hợp lệ ở dòng ${index + 1}.`)
+      return { code: optCode, content: optContent, order: index + 1 }
+    })
+  }
+  return extra
+}
+
+export function buildTemplateUpdatePayload({ name, description = '', visibility }) {
+  const cleanName = String(name ?? '').trim()
+  if (!cleanName || cleanName.length > 200) throw new Error('Vui lòng nhập tên biểu mẫu (tối đa 200 ký tự).')
+  const payload = {
+    name: cleanName,
+    description: String(description ?? '').trim(),
+  }
+  if (visibility !== undefined && visibility !== null && visibility !== '') {
+    const cleanVis = String(visibility).trim().toUpperCase()
+    if (!VISIBILITY_LABELS.has(cleanVis)) throw new Error('Chế độ chia sẻ mẫu bệnh án không hợp lệ.')
+    payload.visibility = cleanVis
+  }
+  return payload
+}
+
+export function buildSectionUpdatePayload({ title, order, description = '' }) {
+  const cleanTitle = String(title ?? '').trim()
+  if (!cleanTitle || cleanTitle.length > 200) throw new Error('Vui lòng nhập tiêu đề phần (tối đa 200 ký tự).')
+  const parsedOrder = cleanPositiveInt(order, 'Thứ tự phần')
+  return {
+    title: cleanTitle,
+    order: parsedOrder,
+    description: String(description ?? '').trim(),
+  }
+}
+
+export function buildQuestionUpdatePayload({
+  type,
+  content,
+  required = true,
+  order,
+  unit = '',
+  minValue = '',
+  maxValue = '',
+  optionsText = '',
+  parentQuestionId = '',
+  displayConditionText = '',
+}) {
+  const cleanContent = String(content ?? '').trim()
+  if (!cleanContent) throw new Error('Vui lòng nhập nội dung câu hỏi.')
+  const cleanType = String(type ?? '').trim().toUpperCase()
+  if (!TYPE_LABELS.has(cleanType)) throw new Error('Loại câu hỏi không hợp lệ.')
+  const parsedOrder = cleanPositiveInt(order, 'Thứ tự câu hỏi')
+  return {
+    content: cleanContent,
+    required: Boolean(required),
+    order: parsedOrder,
+    ...parseQuestionConstraints({
+      cleanType,
+      unit,
+      minValue,
+      maxValue,
+      optionsText,
+      parentQuestionId,
+      displayConditionText,
+      allowClear: true,
+    }),
+  }
+}
+
 export function buildQuestionPayload({
   code,
   content,
@@ -110,63 +247,23 @@ export function buildQuestionPayload({
   const cleanType = String(type ?? '').trim().toUpperCase()
   if (!TYPE_LABELS.has(cleanType)) throw new Error('Loại câu hỏi không hợp lệ.')
   const parsedOrder = cleanPositiveInt(order, 'Thứ tự câu hỏi')
-  const payload = {
+  return {
     code: upper,
     content: cleanContent,
     type: cleanType,
     required: Boolean(required),
     order: parsedOrder,
+    ...parseQuestionConstraints({
+      cleanType,
+      unit,
+      minValue,
+      maxValue,
+      optionsText,
+      parentQuestionId,
+      displayConditionText,
+      allowClear: false,
+    }),
   }
-  const cleanParent = String(parentQuestionId ?? '').trim()
-  const cleanCond = String(displayConditionText ?? '').trim()
-  if (cleanParent) {
-    if (!/^[1-9]\d*$/.test(cleanParent)) throw new Error('Mã câu hỏi cha không hợp lệ.')
-    payload.parent_question_id = cleanParent
-  }
-  if (cleanCond) {
-    if (!cleanParent) throw new Error('Cần chọn câu hỏi cha khi thiết lập điều kiện hiển thị.')
-    let parsedCond
-    try {
-      parsedCond = JSON.parse(cleanCond)
-    } catch {
-      throw new Error('Điều kiện hiển thị phải là JSON object hợp lệ (VD: {"equals":"CO"}).')
-    }
-    if (!parsedCond || typeof parsedCond !== 'object' || Array.isArray(parsedCond)) {
-      throw new Error('Điều kiện hiển thị phải là JSON object.')
-    }
-    payload.display_condition = parsedCond
-  }
-  if (cleanType === 'SO') {
-    const cleanUnit = String(unit ?? '').trim()
-    if (cleanUnit) payload.unit = cleanUnit
-    const minStr = String(minValue ?? '').trim()
-    const maxStr = String(maxValue ?? '').trim()
-    if (minStr !== '') {
-      const parsedMin = Number(minStr)
-      if (!Number.isFinite(parsedMin)) throw new Error('Giá trị nhỏ nhất không hợp lệ.')
-      payload.min_value = parsedMin
-    }
-    if (maxStr !== '') {
-      const parsedMax = Number(maxStr)
-      if (!Number.isFinite(parsedMax)) throw new Error('Giá trị lớn nhất không hợp lệ.')
-      payload.max_value = parsedMax
-    }
-    if (payload.min_value !== undefined && payload.max_value !== undefined && payload.min_value > payload.max_value) {
-      throw new Error('Giá trị nhỏ nhất phải nhỏ hơn hoặc bằng giá trị lớn nhất.')
-    }
-  }
-  if (cleanType === 'CHON_MOT' || cleanType === 'CHON_NHIEU') {
-    const lines = String(optionsText ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-    if (!lines.length) throw new Error('Câu hỏi trắc nghiệm cần ít nhất một lựa chọn (dạng MA_CODE|Nội dung).')
-    payload.options = lines.map((line, index) => {
-      const [rawCode, ...rest] = line.split('|')
-      const optCode = String(rawCode ?? '').trim().toUpperCase()
-      const optContent = rest.join('|').trim() || optCode
-      if (!optCode || !CODE_RE.test(optCode)) throw new Error(`Mã lựa chọn không hợp lệ ở dòng ${index + 1}.`)
-      return { code: optCode, content: optContent, order: index + 1 }
-    })
-  }
-  return payload
 }
 
 function matchesExpectedValue(actual, expected) {

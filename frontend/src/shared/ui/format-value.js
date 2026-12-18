@@ -35,11 +35,32 @@ export function formatInterval(value) {
   return parts.length ? parts.join(' ') : '0 giây'
 }
 
+const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000
+
+function pad2(num) {
+  return String(num).padStart(2, '0')
+}
+
+export function formatVietnamTimestamp(value) {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!ISO_TIMESTAMP_RE.test(trimmed)) return null
+  const parsed = new Date(trimmed)
+  if (!Number.isFinite(parsed.getTime())) return null
+  const vn = new Date(parsed.getTime() + VN_OFFSET_MS)
+  return `${pad2(vn.getUTCDate())}/${pad2(vn.getUTCMonth() + 1)}/${vn.getUTCFullYear()} ${pad2(vn.getUTCHours())}:${pad2(vn.getUTCMinutes())}`
+}
+
 export function showValue(value, meta) {
   if (meta?.type === 'interval') return formatInterval(value)
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'boolean') return value ? 'Có' : 'Không'
   if (typeof value === 'object') return '—'
-  if (typeof value === 'string') return formatEnumDisplay(meta?.field || null, value)
+  if (typeof value === 'string') {
+    const vnTime = formatVietnamTimestamp(value)
+    if (vnTime) return vnTime
+    return formatEnumDisplay(meta?.field || null, value)
+  }
   return String(value)
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { useSession } from '../auth/context.js'
 import { isSessionActive, hasAllowedAction, sessionHome } from '../auth/session.js'
 import { useResource } from '../../shared/use-resource.js'
@@ -23,11 +23,12 @@ import { PatientCarePrintSheet } from './PatientCarePrintSheet.jsx'
 import { activeRecord, ownRecord, recordStatus } from './portal.js'
 
 export function PatientWorkspace({ countersOverride = null }) {
+  const location = useLocation()
   const { session, signOut } = useSession()
   const [menuOpen, setMenuOpen] = useState(false)
   const activePatient = isSessionActive(session) && Boolean(session?.user?.patient_id)
   const counters = useWorkspaceCounters(countersOverride, { enabled: activePatient })
-  if (!isSessionActive(session)) return <Navigate to="/login" replace />
+  if (!isSessionActive(session)) return <Navigate to="/login" replace state={{ from: location }} />
   if (!session.user.patient_id) return <Navigate to={sessionHome(session.user)} replace />
   return (
     <div className="workspace patient-workspace">
@@ -51,10 +52,10 @@ export function PatientWorkspace({ countersOverride = null }) {
           <nav aria-label="Điều hướng bệnh nhân">
             <span className="nav-group-title">Theo dõi sức khỏe</span>
             <NavLink to="/portal" end><AppIcon name="home" />Tổng quan</NavLink>
-            <NavLink to="/portal/consultations/new"><AppIcon name="plus" />Gửi khai báo mới</NavLink>
+            <NavLink to="/portal/consultations/new"><AppIcon name="plus" />Khai báo</NavLink>
             <NavLink to="/portal/records"><AppIcon name="records" />Hồ sơ của tôi</NavLink>
             <NavLink to="/portal/uas"><AppIcon name="uas" />Nhật ký UAS</NavLink>
-            <NavLink to="/portal/screening"><AppIcon name="alert" />Sàng lọc báo động đỏ</NavLink>
+            <NavLink to="/portal/screening"><AppIcon name="alert" />Sàng lọc</NavLink>
             <span className="nav-group-title">Cá nhân</span>
             <NavLink to="/portal/notifications">
               <AppIcon name="notifications" />
@@ -63,7 +64,7 @@ export function PatientWorkspace({ countersOverride = null }) {
                 <span className="nav-count-badge">{counters.unread_notifications}</span>
               )}
             </NavLink>
-            <NavLink to="/portal/profile"><AppIcon name="profile" />Tài khoản của tôi</NavLink>
+            <NavLink to="/portal/profile"><AppIcon name="profile" />Tài khoản</NavLink>
           </nav>
           <div className="sidebar-footer">
             <div className="user-badge-card user-badge-with-avatar">
@@ -74,7 +75,7 @@ export function PatientWorkspace({ countersOverride = null }) {
               </div>
             </div>
             {session.user.staff_id && (
-              <Link className="workspace-switch-link" to="/patients" title="Chuyển sang khu vực nhân viên">
+              <Link className="workspace-switch-link" to={sessionHome(session.user)} title="Chuyển sang khu vực nhân viên">
                 <AppIcon name="switch" size={16} />
                 <span>Chuyển sang khu vực nhân viên</span>
               </Link>
@@ -88,10 +89,21 @@ export function PatientWorkspace({ countersOverride = null }) {
   )
 }
 
-export function PatientTodayDashboard({ dashboard }) {
+export function PatientTodayDashboard({ dashboard, error = '', onRetry = null }) {
+  if (error) {
+    return (
+      <div className="error" role="alert" style={{ marginBottom: '0.9rem' }}>
+        <p style={{ margin: 0 }}>Không tải được bảng tóm tắt hôm nay: {error}</p>
+        {onRetry && <button type="button" className="secondary" style={{ marginTop: '0.45rem' }} onClick={onRetry}>Thử tải lại</button>}
+      </div>
+    )
+  }
   if (!dashboard || typeof dashboard.today !== 'string') return null
   const uas = dashboard.uas_today || {}
+  const aas = dashboard.aas_today || {}
   const cycle = uas.active_cycle || null
+  const summaryRecords = Array.isArray(dashboard.records_summary) ? dashboard.records_summary : []
+  const activeRecordsCount = summaryRecords.filter((r) => r.trang_thai === 'draft' || r.trang_thai === 'in_progress').length
   const nextFollowUp = Array.isArray(dashboard.upcoming_follow_ups) ? dashboard.upcoming_follow_ups[0] : null
   const uasHref = dashboard.active_man_record_id
     ? `/portal/uas?record=${encodeURIComponent(dashboard.active_man_record_id)}`
@@ -129,6 +141,18 @@ export function PatientTodayDashboard({ dashboard }) {
               : 'Ghi nhận triệu chứng hằng ngày khi bạn có hồ sơ mề đay mạn.'}
           </p>
         )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.55rem', fontSize: '0.8rem' }}>
+          <span className={`emr-metric-pill ${aas.scored_today ? 'emr-metric-pill--ok' : 'emr-metric-pill--info'}`}>
+            {aas.scored_today
+              ? `AAS hôm nay: ${aas.entry?.diem_aas_ngay ?? 0} điểm`
+              : 'Nhật ký phù mạch (AAS): chưa ghi hôm nay'}
+          </span>
+          {summaryRecords.length > 0 && (
+            <span className="badge badge-neutral">
+              Hồ sơ đang theo dõi: {activeRecordsCount} / {summaryRecords.length} hồ sơ
+            </span>
+          )}
+        </div>
         {!uas.scored_today && (
           <div style={{ marginTop: '0.65rem' }}>
             <Link className="button-link" to={uasHref}>Ghi điểm UAS hôm nay →</Link>
@@ -180,7 +204,7 @@ export function PatientHome() {
   const { session } = useSession()
   const dashState = useResource('/patient-portal/dashboard', { enabled: Boolean(session?.user?.patient_id) })
   return <section className="patient-home"><p className="eyebrow">DrMayDay · Chăm sóc cùng bạn</p><h1>Xin chào, {session.user.full_name}</h1>
-    <PatientTodayDashboard dashboard={dashState.data} />
+    <PatientTodayDashboard dashboard={dashState.data} error={dashState.error} onRetry={dashState.retry} />
     <div className="portal-cards">
       <Link to="/portal/consultations/new">
         <div>
@@ -276,7 +300,8 @@ function PatientCarePrintRegion({ record, recordPath, triggerPrint, onPrinted })
   const { session } = useSession()
   const visitsState = useResource(`${recordPath}/visits`, { enabled: Boolean(session?.token) })
   const rxState = useResource(`${recordPath}/prescriptions`, { enabled: Boolean(session?.token) })
-  const ready = !visitsState.loading && !rxState.loading
+  const hasError = Boolean(visitsState.error || rxState.error)
+  const ready = !visitsState.loading && !rxState.loading && !hasError
 
   useEffect(() => {
     if (!triggerPrint || !ready) return undefined
@@ -288,6 +313,14 @@ function PatientCarePrintRegion({ record, recordPath, triggerPrint, onPrinted })
     }, 30)
     return () => clearTimeout(timer)
   }, [triggerPrint, ready, onPrinted])
+
+  if (triggerPrint && hasError) {
+    return (
+      <div className="error emr-screen-only" role="alert" style={{ marginTop: '0.6rem' }}>
+        Không thể in phiếu vì chưa tải đủ lần khám hoặc đơn thuốc ({visitsState.error || rxState.error}).
+      </div>
+    )
+  }
 
   const visits = Array.isArray(visitsState.data?.items) ? visitsState.data.items : []
   const prescriptions = Array.isArray(rxState.data?.items) ? rxState.data.items : []
@@ -355,6 +388,9 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
         <FieldDetails record={record} fields={[
           ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
           ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'],
+          ...(record.trang_thai === 'cancelled'
+            ? [['thoi_diem_huy', 'Thời điểm hủy'], ['ly_do_huy', 'Lý do hủy']]
+            : []),
         ]} />
         {record.loai_benh_an !== 'TUY_CHINH' && (
           <PatientSelfReportSection record={record} recordPath={recordPath} reloadRecord={reloadRecord} />
@@ -379,7 +415,15 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
           initialTemplateId={record.ma_mau_ban_dau}
           writable={Boolean(active && record.loai_benh_an !== 'TUY_CHINH' && (!hasActions || hasAllowedAction(session.user, 'records.write')))}
         />
-        <MediaPanel key={recordPath} recordPath={recordPath} writable={mediaWritable} recovery={recovery.forKey('media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
+        <MediaPanel
+          key={recordPath}
+          recordPath={recordPath}
+          writable={mediaWritable}
+          canAnalyzeAi={false}
+          showUploaderRoleBadge={false}
+          recovery={recovery.forKey('media')}
+          onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)}
+        />
       </div>
       {record.loai_benh_an === 'MAN' && <div id="prec-uas-lesions" className="jump-section">
         <UasRecordSummary recordPath={recordPath} />

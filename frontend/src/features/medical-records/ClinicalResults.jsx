@@ -103,7 +103,7 @@ export function LabDetails({ item }) {
   </div>
 }
 
-export function Prescriptions({ recordPath, refreshKey = 0, canCancel = false, recovery = null }) {
+export function Prescriptions({ recordPath, refreshKey = 0, canCancel = false, recovery = null, onCancelled = null }) {
   const [localRev, setLocalRev] = useState(0)
   return <RemoteTable title="Đơn thuốc" path={`${recordPath}/prescriptions`} refreshKey={refreshKey + localRev} idField="ma_don_thuoc" columns={[
     ['ma_don_thuoc', 'Mã đơn'], ['ma_phien_kham', 'Mã phiên'], ['ngay_ke_don', 'Ngày kê'], ['trang_thai_don', 'Trạng thái'],
@@ -111,7 +111,7 @@ export function Prescriptions({ recordPath, refreshKey = 0, canCancel = false, r
     item={item}
     recordPath={recordPath}
     canCancel={canCancel}
-    onCancelled={() => setLocalRev((v) => v + 1)}
+    onCancelled={() => { setLocalRev((v) => v + 1); return onCancelled?.() }}
     recovery={recovery}
   />} />
 }

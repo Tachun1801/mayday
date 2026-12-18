@@ -6,7 +6,8 @@ import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useSession } from '../auth/context.js'
-import { hasAllAllowedActions, isAdminRole, isNurseRole } from '../auth/session.js'
+import { hasAllAllowedActions, isAdminRole, isDoctorRole, isNurseRole } from '../auth/session.js'
+import { todayInVietnam } from '../patient-portal/portal.js'
 
 export function FirstContactPage() {
   const { session } = useSession()
@@ -85,9 +86,10 @@ function FirstContact({ reset, recovery }) {
   </section>
 }
 function FirstIntake({ candidate, contact, reset, recovery }) {
+  const { session } = useSession()
   const id = useId(), navigate = useNavigate()
   const mutation = useMutation(`/patients/${encodeURIComponent(candidate.patient_id)}/first-contact`, 'POST', (data) => {
-    navigate(`/medical-records/${encodeURIComponent(data.record_id)}`)
+    navigate(isDoctorRole(session?.user) ? `/emr/${encodeURIComponent(data.record_id)}` : `/medical-records/${encodeURIComponent(data.record_id)}`)
   }, {
     recovery,
     kind: 'create',
@@ -115,7 +117,7 @@ function FirstIntake({ candidate, contact, reset, recovery }) {
   return <form key={recovery?.generation || 0} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Hồ sơ và phiên khám đầu tiên</legend>
       <label htmlFor={`${id}-type`}>Loại bệnh án<select id={`${id}-type`} name="type" required defaultValue={visitSnapshot.type || 'CAP'}><option value="CAP">Mề đay cấp</option><option value="MAN">Mề đay mạn</option></select></label>
-      <label htmlFor={`${id}-date`}>Ngày khám<input id={`${id}-date`} name="date" type="date" required defaultValue={visitSnapshot.date || ''} /></label>
+      <label htmlFor={`${id}-date`}>Ngày khám<input id={`${id}-date`} name="date" type="date" required defaultValue={visitSnapshot.date || todayInVietnam()} /></label>
       <RoomPicker id={`${id}-room`} name="room" defaultValue={visitSnapshot.room || ''} />
       <p>Mỗi tài khoản bệnh nhân chỉ tiếp nhận lần đầu một lần và gắn với bác sĩ đang đăng nhập tại phòng khám cùng chi nhánh.</p>
       <button type="submit">Xác nhận tiếp nhận lần đầu</button>

@@ -9,7 +9,7 @@ import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
-import { hasAllAllowedActions, isAdminRole, isNurseRole } from '../auth/session.js'
+import { hasAllAllowedActions, isAdminRole, isDoctorRole, isNurseRole } from '../auth/session.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
 
 const RECORD_READBACK_FIELDS = [
@@ -179,12 +179,16 @@ export function ConsultationQueuePage() {
       <section>
         <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>
         <h1>Hàng đợi bệnh nhân chờ tiếp nhận</h1>
-        <p role="alert">Hàng đợi tiếp nhận lâm sàng chỉ dành cho Bác sĩ điều trị và Điều dưỡng hỗ trợ phòng khám.</p>
+        <p role="alert">
+          {adminRole
+            ? 'Hàng đợi tiếp nhận lâm sàng chỉ dành cho Bác sĩ điều trị và Điều dưỡng hỗ trợ phòng khám.'
+            : 'Tài khoản hiện chưa được cấp quyền truy cập hàng đợi tiếp nhận lâm sàng.'}
+        </p>
       </section>
     )
   }
 
-  const acceptRecord = (data) => navigate(`/medical-records/${encodeURIComponent(data.record_id)}`)
+  const acceptRecord = (data) => navigate(isDoctorRole(user) ? `/emr/${encodeURIComponent(data.record_id)}` : `/medical-records/${encodeURIComponent(data.record_id)}`)
   const refreshQueue = ({ signal } = {}) => state.refetch({ signal })
 
   return <section>

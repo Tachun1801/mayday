@@ -15,9 +15,6 @@
 
   .workspace > aside,
   .skip-link,
-  .app-sidebar,
-  .mobile-topbar,
-  .sidebar-backdrop,
   .emr-banner,
   .emr-worklist,
   .emr-tabs,
@@ -34,8 +31,6 @@
 
   .workspace,
   .workspace > main,
-  .app-shell,
-  .app-main,
   .emr-shell {
     display: block !important;
     padding: 0 !important;
@@ -43,9 +38,35 @@
     max-width: 100% !important;
   }
 
+  section,
+  .emr-card,
+  .score-chart {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  .score-chart,
+  figure,
+  .chart-summary-grid > * {
+    break-inside: avoid;
+  }
+
+  th {
+    position: static !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
   .emr-print-sheet {
     display: block !important;
     color: #000000 !important;
+    border: 0 !important;
+    box-shadow: none !important;
   }
 
   .emr-print-header {

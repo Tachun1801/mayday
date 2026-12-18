@@ -215,9 +215,10 @@ test('image-quality scores sharp checkerboard >= 25 vs flat buffer 0, media clie
   await client.uploadImage('/medical-records/21/attachments', sampleFile, { token: 'tok', blurScore: 42.356 })
   assert.equal(capturedHeaders['X-File-Blur-Score'], '42.36')
 
-  // MediaGalleryView renders blur warning badge (< 18) and sharp badge (>= 18)
+  // MediaGalleryView renders blur warning badge (< 18), sharp badge (>= 18), and inline delete when writable
   const galleryHtml = render('MediaGalleryView', {
     attachmentsPath: '/medical-records/21/attachments',
+    writable: true,
     items: [
       { id: '1', ten_tep_goc: 'blurry.jpg', dinh_dang_tep: 'jpg', dung_luong_byte: '51200', diem_do_mo: '9.40' },
       { id: '2', ten_tep_goc: 'sharp.png', dinh_dang_tep: 'png', dung_luong_byte: '81920', diem_do_mo: '54.20' },
@@ -225,4 +226,5 @@ test('image-quality scores sharp checkerboard >= 25 vs flat buffer 0, media clie
   })
   assert.match(galleryHtml, /Ảnh mờ \(9\.4\)/)
   assert.match(galleryHtml, /Rõ nét \(54\.2\)/)
+  assert.match(galleryHtml, /Xóa ảnh đính kèm/)
 })

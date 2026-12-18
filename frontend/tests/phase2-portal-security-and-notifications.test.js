@@ -106,41 +106,6 @@ test('NotificationsPage renders contextual action links by role, prominent stop_
   assert.match(patientDefaultHtml, /ngừng trước 5 ngày/i)
   assert.doesNotMatch(patientDefaultHtml, /Thiết bị nhận thông báo đẩy/i)
 
-  const patientHtml = render(
-    'NotificationsPage',
-    {
-      initialData: { items: sampleItems, total: 2, unread_count: 1 },
-      showPushDevices: true,
-      defaultDevicesOpen: true,
-      initialDevices: {
-        items: [
-          {
-            device_id: '901',
-            app_code: 'DRMAYDAY_WEB',
-            provider: 'WEB_PUSH',
-            platform: 'WEB',
-            token_preview: 'fcm_to...9a8b',
-          },
-        ],
-      },
-    },
-    {
-      id: 'sess-pat',
-      token: 'synthetic',
-      expiresAt: Date.now() + 900000,
-      user: {
-        account_id: '8',
-        patient_id: '11',
-        staff_id: null,
-        full_name: 'Nguyễn Thị Hoa',
-      },
-    },
-    ['/portal/notifications'],
-  )
-
-  assert.match(patientHtml, /Thiết bị nhận thông báo đẩy/i)
-  assert.match(patientHtml, /fcm_to\.\.\.9a8b/)
-
   const staffHtml = render(
     'NotificationsPage',
     {
@@ -161,10 +126,31 @@ test('NotificationsPage renders contextual action links by role, prominent stop_
   )
 
   assert.match(staffHtml, /href="\/emr\/21"/)
+
+  const nurseNotifHtml = render(
+    'NotificationsPage',
+    {
+      initialData: { items: sampleItems.slice(0, 1), total: 1, unread_count: 1 },
+    },
+    {
+      id: 'sess-nurse',
+      token: 'synthetic',
+      expiresAt: Date.now() + 900000,
+      user: {
+        account_id: '2',
+        staff_id: '8',
+        role_name: 'dieu_duong',
+        full_name: 'ĐD Lan',
+        allowed_actions: ['records.read'],
+      },
+    },
+    ['/notifications'],
+  )
+  assert.match(nurseNotifHtml, /href="\/medical-records\/21"/)
+  assert.doesNotMatch(nurseNotifHtml, /href="\/emr\/21"/)
 })
 
-test('OwnSessionsCard renders Phiên hiện tại badge, device/IP metadata, and handles synthetic { items: [] } safely; RoleSessionPolicyForm renders TTL inputs with safety guard', () => {
-  assert.equal(typeof ui.OwnSessionsCard, 'function')
+test('RoleSessionPolicyForm renders TTL inputs with safety guard', () => {
   assert.equal(typeof ui.RoleSessionPolicyForm, 'function')
 
   const session = {
@@ -181,46 +167,6 @@ test('OwnSessionsCard renders Phiên hiện tại badge, device/IP metadata, and
       allowed_actions: ['permissions.read', 'permissions.write'],
     },
   }
-
-  const sessionsHtml = render(
-    'OwnSessionsCard',
-    {
-      initialSessions: {
-        items: [
-          {
-            session_id: '101',
-            platform: 'WEB',
-            device_name: 'Chrome on Windows 11',
-            last_ip: '203.113.10.22',
-            created_at: '2026-12-18T00:00:00Z',
-            last_active_at: '2026-12-18T03:15:00Z',
-            expires_at: '2026-12-25T00:00:00Z',
-            is_current: true,
-          },
-          {
-            session_id: '102',
-            platform: 'ANDROID',
-            device_name: 'Samsung Galaxy S24',
-            last_ip: '113.190.44.10',
-            created_at: '2026-12-16T08:00:00Z',
-            last_active_at: '2026-12-17T21:00:00Z',
-            expires_at: '2026-12-30T08:00:00Z',
-            is_current: false,
-          },
-        ],
-      },
-    },
-    session,
-  )
-
-  assert.match(sessionsHtml, /Phiên hiện tại/)
-  assert.match(sessionsHtml, /Chrome on Windows 11/)
-  assert.match(sessionsHtml, /203\.113\.10\.22/)
-  assert.match(sessionsHtml, /Samsung Galaxy S24/)
-
-  // Review Focus #5: empty / synthetic { items: [], total: 0 } fallback renders cleanly
-  const emptySessionsHtml = render('OwnSessionsCard', { initialSessions: { items: [], total: 0 } }, session)
-  assert.match(emptySessionsHtml, /Thiết bị &amp; Phiên đăng nhập của tôi|Phiên đăng nhập đang hoạt động/i)
 
   // Editable target role != actor.role_id
   const policyHtml = render(

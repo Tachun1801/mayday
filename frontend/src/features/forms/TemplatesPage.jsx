@@ -2,14 +2,18 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { requestApi } from '../../shared/api/business.js'
 import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
+import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction, isAdminRole } from '../auth/session.js'
 import {
   QUESTION_TYPES,
   buildQuestionPayload,
+  buildQuestionUpdatePayload,
   buildSectionPayload,
+  buildSectionUpdatePayload,
   buildTemplateCopyPayload,
   buildTemplatePayload,
+  buildTemplateUpdatePayload,
   questionTypeLabel,
   templateStatusLabel,
   templateVisibilityLabel,
@@ -106,6 +110,24 @@ export function TemplatesPage() {
   const [qCondText, setQCondText] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmKey, setConfirmKey] = useState('')
+  const [editTplOpen, setEditTplOpen] = useState(false)
+  const [editTplName, setEditTplName] = useState('')
+  const [editTplDesc, setEditTplDesc] = useState('')
+  const [editTplVis, setEditTplVis] = useState('RIENG_TU')
+  const [editSecId, setEditSecId] = useState('')
+  const [editSecTitle, setEditSecTitle] = useState('')
+  const [editSecOrder, setEditSecOrder] = useState('1')
+  const [editSecDesc, setEditSecDesc] = useState('')
+  const [editQId, setEditQId] = useState('')
+  const [editQContent, setEditQContent] = useState('')
+  const [editQOrder, setEditQOrder] = useState('1')
+  const [editQRequired, setEditQRequired] = useState(true)
+  const [editQUnit, setEditQUnit] = useState('')
+  const [editQMin, setEditQMin] = useState('')
+  const [editQMax, setEditQMax] = useState('')
+  const [editQOptions, setEditQOptions] = useState('')
+  const [editQParentId, setEditQParentId] = useState('')
+  const [editQCondText, setEditQCondText] = useState('')
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const controllerRef = useRef(null)
@@ -126,6 +148,9 @@ export function TemplatesPage() {
     setQParentId('')
     setQCondText('')
     setConfirmKey('')
+    setEditTplOpen(false)
+    setEditSecId('')
+    setEditQId('')
     setActionError('')
   }
 
@@ -147,8 +172,15 @@ export function TemplatesPage() {
   const templates = Array.isArray(listState.data?.items) ? listState.data.items : []
   const rawTypes = Array.isArray(typesState.data?.items) ? typesState.data.items : [{ code: 'PHAN_LOAI', name: 'Phân loại bệnh án' }]
   const types = adminRole ? rawTypes.filter((t) => t.code !== 'BENH_AN') : rawTypes
+  const actorId = String(session?.user?.staff_id || session?.user?.person_id || '')
+  const canMutateTemplate = (typeCode, createdBy) => Boolean(
+    canWrite && (typeCode !== 'BENH_AN' || (!adminRole && (!createdBy || String(createdBy) === actorId))),
+  )
   const activeTemplate = detailState.data || null
   const isDraft = activeTemplate?.trang_thai === 'NHAP'
+  const canEditActiveDraft = Boolean(
+    activeTemplate && isDraft && canMutateTemplate(activeTemplate.loai_mau, activeTemplate.ma_nguoi_tao),
+  )
 
   async function runMutation(path, method, data, successMessage, onDone) {
     if (busy || !session?.token) return
@@ -280,6 +312,93 @@ export function TemplatesPage() {
     })
   }
 
+  function openEditTemplate() {
+    if (!activeTemplate) return
+    setEditTplName(activeTemplate.ten_mau || '')
+    setEditTplDesc(activeTemplate.mo_ta || '')
+    setEditTplVis(activeTemplate.pham_vi_chia_se || 'RIENG_TU')
+    setEditTplOpen(true)
+  }
+
+  function submitEditTemplate(event) {
+    event.preventDefault()
+    if (!activeTemplate) return
+    let payload
+    try {
+      payload = buildTemplateUpdatePayload({
+        name: editTplName,
+        description: editTplDesc,
+        visibility: activeTemplate.loai_mau === 'BENH_AN' && !adminRole ? editTplVis : undefined,
+      })
+    } catch (err) {
+      setActionError(err.message)
+      return
+    }
+    runMutation(`/templates/${encodeURIComponent(activeTemplate.ma_mau)}`, 'PUT', payload, 'Đã cập nhật thông tin biểu mẫu.', () => {
+      setEditTplOpen(false)
+    })
+  }
+
+  function openEditSection(section) {
+    setEditSecId(String(section.ma_phan))
+    setEditSecTitle(section.tieu_de || '')
+    setEditSecOrder(String(section.thu_tu || 1))
+    setEditSecDesc(section.mo_ta || '')
+  }
+
+  function submitEditSection(event) {
+    event.preventDefault()
+    if (!editSecId) return
+    let payload
+    try {
+      payload = buildSectionUpdatePayload({ title: editSecTitle, order: editSecOrder, description: editSecDesc })
+    } catch (err) {
+      setActionError(err.message)
+      return
+    }
+    runMutation(`/templates/sections/${encodeURIComponent(editSecId)}`, 'PUT', payload, 'Đã cập nhật phần câu hỏi.', () => {
+      setEditSecId('')
+    })
+  }
+
+  function openEditQuestion(q) {
+    setEditQId(String(q.ma_cau_hoi))
+    setEditQContent(q.noi_dung || '')
+    setEditQOrder(String(q.thu_tu || 1))
+    setEditQRequired(Boolean(q.bat_buoc))
+    setEditQUnit(q.don_vi || '')
+    setEditQMin(q.gia_tri_nho_nhat != null ? String(q.gia_tri_nho_nhat) : '')
+    setEditQMax(q.gia_tri_lon_nhat != null ? String(q.gia_tri_lon_nhat) : '')
+    setEditQOptions(Array.isArray(q.lua_chon) ? q.lua_chon.map((o) => `${o.ma_code}|${o.noi_dung}`).join('\n') : '')
+    setEditQParentId(q.ma_cau_hoi_cha ? String(q.ma_cau_hoi_cha) : '')
+    setEditQCondText(q.dieu_kien_hien_thi ? JSON.stringify(q.dieu_kien_hien_thi) : '')
+  }
+
+  function submitEditQuestion(event, q) {
+    event.preventDefault()
+    let payload
+    try {
+      payload = buildQuestionUpdatePayload({
+        type: q.loai,
+        content: editQContent,
+        required: editQRequired,
+        order: editQOrder,
+        unit: editQUnit,
+        minValue: editQMin,
+        maxValue: editQMax,
+        optionsText: editQOptions,
+        parentQuestionId: editQParentId,
+        displayConditionText: editQParentId ? editQCondText : '',
+      })
+    } catch (err) {
+      setActionError(err.message)
+      return
+    }
+    runMutation(`/templates/questions/${encodeURIComponent(q.ma_cau_hoi)}`, 'PUT', payload, 'Đã cập nhật câu hỏi.', () => {
+      setEditQId('')
+    })
+  }
+
   return <section>
     <h1>Biểu mẫu khám động</h1>
     {notice && <p role="status">{notice}</p>}
@@ -330,19 +449,19 @@ export function TemplatesPage() {
           {templates.map((tpl) => (
             <li key={tpl.id}>
               <div>
-                <strong>{tpl.name}</strong> ({tpl.code} · v{tpl.version} · {tpl.type}) — <span className={`badge ${tpl.status === 'NHAP' ? 'badge-draft' : 'badge-completed'}`}>{templateStatusLabel(tpl.status)}</span>
+                <strong>{tpl.name}</strong> ({tpl.code} · v{tpl.version} · {formatEnumDisplay(null, tpl.type)}) — <span className={`badge ${tpl.status === 'NHAP' ? 'badge-draft' : tpl.status === 'NGUNG_DUNG' ? 'badge-cancelled' : 'badge-completed'}`}>{templateStatusLabel(tpl.status)}</span>
               </div>
               <div className="confirm-actions-row">
                 <button type="button" className="secondary" onClick={() => selectTemplate(String(tpl.id))}>Xem cấu trúc</button>
                 <TemplateShareCopyActions
                   template={tpl}
                   isAuthor={String(tpl.created_by || '') === String(session?.user?.staff_id || session?.user?.person_id || '')}
-                  canWrite={canWrite}
+                  canWrite={canWrite && !adminRole}
                   busy={busy}
                   onToggleVisibility={(nextVis) => handleToggleVisibility(tpl.id, nextVis)}
                   onCopy={(copyCode) => handleCopyTemplate(tpl.id, copyCode)}
                 />
-                {canWrite && tpl.status === 'NHAP' && <>
+                {canMutateTemplate(tpl.type, tpl.created_by) && tpl.status === 'NHAP' && <>
                   {confirmKey === `pub:${tpl.id}` ? (
                     <>
                       <button type="button" disabled={busy} onClick={() => runMutation(`/templates/${encodeURIComponent(tpl.id)}/publish`, 'POST', {}, `Đã phát hành mẫu ${tpl.code} v${tpl.version}.`)}>Xác nhận phát hành</button>
@@ -372,7 +491,40 @@ export function TemplatesPage() {
         <h2>Cấu trúc biểu mẫu #{selectedId}</h2>
         <ResourceState {...detailState} />
         {activeTemplate && <>
-          <p><strong>{activeTemplate.ten_mau}</strong> ({activeTemplate.ma_code} · v{activeTemplate.phien_ban}) — {templateStatusLabel(activeTemplate.trang_thai)}</p>
+          <div className="confirm-actions-row">
+            <p style={{ margin: 0 }}><strong>{activeTemplate.ten_mau}</strong> ({activeTemplate.ma_code} · v{activeTemplate.phien_ban}) — {templateStatusLabel(activeTemplate.trang_thai)}</p>
+            {canEditActiveDraft && !editTplOpen && (
+              <button type="button" className="secondary" disabled={busy} onClick={openEditTemplate}>Sửa thông tin mẫu</button>
+            )}
+          </div>
+          {canWrite && isDraft && !canEditActiveDraft && (
+            <p role="status">Biểu mẫu bệnh án nháp này thuộc tác giả khác nên bạn chỉ có thể xem cấu trúc.</p>
+          )}
+          {canEditActiveDraft && editTplOpen && (
+            <form onSubmit={submitEditTemplate} className="intake-form" aria-busy={busy}>
+              <fieldset disabled={busy}>
+                <legend>Sửa biểu mẫu nháp</legend>
+                <label htmlFor={`${id}-etpl-name`}>Tên biểu mẫu
+                  <input id={`${id}-etpl-name`} required maxLength={200} value={editTplName} onChange={(e) => setEditTplName(e.target.value)} />
+                </label>
+                <label htmlFor={`${id}-etpl-desc`}>Mô tả
+                  <input id={`${id}-etpl-desc`} value={editTplDesc} onChange={(e) => setEditTplDesc(e.target.value)} />
+                </label>
+                {activeTemplate.loai_mau === 'BENH_AN' && !adminRole && (
+                  <label htmlFor={`${id}-etpl-vis`}>Chế độ chia sẻ
+                    <select id={`${id}-etpl-vis`} value={editTplVis} onChange={(e) => setEditTplVis(e.target.value)}>
+                      <option value="RIENG_TU">Riêng tư</option>
+                      <option value="CONG_KHAI">Công khai</option>
+                    </select>
+                  </label>
+                )}
+                <div className="confirm-actions-row">
+                  <button type="submit" disabled={busy}>Lưu thông tin mẫu</button>
+                  <button type="button" className="secondary" disabled={busy} onClick={() => setEditTplOpen(false)}>Hủy</button>
+                </div>
+              </fieldset>
+            </form>
+          )}
           {!isDraft && <p role="status">Biểu mẫu này đã phát hành hoặc ngừng dùng nên không thể sửa cấu trúc. Hãy tạo phiên bản mới nếu cần điều chỉnh.</p>}
           <TemplateLivePreview key={`preview-${activeTemplate.ma_mau}-${revision}`} template={activeTemplate} />
 
@@ -381,8 +533,9 @@ export function TemplatesPage() {
               <div key={section.ma_phan}>
                 <h3>
                   {section.tieu_de}
-                  {canWrite && isDraft && (
+                  {canEditActiveDraft && (
                     <> {' '}
+                      <button type="button" className="secondary" disabled={busy} onClick={() => openEditSection(section)}>Sửa phần</button>{' '}
                       {confirmKey === `del-sec:${section.ma_phan}` ? (
                         <>
                           <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/templates/sections/${encodeURIComponent(section.ma_phan)}`, 'DELETE', undefined, 'Đã xóa phần.', () => { if (String(qSectionId) === String(section.ma_phan)) setQSectionId('') })}>Xác nhận xóa phần</button>{' '}
@@ -394,6 +547,26 @@ export function TemplatesPage() {
                     </>
                   )}
                 </h3>
+                {canEditActiveDraft && editSecId === String(section.ma_phan) && (
+                  <form onSubmit={submitEditSection} className="intake-form" aria-busy={busy}>
+                    <fieldset disabled={busy}>
+                      <legend>Sửa phần #{section.ma_phan}</legend>
+                      <label htmlFor={`${id}-esec-title`}>Tiêu đề phần
+                        <input id={`${id}-esec-title`} required maxLength={200} value={editSecTitle} onChange={(e) => setEditSecTitle(e.target.value)} />
+                      </label>
+                      <label htmlFor={`${id}-esec-order`}>Thứ tự
+                        <input id={`${id}-esec-order`} inputMode="numeric" required value={editSecOrder} onChange={(e) => setEditSecOrder(e.target.value.replace(/[^0-9]/g, ''))} />
+                      </label>
+                      <label htmlFor={`${id}-esec-desc`}>Mô tả (tùy chọn)
+                        <input id={`${id}-esec-desc`} value={editSecDesc} onChange={(e) => setEditSecDesc(e.target.value)} />
+                      </label>
+                      <div className="confirm-actions-row">
+                        <button type="submit" disabled={busy}>Lưu phần</button>
+                        <button type="button" className="secondary" disabled={busy} onClick={() => setEditSecId('')}>Hủy</button>
+                      </div>
+                    </fieldset>
+                  </form>
+                )}
                 <ul className="card-list">
                   {(section.cau_hoi || []).map((q) => (
                     <li key={q.ma_cau_hoi}>
@@ -401,17 +574,71 @@ export function TemplatesPage() {
                         <strong>{q.ma_code}</strong>: {q.noi_dung} ({questionTypeLabel(q.loai)}{q.bat_buoc ? ', bắt buộc' : ''})
                         {(q.lua_chon || []).length > 0 && <span> — Lựa chọn: {q.lua_chon.map((opt) => `${opt.ma_code} (${opt.noi_dung})`).join(', ')}</span>}
                       </div>
-                      {canWrite && isDraft && (
-                        <div className="confirm-actions-row">
-                          {confirmKey === `del-q:${q.ma_cau_hoi}` ? (
-                            <>
-                              <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/templates/questions/${encodeURIComponent(q.ma_cau_hoi)}`, 'DELETE', undefined, 'Đã xóa câu hỏi.')}>Xác nhận xóa</button>
-                              <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
-                            </>
-                          ) : (
-                            <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey(`del-q:${q.ma_cau_hoi}`)}>Xóa câu hỏi</button>
+                      {canEditActiveDraft && (
+                        <>
+                          <div className="confirm-actions-row">
+                            <button type="button" className="secondary" disabled={busy} onClick={() => openEditQuestion(q)}>Sửa câu hỏi</button>
+                            {confirmKey === `del-q:${q.ma_cau_hoi}` ? (
+                              <>
+                                <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/templates/questions/${encodeURIComponent(q.ma_cau_hoi)}`, 'DELETE', undefined, 'Đã xóa câu hỏi.')}>Xác nhận xóa</button>
+                                <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
+                              </>
+                            ) : (
+                              <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey(`del-q:${q.ma_cau_hoi}`)}>Xóa câu hỏi</button>
+                            )}
+                          </div>
+                          {editQId === String(q.ma_cau_hoi) && (
+                            <form onSubmit={(event) => submitEditQuestion(event, q)} className="intake-form" aria-busy={busy}>
+                              <fieldset disabled={busy}>
+                                <legend>Sửa câu hỏi {q.ma_code}</legend>
+                                <label htmlFor={`${id}-eq-content-${q.ma_cau_hoi}`}>Nội dung câu hỏi
+                                  <input id={`${id}-eq-content-${q.ma_cau_hoi}`} required value={editQContent} onChange={(e) => setEditQContent(e.target.value)} />
+                                </label>
+                                <label htmlFor={`${id}-eq-order-${q.ma_cau_hoi}`}>Thứ tự
+                                  <input id={`${id}-eq-order-${q.ma_cau_hoi}`} inputMode="numeric" required value={editQOrder} onChange={(e) => setEditQOrder(e.target.value.replace(/[^0-9]/g, ''))} />
+                                </label>
+                                <label htmlFor={`${id}-eq-req-${q.ma_cau_hoi}`}>
+                                  <input id={`${id}-eq-req-${q.ma_cau_hoi}`} type="checkbox" checked={editQRequired} onChange={(e) => setEditQRequired(e.target.checked)} /> Bắt buộc trả lời
+                                </label>
+                                {q.loai === 'SO' && <>
+                                  <label htmlFor={`${id}-eq-unit-${q.ma_cau_hoi}`}>Đơn vị<input id={`${id}-eq-unit-${q.ma_cau_hoi}`} value={editQUnit} onChange={(e) => setEditQUnit(e.target.value)} /></label>
+                                  <label htmlFor={`${id}-eq-min-${q.ma_cau_hoi}`}>Nhỏ nhất<input id={`${id}-eq-min-${q.ma_cau_hoi}`} value={editQMin} onChange={(e) => setEditQMin(e.target.value)} /></label>
+                                  <label htmlFor={`${id}-eq-max-${q.ma_cau_hoi}`}>Lớn nhất<input id={`${id}-eq-max-${q.ma_cau_hoi}`} value={editQMax} onChange={(e) => setEditQMax(e.target.value)} /></label>
+                                </>}
+                                {(q.loai === 'CHON_MOT' || q.loai === 'CHON_NHIEU') && (
+                                  <label htmlFor={`${id}-eq-opts-${q.ma_cau_hoi}`}>Danh sách lựa chọn (MA_CODE|Nội dung)
+                                    <textarea id={`${id}-eq-opts-${q.ma_cau_hoi}`} rows={3} value={editQOptions} onChange={(e) => setEditQOptions(e.target.value)} />
+                                  </label>
+                                )}
+                                <label htmlFor={`${id}-eq-parent-${q.ma_cau_hoi}`}>Câu hỏi cha (tùy chọn)
+                                  <select
+                                    id={`${id}-eq-parent-${q.ma_cau_hoi}`}
+                                    value={editQParentId}
+                                    onChange={(e) => {
+                                      const nextParent = e.target.value
+                                      setEditQParentId(nextParent)
+                                      if (!nextParent) setEditQCondText('')
+                                    }}
+                                  >
+                                    <option value="">Không phụ thuộc</option>
+                                    {(activeTemplate.phan || []).flatMap((s) => s.cau_hoi || []).filter((other) => String(other.ma_cau_hoi) !== String(q.ma_cau_hoi)).map((other) => (
+                                      <option key={other.ma_cau_hoi} value={other.ma_cau_hoi}>{other.ma_code} · {other.noi_dung}</option>
+                                    ))}
+                                  </select>
+                                </label>
+                                {editQParentId && (
+                                  <label htmlFor={`${id}-eq-cond-${q.ma_cau_hoi}`}>Điều kiện hiển thị JSON
+                                    <input id={`${id}-eq-cond-${q.ma_cau_hoi}`} value={editQCondText} onChange={(e) => setEditQCondText(e.target.value)} />
+                                  </label>
+                                )}
+                                <div className="confirm-actions-row">
+                                  <button type="submit" disabled={busy}>Lưu câu hỏi</button>
+                                  <button type="button" className="secondary" disabled={busy} onClick={() => setEditQId('')}>Hủy</button>
+                                </div>
+                              </fieldset>
+                            </form>
                           )}
-                        </div>
+                        </>
                       )}
                     </li>
                   ))}
@@ -420,7 +647,7 @@ export function TemplatesPage() {
             ))
           )}
 
-          {canWrite && isDraft && <>
+          {canEditActiveDraft && <>
             <form onSubmit={submitSection} className="intake-form" aria-busy={busy}>
               <fieldset disabled={busy}>
                 <legend>Thêm phần vào biểu mẫu</legend>

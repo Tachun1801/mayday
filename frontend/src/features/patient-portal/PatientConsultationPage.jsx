@@ -13,7 +13,7 @@ import {
   buildConsultationPayload,
 } from './portal.js'
 
-function SelfReportFields({ id, includeType = false, initialRecord = {}, initialHistory = {}, snapshot = {} }) {
+function SelfReportFields({ id, includeType = false, initialRecord = {}, initialHistory = {}, snapshot = {}, selectedType = '', onTypeChange = null }) {
   const val = (key, fallback = '') => {
     if (snapshot && snapshot[key] !== undefined) return String(snapshot[key] ?? '')
     return fallback == null ? '' : String(fallback)
@@ -38,10 +38,17 @@ function SelfReportFields({ id, includeType = false, initialRecord = {}, initial
     return init
   })
 
+  const controlledTypeValue = selectedType || val('loai_benh_an', '')
   return <>
     {includeType && (
       <label htmlFor={`${id}-type`}>Mẫu khai báo ban đầu (bác sĩ sẽ kết luận chính thức khi khám)
-        <select id={`${id}-type`} name="loai_benh_an" required defaultValue={val('loai_benh_an', '')}>
+        <select
+          id={`${id}-type`}
+          name="loai_benh_an"
+          required
+          value={controlledTypeValue}
+          onChange={(e) => onTypeChange?.(e.target.value)}
+        >
           <option value="" disabled>Chọn mẫu cấp hoặc mạn</option>
           <option value="CAP">Mề đay cấp tính (dưới 6 tuần)</option>
           <option value="MAN">Mề đay mạn tính (từ 6 tuần trở lên)</option>
@@ -191,10 +198,10 @@ export function PatientConsultationPage() {
     <Link className="page-back-link" to="/portal/records">← Hồ sơ của tôi</Link>
     <h1>Gửi khai báo ban đầu cho bác sĩ</h1>
     <ClassificationAssistant onSuggested={(res) => { if (res?.suggested_type) setSuggestedType(res.suggested_type) }} />
-    <form key={`${recovery.generation}-${suggestedType}`} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+    <form key={recovery.generation} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
         <legend>Thông tin tự khai báo</legend>
-        <SelfReportFields id={id} includeType snapshot={{ ...snapshot, ...(suggestedType ? { loai_benh_an: suggestedType } : {}) }} />
+        <SelfReportFields id={id} includeType snapshot={snapshot} selectedType={suggestedType} onTypeChange={setSuggestedType} />
         <button type="submit">{mutation.pending ? 'Đang gửi khai báo…' : 'Tạo hồ sơ và tiếp tục gửi ảnh'}</button>
       </fieldset>
       {localError && <p role="alert" className="error">{localError}</p>}

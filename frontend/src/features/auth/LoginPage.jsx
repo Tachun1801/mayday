@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { requestApi } from '../../shared/api/business.js'
 import { AppIcon } from '../../shared/ui/icons.jsx'
-import { isSessionActive, sessionHome } from './session.js'
+import { isSessionActive, isStaffPathCompatible, sessionHome } from './session.js'
 import { useSession } from './context.js'
 
 // Sheet `1.2 login` signs in with `phone`; other values are legacy usernames.
@@ -23,7 +23,19 @@ export function LoginPage() {
     attemptRef.current += 1
     controllerRef.current?.abort()
   }, [])
-  if (isSessionActive(session)) return <Navigate to={sessionHome(session.user)} replace />
+  if (isSessionActive(session)) {
+    const rawFrom = location.state?.from
+    const candidate = rawFrom?.pathname ? `${rawFrom.pathname}${rawFrom.search || ''}` : ''
+    const isPatientOnly = Boolean(session.user?.patient_id && !session.user?.staff_id)
+    const validFrom = Boolean(
+      candidate
+      && candidate.startsWith('/')
+      && !candidate.startsWith('//')
+      && !/^\/(login|register|forgot-password)/.test(candidate)
+      && (isPatientOnly ? candidate.startsWith('/portal') : isStaffPathCompatible(session.user, candidate)),
+    )
+    return <Navigate to={validFrom ? candidate : sessionHome(session.user)} replace />
+  }
   async function submit(event) {
     event.preventDefault()
     if (pending) return

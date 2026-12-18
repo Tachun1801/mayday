@@ -6,6 +6,9 @@ import { useResource } from '../../shared/use-resource.js'
 import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
+import { useSession } from '../auth/context.js'
+import { hasAllowedAction } from '../auth/session.js'
+import { todayInVietnam } from '../patient-portal/portal.js'
 import { editorFields } from './editor-fields.js'
 
 export function FixedFields({ table, initial = {}, prefix = '' }) {
@@ -56,15 +59,29 @@ export function ContentEditor({ title, path, groups, reload, recovery = null, re
   </form></details>
 }
 export function VisitCreateForm({ recordPath, patientPath, reload, onCreated, recovery }) {
-  const targetPath = patientPath ? `${patientPath}/intakes` : `${recordPath}/visits`
+  const { session } = useSession()
+  const [recordType, setRecordType] = useState('CAP')
+  const [selectedTemplateId, setSelectedTemplateId] = useState('')
+  const isCustomType = Boolean(patientPath && recordType === 'TUY_CHINH')
+  const canCatalogs = Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'catalogs.read'))
+  const templatesState = useResource('/templates?type=BENH_AN&status=DANG_DUNG', {
+    enabled: Boolean(patientPath && isCustomType && canCatalogs),
+  })
+  const templates = Array.isArray(templatesState.data?.items) ? templatesState.data.items : []
+  const patientIdMatch = patientPath ? /^\/patients\/([^/]+)$/.exec(patientPath)?.[1] : null
+  const patientId = patientIdMatch ? decodeURIComponent(patientIdMatch) : null
+  const targetPath = isCustomType ? '/medical_records' : (patientPath ? `${patientPath}/intakes` : `${recordPath}/visits`)
   const mutation = useMutation(targetPath, 'POST', (data) => {
+    const normalized = data?.medical_record_id && !data?.record_id
+      ? { ...data, record_id: data.medical_record_id }
+      : data
     const saved = onCreated || reload
-    saved?.(data)
+    saved?.(normalized)
   }, {
     recovery,
     kind: 'create',
     validateResponse: (data) => {
-      const value = patientPath ? data?.record_id : data?.visit_id
+      const value = isCustomType ? data?.medical_record_id : (patientPath ? data?.record_id : data?.visit_id)
       return typeof value === 'string' && /^[1-9]\d*$/.test(value)
     },
   })
@@ -72,17 +89,49 @@ export function VisitCreateForm({ recordPath, patientPath, reload, onCreated, re
   function submit(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const visit = { ngay_kham: form.get('date'), ma_phong_kham: form.get('room') || null }
+    const room = String(form.get('room') || '').trim() || null
+    if (isCustomType && patientId) {
+      const templateId = String(form.get('template_id') || selectedTemplateId || '').trim()
+      if (!templateId) return
+      mutation.save({
+        patient_id: patientId,
+        template_id: templateId,
+        ...(room ? { room_id: room } : {}),
+      })
+      return
+    }
+    const visit = { ngay_kham: form.get('date'), ma_phong_kham: room }
     mutation.save(patientPath ? { record: { loai_benh_an: form.get('type') }, visit } : visit)
   }
-  const readback = patientPath
+  const readback = isCustomType
     ? { path: `${patientPath}/medical-records`, paginated: true, mode: 'create', idField: 'ma_ho_so', columns: [['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại'], ['trang_thai', 'Trạng thái']] }
-    : { path: `${recordPath}/visits`, paginated: true, mode: 'create', idField: 'ma_phien_kham', columns: [['ma_phien_kham', 'Mã phiên'], ['ngay_kham', 'Ngày khám'], ['lan_kham_thu', 'Lần khám']] }
+    : (patientPath
+      ? { path: `${patientPath}/medical-records`, paginated: true, mode: 'create', idField: 'ma_ho_so', columns: [['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại'], ['trang_thai', 'Trạng thái']] }
+      : { path: `${recordPath}/visits`, paginated: true, mode: 'create', idField: 'ma_phien_kham', columns: [['ma_phien_kham', 'Mã phiên'], ['ngay_kham', 'Ngày khám'], ['lan_kham_thu', 'Lần khám']] })
   return <details><summary>{patientPath ? 'Tạo hồ sơ mới cho bệnh nhân này' : 'Tạo phiên tái khám'}</summary>
     <form key={mutation.recovery.generation} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
-        {patientPath && <label htmlFor={`${id}-type`}>Loại bệnh án<select id={`${id}-type`} name="type" required><option value="CAP">Mề đay cấp</option><option value="MAN">Mề đay mạn</option></select></label>}
-        <label htmlFor={`${id}-date`}>Ngày khám<input id={`${id}-date`} name="date" type="date" required /></label>
+        {patientPath && (
+          <label htmlFor={`${id}-type`}>Loại bệnh án
+            <select id={`${id}-type`} name="type" required value={recordType} onChange={(e) => setRecordType(e.target.value)}>
+              <option value="CAP">Mề đay cấp</option>
+              <option value="MAN">Mề đay mạn</option>
+              <option value="TUY_CHINH">Bệnh án theo mẫu tùy chỉnh (TUY_CHINH)</option>
+            </select>
+          </label>
+        )}
+        {isCustomType ? (
+          <label htmlFor={`${id}-tpl`}>Chọn mẫu bệnh án đang phát hành
+            <select id={`${id}-tpl`} name="template_id" required value={selectedTemplateId} onChange={(e) => setSelectedTemplateId(e.target.value)}>
+              <option value="" disabled>-- Chọn mẫu bệnh án --</option>
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>{tpl.name} ({tpl.code} · v{tpl.version})</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label htmlFor={`${id}-date`}>Ngày khám<input id={`${id}-date`} name="date" type="date" defaultValue={todayInVietnam()} required /></label>
+        )}
         <RoomPicker id={`${id}-room`} name="room" />
         <p>Bác sĩ được lấy từ tài khoản hiện tại; phòng phải thuộc cùng chi nhánh. Chỉ thao tác trên bệnh nhân/hồ sơ đã được phân công.</p>
         <button type="submit">{mutation.pending ? 'Đang tạo…' : 'Tạo và đọc lại hồ sơ'}</button>

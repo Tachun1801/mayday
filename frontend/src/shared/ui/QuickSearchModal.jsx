@@ -5,6 +5,7 @@ import { useSession } from '../session/context.js'
 import { hasAllowedAction } from '../../features/auth/session.js'
 import { AppIcon } from './icons.jsx'
 import { RecordStatusBadge, RecordTypeBadge } from './StatusBadge.jsx'
+import { isAdminRole, isNurseRole } from '../../features/auth/session.js'
 
 export function QuickSearchModal({ open, onClose, initialResults = null }) {
   const { session } = useSession()
@@ -111,6 +112,9 @@ export function QuickSearchModal({ open, onClose, initialResults = null }) {
                 setResults({ patients: [], records: [] })
                 setLoading(false)
                 setError('')
+              } else if (!initialResults) {
+                setLoading(true)
+                setError('')
               }
             }}
             placeholder="Ví dụ: Nguyễn Thị Hoa, 0988..., #21, HIS..."
@@ -150,23 +154,17 @@ export function QuickSearchModal({ open, onClose, initialResults = null }) {
                     </div>
                     <div className="dm-modal-result-actions">
                       {isPendingQueue ? (
-                        <>
-                          <Link className="button-link" to="/emr" onClick={onClose}>
-                            Nhận ca tại Bàn khám
-                          </Link>
-                          <Link className="secondary button-link" to="/consultations/queue" onClick={onClose}>
-                            Hàng đợi chờ nhận
-                          </Link>
-                        </>
+                        <Link className="button-link" to="/consultations/queue" onClick={onClose}>
+                          Hàng đợi chờ nhận
+                        </Link>
+                      ) : (!isAdminRole(user) && !isNurseRole(user)) ? (
+                        <Link className="button-link" to={`/emr/${encodeURIComponent(rec.record_id)}`} onClick={onClose}>
+                          Mở Bàn khám EMR
+                        </Link>
                       ) : (
-                        <>
-                          <Link className="button-link" to={`/emr/${encodeURIComponent(rec.record_id)}`} onClick={onClose}>
-                            Mở Bàn khám EMR
-                          </Link>
-                          <Link className="secondary button-link" to={`/medical-records/${encodeURIComponent(rec.record_id)}`} onClick={onClose}>
-                            Chi tiết hồ sơ
-                          </Link>
-                        </>
+                        <Link className="secondary button-link" to={`/medical-records/${encodeURIComponent(rec.record_id)}`} onClick={onClose}>
+                          Chi tiết hồ sơ
+                        </Link>
                       )}
                     </div>
                   </li>

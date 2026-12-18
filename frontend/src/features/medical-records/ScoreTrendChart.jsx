@@ -9,7 +9,8 @@ const PAD_Y = 20
 
 export function ScoreSvgChart({ title, dates, series, maxY }) {
   if (!Array.isArray(dates) || !dates.length || !Number.isFinite(maxY) || maxY <= 0) {
-    return <p>Chưa có dữ liệu điểm hợp lệ để vẽ biểu đồ {title}.</p>
+    const label = title ? `${title.charAt(0).toLowerCase()}${title.slice(1)}` : 'biểu đồ'
+    return <p>Chưa có dữ liệu điểm hợp lệ để vẽ {label}.</p>
   }
   const plotW = WIDTH - PAD_X * 2
   const plotH = HEIGHT - PAD_Y * 2

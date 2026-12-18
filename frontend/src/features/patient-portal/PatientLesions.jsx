@@ -6,7 +6,7 @@ import { FieldDetails, RemoteTable } from '../../shared/ui/DataView.jsx'
 import { PagedChoice } from '../../shared/ui/PagedChoice.jsx'
 import { PrivateImage } from '../media/MediaPanel.jsx'
 import { LesionPhotoForm } from '../medical-records/LesionForms.jsx'
-import { LesionEpisodeEditDelete, LesionLocationEditDelete, LesionMilestoneComparison, LesionPhotoDeleteAction, LesionPhotoMilestoneForm } from '../medical-records/LesionActions.jsx'
+import { LesionEpisodeEditDelete, LesionLocationEditDelete, LesionMilestoneComparison, LesionPhotoDeleteAction } from '../medical-records/LesionActions.jsx'
 
 export function PatientLesions({ recordPath, writable, attachmentRevision = 0, recovery }) {
   const localRecovery = useMutationRecovery(`${recordPath}/lesions`)
@@ -42,7 +42,6 @@ function PatientEpisode({ episode, episodeId, recordPath, path, writable, attach
       <FieldDetails record={photo} fields={[['diem_dau_nrs', 'Đau NRS'], ['diem_bong_rat_nrs', 'Bỏng rát NRS'], ['so_luong_not_san', 'Số nốt sẩn đã ghi nhận']]} />
       <PrivateImage path={`${recordPath}/attachments/${encodeURIComponent(photo.ma_tep_dinh_kem)}/content`} />
       {writable && <LesionPhotoForm path={`${path}/photos/${encodeURIComponent(photo.ma_anh)}`} initial={photo} reload={reloadPhotos} recovery={recovery?.forKey(`photo:${photo.ma_anh}:patch`)} />}
-      <LesionPhotoMilestoneForm photo={photo} listPath={`${path}/photos`} writable={writable} onUpdated={reloadPhotos} recovery={recovery?.forKey(`photo:${photo.ma_anh}:milestone`)} />
       <LesionPhotoDeleteAction photoId={photo.ma_anh} writable={writable} onDeleted={reloadPhotos} />
     </>} />
   </div>

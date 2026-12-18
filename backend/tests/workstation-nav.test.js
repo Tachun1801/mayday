@@ -261,4 +261,15 @@ test('GET /api/v1/workspace/search scopes patients strictly to assigned doctor a
   const patientSql = executedSql.find((c) => c.sql.includes('/* search_patients */'));
   assert.ok(patientSql);
   assert.match(patientSql.sql, /phienkham[\s\S]*ma_bac_si/);
+
+  // Review Focus #1 + #id search: "#173" strips "#" for numeric ID matching and BHYT/HIS/phone matching stays gated behind ma_bac_si assignment.
+  executedSql.length = 0;
+  const hashRes = await fetch(`${base}/api/v1/workspace/search?q=%23173`);
+  assert.equal(hashRes.status, 200);
+  const hashPatientSql = executedSql.find((c) => c.sql.includes('/* search_patients */'));
+  const hashRecordSql = executedSql.find((c) => c.sql.includes('/* search_records */'));
+  assert.equal(hashPatientSql.values[2], '173');
+  assert.equal(hashRecordSql.values[2], '173');
+  assert.match(hashRecordSql.sql, /JOIN public\.benhnhan b ON b\.ma_benh_nhan = h\.ma_benh_nhan/);
+  assert.match(hashRecordSql.sql, /EXISTS \(SELECT 1 FROM public\.phienkham av WHERE av\.ma_ho_so = h\.ma_ho_so AND av\.ma_bac_si = \$1::bigint\)\s+AND \([\s\S]*bhyt_so_the/);
 });

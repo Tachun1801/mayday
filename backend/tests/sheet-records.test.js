@@ -175,3 +175,20 @@ test('create patient: validates, refuses unsupported fields, maps duplicate phon
   const dup = await serve(t, setup({ fail: { prefix: 'INSERT INTO public.nguoi', code: '23505' } }).app);
   assert.deepEqual(pair(await dup('POST', '/doctor/patients/create', body)), [409, pc('3006')]);
 });
+
+test('sheet-records mappers preserve patient_name and instructions on listShape while keeping fullShape contract', () => {
+  const { listShape, fullShape } = require('../src/modules/clinical/sheet-records.mapper');
+  const row = {
+    medical_record_id: '216',
+    patient_id: '594',
+    patient_name: 'BN E2E Browser',
+    assigned_doctor_id: '61',
+    record_type: 'MAN',
+    status: 'completed',
+    instructions: 'Tái khám đúng hẹn',
+    created_at: '2026-12-18T12:00:00.000Z',
+  };
+  assert.equal(listShape(row).patient_name, 'BN E2E Browser');
+  assert.equal(listShape(row).instructions, 'Tái khám đúng hẹn');
+  assert.equal(fullShape(row).instructions, 'Tái khám đúng hẹn');
+});

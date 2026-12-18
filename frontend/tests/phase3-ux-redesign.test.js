@@ -615,6 +615,49 @@ test('Step 2.2 toggleable quick trigger chips & multi-column form grid CSS align
   assert.match(emrCss, /\.emr-chip\s*\{[\s\S]*?min-height:\s*var\(--dm-control-h\)/)
 })
 
+test('CSS WCAG AA contrast, overlap guards, scoped selectors, dead/missing cleanup & print reset', async () => {
+  const { readFileSync } = await import('node:fs')
+  const readCss = (name) => readFileSync(new URL(`../src/styles/${name}`, import.meta.url), 'utf8')
+  const tokensCss = readCss('tokens.css')
+  const baseCss = readCss('base.css')
+  const layoutCss = readCss('layout.css')
+  const componentsCss = readCss('components.css')
+  const emrCss = readCss('emr.css')
+  const printCss = readCss('print.css')
+
+  // Overlap & specificity fixes
+  assert.match(emrCss, /\.emr-stepper\s*\{[\s\S]*?top:\s*calc\(56px\s*\+/)
+  assert.match(layoutCss, /aside\.workspace-topbar nav \.nav-group-title\s*\{[\s\S]*?display:\s*none/)
+  assert.doesNotMatch(layoutCss, /^\.nav-group-title\s*\{[^}]*display:\s*none/m)
+  assert.match(layoutCss, /\.workspace-topbar \.mobile-menu-toggle\s*\{/)
+  assert.match(layoutCss, /\.workspace-topbar a:focus-visible/)
+  assert.match(layoutCss, /\.jump-section\s*\{[\s\S]*?scroll-margin-top:\s*11\.5rem/)
+
+  // WCAG AA contrast fixes
+  assert.match(componentsCss, /td a:hover,\s*td a:visited:hover,\s*td a:focus-visible\s*\{[\s\S]*?color:\s*#ffffff\s*!important/)
+  assert.doesNotMatch(emrCss, /\.nav-count-badge--amber\s*\{[^}]*#d97706/i)
+  assert.match(tokensCss, /--dm-placeholder:\s*#556962/i)
+
+  // Missing & dead CSS classes cleanup
+  assert.match(baseCss, /\.field-hint\s*\{/)
+  assert.match(baseCss, /\.emr-fieldset-plain\s*\{/)
+  assert.match(emrCss, /\.emr-actionbar__step-btn\s*\{/)
+  for (const dead of ['dm-kbd', 'emr-step-pill--done', 'quick-action-title', 'status-banner', '\\.subh\\b']) {
+    assert.doesNotMatch(componentsCss + emrCss, new RegExp(dead), `Dead selector ${dead} should be removed`)
+  }
+  for (const deadPrint of ['app-sidebar', 'mobile-topbar', 'sidebar-backdrop', 'app-shell', 'app-main']) {
+    assert.doesNotMatch(printCss, new RegExp(deadPrint), `Dead print selector ${deadPrint} should be removed`)
+  }
+
+  // Every var(--name) used across stylesheets is defined
+  const allCss = `${tokensCss}\n${baseCss}\n${layoutCss}\n${componentsCss}\n${emrCss}\n${printCss}`
+  const defined = new Set([...allCss.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]))
+  const used = [...allCss.matchAll(/var\((--[a-z0-9-]+)/gi)].map((m) => m[1])
+  for (const token of used) {
+    assert.equal(defined.has(token), true, `Undefined CSS variable ${token}`)
+  }
+})
+
 
 
 

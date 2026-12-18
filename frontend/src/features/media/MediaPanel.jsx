@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useSession } from '../auth/context.js'
 import { useResource } from '../../shared/use-resource.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
-import { DataTable, Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
+import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
 import { fetchImage, uploadImage, uploadImagesBatch, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../shared/api/media.js'
 import { MediaGalleryView } from './MediaGalleryView.jsx'
 import { SHARPNESS_LOW_THRESHOLD, classifySharpnessScore, estimateImageSharpnessScore } from './image-quality.js'
+import { formatBytes } from '../../shared/ui/clinical-labels.js'
 
 export function AttachmentDeleteAction({ attachmentId, writable, onDeleted }) {
   if (!writable || !attachmentId) return null
@@ -172,7 +173,13 @@ export function UploadForm({ path, latch, onFinished }) {
     <fieldset disabled={pending || blocked}><legend>Thêm ảnh lâm sàng riêng tư</legend>
       <label htmlFor={id}>Ảnh JPEG/PNG/WebP (tối đa 10 ảnh/lượt, 5 MB/ảnh)<input id={id} name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required onChange={handleFileChange} /></label>
       <label htmlFor={`${id}-cat`}>Phân loại mục đích ảnh (tùy chọn)
-        <input id={`${id}-cat`} name="category" maxLength={100} placeholder="VD: TON_THUONG, XET_NGHIEM, DON_THUOC_CU" />
+        <select id={`${id}-cat`} name="category" defaultValue="">
+          <option value="">-- Chưa phân loại --</option>
+          <option value="TON_THUONG">Ảnh tổn thương da (TON_THUONG)</option>
+          <option value="XET_NGHIEM">Kết quả xét nghiệm (XET_NGHIEM)</option>
+          <option value="DON_THUOC_CU">Đơn thuốc / Hồ sơ cũ (DON_THUOC_CU)</option>
+          <option value="KHAC">Tài liệu khác (KHAC)</option>
+        </select>
       </label>
       <label htmlFor={`${id}-desc`}>Ghi chú / mô tả ảnh (tùy chọn)
         <input id={`${id}-desc`} name="description" maxLength={2000} placeholder="VD: Sẩn phù vùng cổ tay trái sau 2 giờ" />
@@ -192,7 +199,7 @@ export function UploadForm({ path, latch, onFinished }) {
                 <li key={`${item.name}-${item.size}`}>
                   <img className="private-image" src={item.url} alt={`Xem trước ${item.name}`} />
                   <span>
-                    {item.name} ({item.size} byte)
+                    {item.name} ({formatBytes(item.size)})
                     {sharpInfo ? ` · ${sharpInfo.label}` : ''}
                   </span>
                 </li>
@@ -205,7 +212,7 @@ export function UploadForm({ path, latch, onFinished }) {
     </fieldset>{error && <p role="alert">{error}</p>}
   </form>
 }
-export function MediaPanel({ recordPath, writable = false, onAttachmentsChanged, recovery }) {
+export function MediaPanel({ recordPath, writable = false, canAnalyzeAi = true, showUploaderRoleBadge = true, onAttachmentsChanged, recovery }) {
   const localRecovery = useMutationRecovery(`${recordPath}/attachments`)
   const latch = recovery || localRecovery.forKey('upload')
   const [page, setPage] = useState(1), [notice, setNotice] = useState('')
@@ -235,14 +242,18 @@ export function MediaPanel({ recordPath, writable = false, onAttachmentsChanged,
     {!state.loading && !state.error && <>
       {writable && <UploadForm key={latch.generation} path={path} latch={latch} onFinished={finished} />}
       {latch.locked && <ReadbackPanel recovery={latch} config={readbackConfig} />}
-      <MediaGalleryView key={`gallery-page-${page}`} items={state.data?.items} attachmentsPath={path} />
-      <DataTable items={state.data?.items} idField="id" title="Ảnh đính kèm" columns={[
-        ['id', 'Mã tệp'], ['ten_tep_goc', 'Tên tệp'], ['phan_loai_muc_dich', 'Phân loại'], ['dinh_dang_tep', 'Định dạng'], ['dung_luong_byte', 'Dung lượng (byte)'], ['thoi_diem_tao', 'Thời điểm lưu'],
-      ]} renderDetails={(item) => <>
-        {item.mo_ta_tep && <p>Ghi chú ảnh: <strong>{item.mo_ta_tep}</strong></p>}
-        {['jpg', 'png', 'webp'].includes(item.dinh_dang_tep) ? <PrivateImage path={`${path}/${encodeURIComponent(item.id)}/content`} /> : <p>Chưa hỗ trợ xem trực tiếp định dạng này.</p>}
-        <AttachmentDeleteAction attachmentId={item.id} writable={writable} onDeleted={() => { state.retry(); onAttachmentsChanged?.() }} />
-      </>} />
+      <MediaGalleryView
+        key={`gallery-page-${page}`}
+        items={state.data?.items}
+        attachmentsPath={path}
+        canAnalyzeAi={canAnalyzeAi}
+        showUploaderRoleBadge={showUploaderRoleBadge}
+        writable={writable}
+        onDeleted={() => { state.retry(); onAttachmentsChanged?.() }}
+      />
+      {Array.isArray(state.data?.items) && state.data.items.length === 0 && (
+        <p>Chưa có ảnh đính kèm nào trên hồ sơ này.</p>
+      )}
       {Array.isArray(state.data?.items) && <Pagination page={page} total={state.data.total} onChange={setPage} title="ảnh đính kèm" />}
     </>}
   </section>

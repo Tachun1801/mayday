@@ -206,6 +206,10 @@ test('GET /api/v1/patient-portal/dashboard runs READ ONLY, reports Vietnam today
   assert.equal(body.code, '1000');
   assert.equal(calls[0].sql, 'BEGIN TRANSACTION READ ONLY');
   assert.equal(calls.at(-1).sql, 'ROLLBACK');
+  const recordsSummaryQuery = calls.find((c) => c.sql.includes('FROM public.hosobenhan h'));
+  assert.ok(recordsSummaryQuery);
+  assert.doesNotMatch(recordsSummaryQuery.sql, /h\.thoi_diem_tao\b/);
+  assert.match(recordsSummaryQuery.sql, /h\.thoi_diem_kham_lan_dau\s+AS\s+thoi_diem_tao/);
   assert.match(body.data.today, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(body.data.active_man_record_id, '21');
   assert.equal(body.data.uas_today.scored_today, true);

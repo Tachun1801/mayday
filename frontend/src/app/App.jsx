@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useMatch } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch } from 'react-router-dom'
 import { SystemStatus } from '../features/system/SystemStatus.jsx'
 import {
   isSessionActive,
@@ -19,6 +19,7 @@ import { UserAvatarBadge } from '../shared/ui/UserAvatarBadge.jsx'
 import { QuickSearchModal } from '../shared/ui/QuickSearchModal.jsx'
 import { ToastProvider } from '../shared/ui/Toast.jsx'
 import { formatStaffAssignment, useWorkspaceCounters } from '../shared/use-workspace-counters.js'
+import { EMR_DRAFT_STORAGE_PREFIX } from '../features/emr/emr-state.js'
 import { PatientWorkspace, PatientHome } from '../features/patient-portal/PatientPortal.jsx'
 
 const lazyNamed = (loader, name) => lazy(() => loader().then((mod) => ({ default: mod[name] })))
@@ -46,6 +47,7 @@ const PatientScreeningPage = lazyNamed(() => import('../features/patient-portal/
 const PatientUasPage = lazyNamed(() => import('../features/patient-portal/PatientUas.jsx'), 'PatientUasPage')
 
 export function Workspace({ countersOverride = null }) {
+  const location = useLocation()
   const { session, signOut } = useSession()
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -67,7 +69,7 @@ export function Workspace({ countersOverride = null }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [canQuickSearch])
 
-  if (!isSessionActive(session)) return <Navigate to="/login" replace />
+  if (!isSessionActive(session)) return <Navigate to="/login" replace state={{ from: location }} />
   if (!session.user.staff_id) return <Navigate to={sessionHome(session.user)} replace />
   const user = session.user
   const adminRole = isAdminRole(user)
@@ -113,11 +115,11 @@ export function Workspace({ countersOverride = null }) {
         {hasAdminSystemGroup && <span className="nav-group-title">Quản trị hệ thống</span>}
         {canAdmin && <NavLink to="/admin"><AppIcon name="admin" />Quản trị</NavLink>}
         {canFacilities && <NavLink to="/facilities"><AppIcon name="facilities" />Cơ sở y tế</NavLink>}
-        {canCatalogs && <NavLink to="/drugs"><AppIcon name="drugs" />Danh mục thuốc</NavLink>}
-        {canCatalogs && <NavLink to="/templates"><AppIcon name="templates" />Biểu mẫu động</NavLink>}
+        {canCatalogs && <NavLink to="/drugs"><AppIcon name="drugs" />Thuốc</NavLink>}
+        {canCatalogs && <NavLink to="/templates"><AppIcon name="templates" />Biểu mẫu</NavLink>}
         {hasAdminMonitorGroup && <span className="nav-group-title">Giám sát</span>}
         {canAnalytics && <NavLink to="/analytics"><AppIcon name="analytics" />Thống kê</NavLink>}
-        {canRecords && <NavLink to="/medical-records"><AppIcon name="records" />Tra cứu hồ sơ</NavLink>}
+        {canRecords && <NavLink to="/medical-records"><AppIcon name="records" />Hồ sơ</NavLink>}
       </>
     )
   } else if (nurseRole) {
@@ -225,7 +227,26 @@ export function Workspace({ countersOverride = null }) {
                 <span>Chuyển sang khu vực bệnh nhân</span>
               </Link>
             )}
-            <button className="secondary topbar-logout-btn" type="button" onClick={signOut}>Đăng xuất</button>
+            <button
+              className="secondary topbar-logout-btn"
+              type="button"
+              onClick={() => {
+                try {
+                  if (typeof sessionStorage !== 'undefined') {
+                    const draftPrefix = user?.account_id ? `${EMR_DRAFT_STORAGE_PREFIX}${user.account_id}:` : EMR_DRAFT_STORAGE_PREFIX
+                    const hasDirtyEmr = Object.keys(sessionStorage).some((k) => k.startsWith(draftPrefix))
+                    if (hasDirtyEmr && typeof window !== 'undefined' && !window.confirm('Bạn đang có bản nháp EMR chưa đồng bộ trên trình duyệt. Vẫn đăng xuất?')) {
+                      return
+                    }
+                  }
+                } catch {
+                  // Ignore storage access errors during sign-out
+                }
+                signOut()
+              }}
+            >
+              Đăng xuất
+            </button>
           </div>
         </div>
       </aside>
@@ -240,6 +261,21 @@ function StaffIndexRedirect() {
   return <Navigate to={sessionHome(session?.user)} replace />
 }
 
+function AdminSystemRoute() {
+  const { session } = useSession()
+  const location = useLocation()
+  if (!isSessionActive(session)) return <Navigate to="/login" replace state={{ from: location }} />
+  if (!isAdminRole(session?.user)) {
+    return (
+      <section>
+        <h1>Trạng thái hệ thống</h1>
+        <p role="alert">Trang kiểm tra hệ thống và tài liệu API chỉ dành cho Quản trị viên.</p>
+      </section>
+    )
+  }
+  return <SystemStatus />
+}
+
 function AppRoutes() {
   const { session } = useSession()
   const isPatientOnly = isSessionActive(session) && Boolean(session?.user?.patient_id) && !session?.user?.staff_id
@@ -248,7 +284,7 @@ function AppRoutes() {
     <Route path="/login" element={<main id="main-content" className="login"><LoginPage /></main>} />
     <Route path="/register" element={<main id="main-content" className="login"><SignupPage /></main>} />
     <Route path="/forgot-password" element={<main id="main-content" className="login"><ForgotPasswordPage /></main>} />
-    <Route path="/system" element={<main id="main-content" className="standalone"><Link className="page-back-link" to="/">← Trang chính</Link><SystemStatus /></main>} />
+    <Route path="/system" element={<main id="main-content" className="standalone"><Link className="page-back-link" to="/">← Trang chính</Link><AdminSystemRoute /></main>} />
     {isPatientOnly ? (
       <Route element={<PatientWorkspace />}>
         <Route path="/portal">

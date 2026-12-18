@@ -4,6 +4,7 @@ import { changedFields } from './clinical-form.js'
 import { useMutation } from '../../shared/use-mutation.js'
 import { DrugPicker } from '../../shared/ui/CatalogPickers.jsx'
 import { EAACI_TREATMENT_STEPS } from '../../shared/ui/clinical-labels.js'
+import { todayInVietnam } from '../patient-portal/portal.js'
 import { editorFields } from './editor-fields.js'
 
 const STOP_PURPOSES = [
@@ -93,26 +94,44 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
   const [rows, setRows] = useState([0])
   const [stops, setStops] = useState([])
   const [sequence, setSequence] = useState(1)
+  const [stopPurposes, setStopPurposes] = useState({})
+  const [validationError, setValidationError] = useState('')
   function add(setter) { setter((items) => [...items, sequence]); setSequence((value) => value + 1) }
   function submit(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const get = (name) => String(form.get(name) || '').trim()
-    mutation.save({ ngay_ke_don: get('date'), ghi_chu_dieu_tri: get('note') || null,
-      items: rows.map((row) => ({
-        ma_thuoc: get(`drug-${row}`) || null,
-        ten_thuoc_bo_sung: get(`name-${row}`) || null,
+    const items = []
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i]
+      const maThuoc = get(`drug-${row}`) || null
+      const tenBoSung = get(`name-${row}`) || null
+      if (!maThuoc && !tenBoSung) {
+        setValidationError(`Thuốc ${i + 1}: vui lòng chọn mã thuốc danh mục hoặc nhập tên thuốc bổ sung.`)
+        return
+      }
+      if (maThuoc && tenBoSung) {
+        setValidationError(`Thuốc ${i + 1}: chỉ chọn mã thuốc danh mục hoặc nhập tên thuốc bổ sung, không điền đồng thời cả hai.`)
+        return
+      }
+      items.push({
+        ma_thuoc: maThuoc,
+        ten_thuoc_bo_sung: tenBoSung,
         lieu_dung: get(`dose-${row}`),
         thoi_gian_dung: get(`duration-${row}`),
         ...(get(`step-${row}`) ? { ma_ke_hoach_dieu_tri: get(`step-${row}`) } : {}),
-      })),
+      })
+    }
+    setValidationError('')
+    mutation.save({ ngay_ke_don: get('date'), ghi_chu_dieu_tri: get('note') || null,
+      items,
       stop_instructions: stops.map((row) => ({ thuoc_can_ngung: get(`stop-drug-${row}`), ngung_tu_ngay: get(`stop-date-${row}`) || null,
-        thoi_gian_ngung_ngay: get(`stop-days-${row}`) ? Number(get(`stop-days-${row}`)) : null, muc_dich: get(`purpose-${row}`) || null, muc_dich_khac_ghi_ro: get(`purpose-detail-${row}`) || null })),
+        thoi_gian_ngung_ngay: get(`stop-days-${row}`) ? Number(get(`stop-days-${row}`)) : null, muc_dich: get(`purpose-${row}`) || null, muc_dich_khac_ghi_ro: get(`purpose-${row}`) === 'Khac' ? (get(`purpose-detail-${row}`) || null) : null })),
     })
   }
   return <form className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Đơn thuốc mới</legend>
-      <label htmlFor={`${id}-date`}>Ngày kê đơn<input id={`${id}-date`} name="date" type="date" required /></label>
+      <label htmlFor={`${id}-date`}>Ngày kê đơn<input id={`${id}-date`} name="date" type="date" defaultValue={todayInVietnam()} required /></label>
       <label htmlFor={`${id}-note`}>Ghi chú điều trị<textarea id={`${id}-note`} name="note" maxLength={8000} /></label>
       <p>Mỗi dòng chọn mã thuốc danh mục hoặc tên thuốc bổ sung. Nhập liều và hướng dẫn sử dụng trong “Liều dùng”; nhập thời gian dùng riêng.</p>
       {rows.map((row, index) => <fieldset key={row}><legend>Thuốc {index + 1}</legend>
@@ -136,11 +155,14 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
         <label htmlFor={`${id}-stop-drug-${row}`}>Thuốc cần ngừng<input id={`${id}-stop-drug-${row}`} name={`stop-drug-${row}`} required maxLength={255} /></label>
         <label htmlFor={`${id}-stop-date-${row}`}>Ngừng từ ngày<input id={`${id}-stop-date-${row}`} name={`stop-date-${row}`} type="date" /></label>
         <label htmlFor={`${id}-stop-days-${row}`}>Thời gian ngừng (ngày)<input id={`${id}-stop-days-${row}`} name={`stop-days-${row}`} type="number" min={0} max={2147483647} step={1} /></label>
-        <label htmlFor={`${id}-purpose-${row}`}>Mục đích<select id={`${id}-purpose-${row}`} name={`purpose-${row}`}><option value="">Chưa ghi nhận</option>{STOP_PURPOSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label htmlFor={`${id}-purpose-detail-${row}`}>Ghi rõ nếu mục đích khác<input id={`${id}-purpose-detail-${row}`} name={`purpose-detail-${row}`} maxLength={255} /></label>
+        <label htmlFor={`${id}-purpose-${row}`}>Mục đích<select id={`${id}-purpose-${row}`} name={`purpose-${row}`} value={stopPurposes[row] || ''} onChange={(e) => setStopPurposes((prev) => ({ ...prev, [row]: e.target.value }))}><option value="">Chưa ghi nhận</option>{STOP_PURPOSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        {stopPurposes[row] === 'Khac' && (
+          <label htmlFor={`${id}-purpose-detail-${row}`}>Ghi rõ nếu mục đích khác<input id={`${id}-purpose-detail-${row}`} name={`purpose-detail-${row}`} maxLength={255} /></label>
+        )}
         <button type="button" onClick={() => setStops((items) => items.filter((item) => item !== row))}>Bỏ chỉ dẫn {index + 1}</button>
       </fieldset>)}
       <button type="button" disabled={stops.length >= 50} onClick={() => add(setStops)}>Thêm chỉ dẫn ngừng thuốc</button>
+      {validationError && <p role="alert" className="error">{validationError}</p>}
       <button type="submit">{mutation.pending ? 'Đang lưu…' : 'Lưu đơn thuốc'}</button>
     </fieldset><MutationStatus mutation={mutation} reload={reload} readback={readback} />
   </form>

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDoctorSearchPath, buildDoctorCreatePatientPayload } from '../src/features/patients/doctor-patient-tools.js'
+import { buildDoctorSearchPath, buildDoctorCreatePatientPayload, buildAdminCreatePatientUserPayload } from '../src/features/patients/doctor-patient-tools.js'
 
 test('buildDoctorSearchPath encodes valid filters and rejects inverted year range', () => {
   const ok = buildDoctorSearchPath({ keyword: 'An', gender: 'male', min_year: '1990', max_year: '2000' }, 2, 20)
@@ -45,4 +45,23 @@ test('buildDoctorSearchPath allows gender=other and rejects year 0000', () => {
   assert.match(other.path, /gender=other/)
   assert.match(other.path, /min_year=1990/)
   assert.ok(buildDoctorSearchPath({ min_year: '0000' }).error)
+})
+
+test('buildAdminCreatePatientUserPayload builds valid /admin/users body for patient accounts without patients.write', () => {
+  const res = buildAdminCreatePatientUserPayload({
+    full_name: ' Nguyễn Thị Lan ',
+    phone: '0988811223',
+    password: 'Password123!',
+    confirm_password: 'Password123!',
+    gender: 'female',
+  }, '4')
+  assert.equal(res.error, '')
+  assert.deepEqual(res.payload, {
+    full_name: 'Nguyễn Thị Lan',
+    phone: '0988811223',
+    username: '0988811223',
+    password: 'Password123!',
+    role_id: '4',
+    gender: 'Nu',
+  })
 })

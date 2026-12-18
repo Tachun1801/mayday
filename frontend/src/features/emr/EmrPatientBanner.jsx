@@ -1,4 +1,5 @@
 import { AppIcon } from '../../shared/ui/icons.jsx'
+import { showValue } from '../../shared/ui/format-value.js'
 import { RecordStatusBadge, RecordTypeBadge } from '../../shared/ui/StatusBadge.jsx'
 import {
   calculateAgeFromBirthDate,
@@ -221,7 +222,7 @@ export function EmrPatientBanner({
             ? `Người hủy: ${cancellationInfo.cancelled_by_name}`
             : (cancellationInfo?.cancelled_by_id ? `Mã người hủy #${cancellationInfo.cancelled_by_id}` : 'Đã hủy trên hệ thống')}
           {cancellationInfo?.cancel_reason ? ` · Lý do: ${cancellationInfo.cancel_reason}` : ''}
-          {cancellationInfo?.cancelled_at ? ` · Thời điểm: ${cancellationInfo.cancelled_at}` : ''}
+          {cancellationInfo?.cancelled_at ? ` · Thời điểm: ${showValue(cancellationInfo.cancelled_at)}` : ''}
         </div>
       )}
 

@@ -1,4 +1,5 @@
 import { DeferredDetails } from '../../shared/ui/DeferredDetails.jsx'
+import { showValue } from '../../shared/ui/format-value.js'
 import { PrivateImage } from '../media/MediaPanel.jsx'
 import { LesionHistory } from '../medical-records/LesionHistory.jsx'
 
@@ -12,6 +13,8 @@ export function EmrLesionProgressionPanel({
   recordId,
   episodes = [],
   writable = false,
+  refreshKey = 0,
+  onReloadWorkspace = null,
 }) {
   const safeEpisodes = Array.isArray(episodes) ? episodes : []
   const recordPath = `/medical-records/${encodeURIComponent(recordId)}`
@@ -55,7 +58,7 @@ export function EmrLesionProgressionPanel({
                     </strong>
                     {ep.thoi_diem_xuat_hien && (
                       <span style={{ fontSize: '0.8rem', color: 'var(--dm-text-muted)', marginLeft: '0.5rem' }}>
-                        ({ep.thoi_diem_xuat_hien})
+                        ({showValue(ep.thoi_diem_xuat_hien)})
                       </span>
                     )}
                   </div>
@@ -137,7 +140,7 @@ export function EmrLesionProgressionPanel({
       )}
 
       <DeferredDetails summary="Quản lý chi tiết đợt tổn thương &amp; vị trí cơ thể">
-        <LesionHistory recordPath={recordPath} writable={writable} />
+        <LesionHistory recordPath={recordPath} writable={writable} hideComparison refreshKey={refreshKey} onChanged={onReloadWorkspace} />
       </DeferredDetails>
     </section>
   )

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useState } from 'react'
 import { ACUTE_DIAGNOSIS_ITEMS, ACUTE_DIAGNOSIS_KEYS } from '../../shared/ui/clinical-labels.js'
 import { ChipRadioGroup, EmrCard, LabNumberField } from './EmrControls.jsx'
 import { computeEmrProgress, computePendingLabColumnBadges, generateClinicalSummary } from './emr-state.js'
@@ -137,7 +137,7 @@ export function EmrCapSteps({
           const stat = stepStats[k]
           const dotClass = stat?.complete ? 'emr-step-dot--full' : (stat?.filled > 0 ? 'emr-step-dot--part' : '')
           return (
-            <div key={k}>
+            <Fragment key={k}>
               {groupLabel && <div className="emr-stepper__group">{groupLabel}</div>}
               <button
                 type="button"
@@ -154,7 +154,7 @@ export function EmrCapSteps({
                   <span className="emr-step-count tabular-nums">{stat.filled}/{stat.total}</span>
                 )}
               </button>
-            </div>
+            </Fragment>
           )
         })}
         <button
@@ -175,7 +175,7 @@ export function EmrCapSteps({
 
       {visible('1') && (
         <EmrCard number="1" title="Triệu chứng cấp tính theo hệ cơ quan" filledCount={stepStats['1']?.filled} totalCount={stepStats['1']?.total}>
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-grid-2">
               <label htmlFor={`${uid}-da`} className="emr-field">
                 <span className="emr-field__label">Triệu chứng da – niêm mạc</span>
@@ -200,7 +200,7 @@ export function EmrCapSteps({
 
       {visible('2') && (
         <EmrCard number="2" title="Khai thác yếu tố nghi ngờ khởi phát đợt cấp" filledCount={stepStats['2']?.filled} totalCount={stepStats['2']?.total}>
-          <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditRecord} className="emr-fieldset-plain">
             <div className="emr-grid-3">
               <div className="emr-field">
                 <span className="emr-field__label">Có nghi ngờ yếu tố khởi phát đợt này</span>
@@ -227,7 +227,7 @@ export function EmrCapSteps({
 
       {visible('3') && (
         <EmrCard number="3" title="Sàng lọc ổ nhiễm trùng cấp tính đi kèm" filledCount={stepStats['3']?.filled} totalCount={stepStats['3']?.total}>
-          <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditRecord} className="emr-fieldset-plain">
             <div className="emr-chip-group">
               {[
                 ['ho_hap_ho', 'Ho'],
@@ -260,7 +260,7 @@ export function EmrCapSteps({
 
       {visible('4') && (
         <EmrCard number="4" title="Sinh hiệu & Đặc điểm tổn thương da cấp tính" filledCount={stepStats['4']?.filled} totalCount={stepStats['4']?.total}>
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-grid-4" style={{ marginBottom: '0.8rem' }}>
               <label htmlFor={`${uid}-c-mach`} className="emr-field">
                 <span className="emr-field__label">Mạch (lần/phút)</span>
@@ -299,7 +299,7 @@ export function EmrCapSteps({
 
       {visible('5') && (
         <EmrCard number="5" title="Cận lâm sàng cấp tính (NLR / PLR)" filledCount={stepStats['5']?.filled} totalCount={stepStats['5']?.total}>
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             {hasPendingLabOrders && (
               <label
                 style={{
@@ -365,7 +365,7 @@ export function EmrCapSteps({
             </button>
           ) : null}
         >
-          <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: '0 0 0.85rem' }}>
+          <fieldset disabled={!canEditRecord} className="emr-fieldset-plain" style={{ marginBottom: '0.85rem' }}>
             <div className="emr-field" style={{ marginBottom: '0.65rem' }}>
               <span className="emr-field__label">Phân độ chẩn đoán cấp tính (chọn 1 mức độ chính)</span>
               <div className="emr-chip-group">
@@ -430,7 +430,7 @@ export function EmrCapSteps({
             </div>
           </fieldset>
 
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-grid-2">
               <label htmlFor={`${uid}-cap-tt`} className="emr-field emr-field--span-2">
                 <span className="emr-field__label">Tóm tắt buổi khám</span>

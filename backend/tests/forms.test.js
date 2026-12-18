@@ -181,5 +181,9 @@ test('forms validation rejects non-SO bounds/empty choice options on update and 
   assert.throws(() => updateQuestionInput({ min_value: 1 }, 'CHU'), (err) => err.status === 400 && err.code === '2003');
   assert.throws(() => updateQuestionInput({ min_value: 10, max_value: 2 }, 'SO'), (err) => err.status === 400 && err.code === '2003');
   assert.throws(() => updateQuestionInput({ options: [] }, 'CHON_MOT'), (err) => err.status === 400 && err.code === '2003');
+  assert.deepEqual(
+    updateQuestionInput({ parent_question_id: null, display_condition: null }, 'CHU'),
+    { changes: { parentQuestionId: null, displayCondition: null }, options: undefined },
+  );
   assert.throws(() => putAnswersInput({ template_id: '1', answers: { Q1: 'bad\0val' } }), (err) => err.status === 400 && err.code === '2003');
 });

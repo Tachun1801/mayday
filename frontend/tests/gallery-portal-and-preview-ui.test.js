@@ -93,6 +93,23 @@ test('MediaGalleryView renders category filters, BN tải / BS chụp badges, 2-
     ],
   })
 
+  const patientGalleryHtml = render('MediaGalleryView', {
+    attachmentsPath: '/medical-records/21/attachments',
+    canAnalyzeAi: false,
+    showUploaderRoleBadge: false,
+    items: [
+      {
+        id: '32',
+        ten_tep_goc: 'vet-san-tai-kham.png',
+        dinh_dang_tep: 'png',
+        dung_luong_byte: '184320',
+        phan_loai_muc_dich: 'ANH_TON_THUONG',
+        uploaded_by_role: 'staff',
+      },
+    ],
+  })
+  assert.doesNotMatch(patientGalleryHtml, /Phân tích AI/)
+  assert.doesNotMatch(patientGalleryHtml, /BS chụp/)
   assert.match(html, /BN tải/)
   assert.match(html, /BS chụp/)
   assert.match(html, /Khay đối chiếu 2 ảnh tiến triển/)
@@ -100,7 +117,7 @@ test('MediaGalleryView renders category filters, BN tải / BS chụp badges, 2-
   assert.match(html, /tham khảo/i)
 })
 
-test('PatientTodayDashboard renders UAS7 cycle dots & prominent stop-medication follow-up alert, and DailyUasForm renders visual 0..3 severity cards alongside select[name=hss/iss]', () => {
+test('PatientTodayDashboard renders UAS7 cycle dots & prominent stop-medication follow-up alert, and DailyUasForm renders visual 0..3 severity cards', () => {
   assert.equal(typeof ui.PatientTodayDashboard, 'function')
   const dashHtml = render('PatientTodayDashboard', {
     dashboard: {
@@ -140,6 +157,12 @@ test('PatientTodayDashboard renders UAS7 cycle dots & prominent stop-medication 
   assert.match(dashHtml, /Bilastine 20mg/)
   assert.match(dashHtml, /5 ngày/)
   assert.match(dashHtml, /href="\/portal\/uas\?record=21"/)
+  assert.match(dashHtml, /AAS/)
+  assert.match(dashHtml, /1 hồ sơ/)
+
+  const errDashHtml = render('PatientTodayDashboard', { dashboard: null, error: 'Không tải được tóm tắt hôm nay.' })
+  assert.match(errDashHtml, /role="alert"/)
+  assert.match(errDashHtml, /Không tải được tóm tắt hôm nay/)
 
   const uasHtml = render('DailyUasForm', {
     record: { ma_ho_so: '21' },
@@ -151,7 +174,18 @@ test('PatientTodayDashboard renders UAS7 cycle dots & prominent stop-medication 
   })
   assert.match(uasHtml, /name="hss"/)
   assert.match(uasHtml, /name="iss"/)
+  assert.doesNotMatch(uasHtml, /<select[^>]+name="hss"/)
+  assert.doesNotMatch(uasHtml, /<select[^>]+name="iss"/)
   assert.match(uasHtml, /uas-severity-card/)
+
+  const dualWorkspaceHtml = render('PatientWorkspace', {}, {
+    id: 'sess-dual',
+    token: 'synthetic',
+    expiresAt: Date.now() + 60_000,
+    user: { account_id: '20', staff_id: '7', patient_id: '11', role_name: 'bac_si', full_name: 'BS Dual', allowed_actions: ['records.read', 'patients.read'] },
+  })
+  assert.match(dualWorkspaceHtml, /href="\/emr"/)
+  assert.doesNotMatch(dualWorkspaceHtml, /href="\/patients"/)
 })
 
 test('TemplateLivePreview dynamically hides and reveals conditional child questions based on preview answers', () => {

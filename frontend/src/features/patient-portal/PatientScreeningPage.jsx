@@ -4,6 +4,7 @@ import { useMutation } from '../../shared/use-mutation.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { RemoteTable } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
+import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
 import { useSession } from '../auth/context.js'
 import { RED_FLAG_QUESTIONS, redFlagScreeningPayload, matchScreeningReadback } from './portal.js'
 
@@ -12,8 +13,8 @@ const emptyAnswers = () => Object.fromEntries(RED_FLAG_QUESTIONS.map(([key]) => 
 export function PatientScreeningPage() {
   const id = useId()
   const { session } = useSession()
-  const patientId = session.user.patient_id
-  const recovery = useMutationRecovery(`red-flag:${patientId}`)
+  const patientId = session?.user?.patient_id
+  const recovery = useMutationRecovery(`red-flag:${patientId || 'guest'}`)
   const [historyRevision, setHistoryRevision] = useState(0)
   const [latestResult, setLatestResult] = useState(null)
   const [error, setError] = useState('')
@@ -24,7 +25,6 @@ export function PatientScreeningPage() {
   const [pressedCall, setPressedCall] = useState(false)
   const [phoneInput, setPhoneInput] = useState('')
   const [pressedAt, setPressedAt] = useState('')
-
   const reloadHistory = () => setHistoryRevision((value) => value + 1)
   function finishScreening(saved) {
     setLatestResult(saved)
@@ -44,6 +44,14 @@ export function PatientScreeningPage() {
       Boolean(saved?.id && saved.ma_phien_ung_dung === operationId.current &&
         ['CHUYEN_BUOC_1', 'NGUY_CO_PHAN_VE'].includes(saved.ket_qua_dieu_huong)) },
   )
+  if (!patientId) {
+    return (
+      <section>
+        <h1>Sàng lọc báo động đỏ</h1>
+        <p role="alert">Chức năng tự sàng lọc báo động đỏ chỉ dành cho tài khoản bệnh nhân.</p>
+      </section>
+    )
+  }
 
   const hasDanger = Object.values(answers).some(Boolean)
 
@@ -110,7 +118,7 @@ export function PatientScreeningPage() {
       <div role="status" className={`clinical-detail ${latestResult.co_nguy_co_phan_ve ? 'danger-callout' : ''}`}>
         <h2>Kết quả lượt sàng lọc #{latestResult.id || latestResult.ma_luot_sang_loc}</h2>
         <p>
-          Nguy cơ phản vệ: <strong>{latestResult.co_nguy_co_phan_ve ? 'Có (NGUY_CO_PHAN_VE)' : 'Không (CHUYEN_BUOC_1)'}</strong> · Điều hướng đã lưu: <strong>{latestResult.ket_qua_dieu_huong}</strong>
+          Nguy cơ phản vệ: <strong>{latestResult.co_nguy_co_phan_ve ? 'Có (Cảnh báo phản vệ)' : 'Không'}</strong> · Điều hướng đã lưu: <strong>{formatEnumDisplay(null, latestResult.ket_qua_dieu_huong)}</strong>
         </p>
         {latestResult.ket_qua_dieu_huong === 'CHUYEN_BUOC_1' && <Link to="/portal/consultations/new">Tiếp tục gửi khai báo và ảnh vết thương</Link>}
       </div>

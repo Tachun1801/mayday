@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchImage } from '../../shared/api/media.js'
+import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
+import { showValue } from '../../shared/ui/format-value.js'
 import { formatBytes, formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
 import { useSession } from '../auth/context.js'
 import { analyzeAttachmentAi, revokeTrackedObjectUrls } from './media-gallery-urls.js'
@@ -26,11 +28,17 @@ export function MediaGalleryView({
   items = [],
   attachmentsPath,
   initialCompareIds = [],
+  canAnalyzeAi = true,
+  showUploaderRoleBadge = true,
+  writable = false,
+  onDeleted = null,
 }) {
   const { session, signOut } = useSession()
   const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [thumbUrls, setThumbUrls] = useState({})
   const [loadingIds, setLoadingIds] = useState({})
+  const [thumbErrors, setThumbErrors] = useState({})
+  const [batchLoading, setBatchLoading] = useState(false)
   const [compareIds, setCompareIds] = useState(() => initialCompareIds.slice(0, 2).map(String))
   const [lightboxItem, setLightboxItem] = useState(null)
   const [itchById, setItchById] = useState({})
@@ -38,11 +46,14 @@ export function MediaGalleryView({
 
   const trackedUrlsRef = useRef(new Map())
   const controllersRef = useRef(new Map())
+  const mountedRef = useRef(true)
 
   useEffect(() => {
+    mountedRef.current = true
     const tracked = trackedUrlsRef.current
     const controllers = controllersRef.current
     return () => {
+      mountedRef.current = false
       for (const ctrl of controllers.values()) ctrl.abort()
       controllers.clear()
       revokeTrackedObjectUrls(tracked)
@@ -70,6 +81,7 @@ export function MediaGalleryView({
     if (!['jpg', 'jpeg', 'png', 'webp'].includes(String(item.dinh_dang_tep || '').toLowerCase())) return
     const controller = new AbortController()
     controllersRef.current.set(key, controller)
+    setThumbErrors((prev) => ({ ...prev, [key]: '' }))
     setLoadingIds((prev) => ({ ...prev, [key]: true }))
     try {
       const blob = await fetchImage(`${attachmentsPath}/${encodeURIComponent(key)}/content`, {
@@ -83,14 +95,30 @@ export function MediaGalleryView({
       trackedUrlsRef.current.set(key, nextUrl)
       setThumbUrls((prev) => ({ ...prev, [key]: nextUrl }))
     } catch (err) {
-      if (!controller.signal.aborted && err?.status === 401) {
+      if (controller.signal.aborted || err?.aborted) return
+      if (err?.status === 401) {
         signOut(session?.id)
+        return
       }
+      setThumbErrors((prev) => ({ ...prev, [key]: err?.message || 'Không tải được ảnh.' }))
     } finally {
       controllersRef.current.delete(key)
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && mountedRef.current) {
         setLoadingIds((prev) => ({ ...prev, [key]: false }))
       }
+    }
+  }
+
+  async function loadAllThumbsSequentially(targetItems) {
+    if (batchLoading) return
+    setBatchLoading(true)
+    try {
+      for (const item of targetItems) {
+        if (!mountedRef.current) break
+        await loadThumb(item)
+      }
+    } finally {
+      if (mountedRef.current) setBatchLoading(false)
     }
   }
 
@@ -178,12 +206,13 @@ export function MediaGalleryView({
         <button
           type="button"
           className="secondary"
+          disabled={batchLoading}
           style={{ minHeight: '2rem', fontSize: '0.79rem' }}
           onClick={() => {
-            for (const item of filteredItems) loadThumb(item)
+            loadAllThumbsSequentially(filteredItems)
           }}
         >
-          Tải ảnh thu nhỏ trang này ({filteredItems.length})
+          {batchLoading ? 'Đang tải tuần tự…' : `Tải ảnh thu nhỏ trang này (${filteredItems.length})`}
         </button>
       </div>
 
@@ -200,7 +229,7 @@ export function MediaGalleryView({
               <div key={`cmp-${cKey}`} className="media-gallery-card">
                 <strong>#{cItem.id} · {cItem.ten_tep_goc}</strong>
                 <div style={{ fontSize: '0.77rem', color: 'var(--dm-text-muted)' }}>
-                  {cItem.thoi_diem_tao || ''} {cItem.mo_ta_tep ? `· ${cItem.mo_ta_tep}` : ''}
+                  {cItem.thoi_diem_tao ? showValue(cItem.thoi_diem_tao) : ''} {cItem.mo_ta_tep ? `· ${cItem.mo_ta_tep}` : ''}
                 </div>
                 {cUrl ? (
                   <img className="private-image" src={cUrl} alt={`Đối chiếu ${cItem.ten_tep_goc}`} style={{ maxHeight: '260px', objectFit: 'contain' }} />
@@ -221,11 +250,13 @@ export function MediaGalleryView({
           const url = thumbUrls[key]
           const isCompared = compareIds.includes(key)
           const aiState = aiStateById[key]
-          const roleLabel = item.uploaded_by_role === 'patient'
-            ? 'BN tải'
-            : item.uploaded_by_role === 'staff'
-              ? 'BS chụp'
-              : null
+          const roleLabel = showUploaderRoleBadge
+            ? (item.uploaded_by_role === 'patient'
+                ? 'BN tải'
+                : item.uploaded_by_role === 'staff'
+                  ? 'BS chụp'
+                  : null)
+            : null
           const sharpness = classifySharpnessScore(item.diem_do_mo)
 
           return (
@@ -270,6 +301,9 @@ export function MediaGalleryView({
                   {loadingIds[key] ? 'Đang tải ảnh…' : 'Xem thu nhỏ bảo mật'}
                 </button>
               )}
+              {thumbErrors[key] && (
+                <p role="alert" style={{ margin: 0, fontSize: '0.74rem' }}>{thumbErrors[key]}</p>
+              )}
 
               <div style={{ fontSize: '0.8rem', fontWeight: 600, wordBreak: 'break-word' }}>{item.ten_tep_goc}</div>
               {item.mo_ta_tep && <div style={{ fontSize: '0.76rem', color: 'var(--dm-text-secondary)' }}>{item.mo_ta_tep}</div>}
@@ -301,8 +335,18 @@ export function MediaGalleryView({
                   {isCompared ? '✓ Đang so sánh' : 'So sánh 2 ảnh'}
                 </button>
               </div>
+              {writable && item?.id && (
+                <div style={{ display: 'flex' }}>
+                  <ConfirmDeleteButton
+                    path={`/image-attachments/${encodeURIComponent(item.id)}`}
+                    label="Xóa ảnh đính kèm"
+                    confirmLabel={`Xác nhận xóa ảnh đính kèm #${item.id} (chỉ người tải lên xóa được khi chưa gắn vào ảnh tiến triển)?`}
+                    onDeleted={onDeleted}
+                  />
+                </div>
+              )}
 
-              <div style={{ paddingTop: '0.4rem', borderTop: '1px dashed var(--dm-border)', display: 'grid', gap: '0.3rem' }}>
+              {canAnalyzeAi && <div style={{ paddingTop: '0.4rem', borderTop: '1px dashed var(--dm-border)', display: 'grid', gap: '0.3rem' }}>
                 <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
                   <select
                     aria-label={`Độ ngứa cho phân tích AI ảnh #${key}`}
@@ -346,7 +390,7 @@ export function MediaGalleryView({
                     <div style={{ fontStyle: 'italic', marginTop: '0.2rem' }}>{aiState.result.disclaimer}</div>
                   </div>
                 )}
-              </div>
+              </div>}
             </article>
           )
         })}

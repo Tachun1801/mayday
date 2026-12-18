@@ -3,6 +3,8 @@ import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { AppIcon } from '../../shared/ui/icons.jsx'
 import { formatEnumDisplay, formatTreatmentStepLabel } from '../../shared/ui/clinical-labels.js'
+import { useSession } from '../auth/context.js'
+import { hasAllowedAction, isNurseRole } from '../auth/session.js'
 
 const DONUT_COLORS = ['#0284c7', '#c2410c', '#0f766e', '#7c3aed', '#475569']
 
@@ -121,11 +123,24 @@ function SvgHorizontalBars({ title, subtitle = '', rows = [] }) {
 }
 
 export function AnalyticsPage({ initialData = null }) {
+  const { session } = useSession()
   const [refreshRev, setRefreshRev] = useState(0)
+  const user = session?.user
+  const canAnalytics = Boolean(
+    initialData || (!isNurseRole(user) && user?.staff_id && (hasAllowedAction(user, 'records.read') || hasAllowedAction(user, 'facilities.read') || hasAllowedAction(user, 'accounts.read'))),
+  )
   const overview = useResource('/analytics/overview', {
-    enabled: !initialData,
+    enabled: !initialData && canAnalytics,
     refreshKey: refreshRev,
   })
+  if (!canAnalytics) {
+    return (
+      <section>
+        <h1>Phân tích Lâm sàng &amp; Điều hành Chuyên khoa</h1>
+        <p role="alert">Bạn không có quyền xem báo cáo phân tích và thống kê.</p>
+      </section>
+    )
+  }
 
   const rawData = initialData || overview.data
   const validOverview = Boolean(

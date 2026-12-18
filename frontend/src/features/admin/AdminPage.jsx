@@ -69,7 +69,7 @@ export function AdminPage() {
     </div>}
     {(canAccountsWrite || canPermissionsWrite) && <div id="adm-create" className="jump-section" hidden={activeSection !== '__all__' && activeSection !== 'adm-create'}>
       {canAccountsWrite && <StaffCreateForm reload={reloadAccounts} recovery={staffLatch} />}
-      {canAccountsWrite && <DoctorCreatePatientForm onCreated={reloadAccounts} />}
+      {canAccountsWrite && <DoctorCreatePatientForm onCreated={reloadAccounts} showSearchHint={false} />}
       {canPermissionsWrite && <RoleCreateForm reload={reloadRoles} recovery={roleLatch} />}
       {canPermissionsWrite && <PermissionCreateForm reload={reloadPermissions} recovery={permissionLatch} />}
     </div>}

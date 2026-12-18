@@ -2,6 +2,11 @@ function escapeLike(value) {
   return value.replace(/[\\%_]/g, '\\$&');
 }
 
+function normalizeExactId(value) {
+  const match = /^#?(\d+)$/.exec(value.trim());
+  return match ? match[1] : value;
+}
+
 function createWorkstationNavRepository(pool) {
   return {
     async countWorklistStates(staffId, includePending) {
@@ -60,6 +65,7 @@ function createWorkstationNavRepository(pool) {
         conditions.push(`h.loai_benh_an = $${values.length}`);
       }
       if (keyword) {
+        const cleanKeyword = normalizeExactId(keyword);
         values.push(`%${escapeLike(keyword)}%`);
         const kwIdx = values.length;
         conditions.push(`(
@@ -68,10 +74,14 @@ function createWorkstationNavRepository(pool) {
           OR h.ma_benh_nhan::text = $${kwIdx + 1}
           OR (
             EXISTS (SELECT 1 FROM public.phienkham av2 WHERE av2.ma_ho_so = h.ma_ho_so AND av2.ma_bac_si = $1::bigint)
-            AND (COALESCE(n.so_dien_thoai, '') ILIKE $${kwIdx} ESCAPE '\\' OR COALESCE(b.ma_his, '') ILIKE $${kwIdx} ESCAPE '\\')
+            AND (
+              COALESCE(n.so_dien_thoai, '') ILIKE $${kwIdx} ESCAPE '\\'
+              OR COALESCE(b.ma_his, '') ILIKE $${kwIdx} ESCAPE '\\'
+              OR COALESCE(b.bhyt_so_the, '') ILIKE $${kwIdx} ESCAPE '\\'
+            )
           )
         )`);
-        values.push(keyword);
+        values.push(cleanKeyword);
       }
       values.push(limit, offset);
       const limitIdx = values.length - 1;
@@ -211,6 +221,7 @@ function createWorkstationNavRepository(pool) {
 
     async searchAssignedPatients(staffId, q) {
       const like = `%${escapeLike(q)}%`;
+      const exactId = normalizeExactId(q);
       const { rows } = await pool.query(
         `/* search_patients */
          SELECT
@@ -232,17 +243,19 @@ function createWorkstationNavRepository(pool) {
            n.ho_ten ILIKE $2 ESCAPE '\\'
            OR COALESCE(n.so_dien_thoai, '') ILIKE $2 ESCAPE '\\'
            OR COALESCE(b.ma_his, '') ILIKE $2 ESCAPE '\\'
+           OR COALESCE(b.bhyt_so_the, '') ILIKE $2 ESCAPE '\\'
            OR b.ma_benh_nhan::text = $3
          )
          ORDER BY b.ma_benh_nhan DESC
          LIMIT 8`,
-        [staffId, like, q],
+        [staffId, like, exactId],
       );
       return rows;
     },
 
     async searchAccessibleRecords(staffId, q, includePending) {
       const like = `%${escapeLike(q)}%`;
+      const exactId = normalizeExactId(q);
       const { rows } = await pool.query(
         `/* search_records */
          SELECT
@@ -254,6 +267,7 @@ function createWorkstationNavRepository(pool) {
            EXISTS (SELECT 1 FROM public.phienkham pv WHERE pv.ma_ho_so = h.ma_ho_so) AS has_visit
          FROM public.hosobenhan h
          JOIN public.nguoi n ON n.ma_nguoi = h.ma_benh_nhan
+         JOIN public.benhnhan b ON b.ma_benh_nhan = h.ma_benh_nhan
          WHERE h.trang_thai <> 'cancelled'
            AND (
              EXISTS (SELECT 1 FROM public.phienkham v WHERE v.ma_ho_so = h.ma_ho_so AND v.ma_bac_si = $1::bigint)
@@ -263,10 +277,18 @@ function createWorkstationNavRepository(pool) {
              h.ma_ho_so::text = $3
              OR h.ma_benh_nhan::text = $3
              OR n.ho_ten ILIKE $2 ESCAPE '\\'
+             OR (
+               EXISTS (SELECT 1 FROM public.phienkham av WHERE av.ma_ho_so = h.ma_ho_so AND av.ma_bac_si = $1::bigint)
+               AND (
+                 COALESCE(n.so_dien_thoai, '') ILIKE $2 ESCAPE '\\'
+                 OR COALESCE(b.ma_his, '') ILIKE $2 ESCAPE '\\'
+                 OR COALESCE(b.bhyt_so_the, '') ILIKE $2 ESCAPE '\\'
+               )
+             )
            )
          ORDER BY h.ma_ho_so DESC
          LIMIT 8`,
-        [staffId, like, q, Boolean(includePending)],
+        [staffId, like, exactId, Boolean(includePending)],
       );
       return rows;
     },

@@ -326,3 +326,59 @@ test('EmrClassificationCard renders confirmed v_doi_chieu_phan_loai concordance 
   assert.match(html, /Lệch gợi ý/)
   assert.match(html, /Chốt phân loại chính thức/)
 })
+
+test('EmrPrintSheet renders ALL active prescriptions and TUY_CHINH custom answers', async () => {
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const customSnapshot = {
+    patient: { ma_benh_nhan: '11', ho_ten: 'Lê Văn C' },
+    record: {
+      ma_ho_so: '25',
+      ma_benh_nhan: '11',
+      loai_benh_an: 'TUY_CHINH',
+      trang_thai: 'in_progress',
+      assigned_to_current_doctor: true,
+    },
+    visits: [{ ma_phien_kham: '58', ma_bac_si: '7', loai_benh_an: 'TUY_CHINH', lan_kham_thu: 1, ngay_kham: '2026-12-18' }],
+    prescriptions: [
+      { ma_don_thuoc: '901', ngay_ke_don: '2026-12-18', trang_thai_don: 'DANG_DIEU_TRI', items: [{ ten_thuoc: 'Bilastine', lieu_dung: '20mg/ngày', thoi_gian_dung: '14 ngày' }] },
+      { ma_don_thuoc: '902', ngay_ke_don: '2026-12-18', trang_thai_don: 'DANG_DIEU_TRI', items: [{ ten_thuoc: 'Cetirizine', lieu_dung: '10mg tối', thoi_gian_dung: '7 ngày' }] },
+    ],
+    forms: {
+      initial_template: {
+        ten_mau: 'Mẫu chuyên khoa',
+        phan: [{ ma_phan: '1', tieu_de: 'Khám da', cau_hoi: [{ ma_code: 'TRIEU_CHUNG', noi_dung: 'Triệu chứng chính' }] }],
+      },
+      answers: [
+        { type: 'BENH_AN', answers: { TRIEU_CHUNG: 'Sẩn phù tái diễn ban đêm' } },
+      ],
+    },
+  }
+  const customDraft = hydrateEmrDraft(customSnapshot)
+  const html = render('EmrPrintSheet', { draft: customDraft, snapshot: customSnapshot, doctorName: 'BS. Minh' })
+  assert.match(html, /#901/)
+  assert.match(html, /Bilastine/)
+  assert.match(html, /#902/)
+  assert.match(html, /Cetirizine/)
+  assert.match(html, /Sẩn phù tái diễn ban đêm/)
+})
+
+test('hydrateEmrDraft preserves assigned flag & visit room ID and EmrWorkstationPage enables doctor cancel panel', async () => {
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const { canCancelRecord } = await import('../src/features/medical-records/record-workflow.js')
+  const { readFile } = await import('node:fs/promises')
+
+  const draft = hydrateEmrDraft({
+    record: { ma_ho_so: '25', loai_benh_an: 'CAP', trang_thai: 'in_progress', assigned_to_current_doctor: true },
+    visits: [{ ma_phien_kham: '58', ma_bac_si: '7', ma_phong_kham: '12', loai_benh_an: 'CAP', lan_kham_thu: 1 }],
+  })
+  assert.equal(draft.record.assigned, true)
+  assert.equal(draft.visit.ma_phong_kham, '12')
+  assert.equal(canCancelRecord(
+    { staff_id: '7', allowed_actions: ['records.write'] },
+    { ma_ho_so: draft.record.id, trang_thai: draft.record.status, assigned_to_current_doctor: Boolean(draft.record.assigned) },
+  ), true)
+
+  const emrSource = await readFile(new URL('../src/features/emr/EmrWorkstationPage.jsx', import.meta.url), 'utf8')
+  assert.match(emrSource, /assigned_to_current_doctor:\s*Boolean\(activeDraft\.record\.assigned\)/)
+  assert.doesNotMatch(emrSource, /assigned_to_current_doctor:\s*activeDraft\.record\.assigned_to_current_doctor/)
+})

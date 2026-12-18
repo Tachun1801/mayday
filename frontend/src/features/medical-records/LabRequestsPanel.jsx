@@ -7,7 +7,7 @@ import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 import { buildLabRequestPayload, labPriorityLabel, labStatusLabel } from './lab-requests.js'
 
-export function LabRequestsPanel({ recordId, recordType = '', writable = false }) {
+export function LabRequestsPanel({ recordId, recordType = '', writable = false, onChanged = null }) {
   const { session, signOut } = useSession()
   const id = useId()
   const canReadLabs = Boolean(session?.token && hasAllowedAction(session?.user, 'labs.read'))
@@ -63,6 +63,7 @@ export function LabRequestsPanel({ recordId, recordType = '', writable = false }
       setConfirmKey('')
       onDone?.(result)
       setRevision((value) => value + 1)
+      onChanged?.()
     } catch (failure) {
       if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
       if (failure.status === 401) {

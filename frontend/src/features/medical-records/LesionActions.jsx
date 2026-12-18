@@ -4,6 +4,7 @@ import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
+import { showValue } from '../../shared/ui/format-value.js'
 import { PrivateImage } from '../media/MediaPanel.jsx'
 
 export function LesionEpisodeEditDelete({ episode, writable, onChanged, recovery = null }) {
@@ -153,7 +154,7 @@ export function LesionMilestoneComparison({ photosPath, recordPath, refreshKey =
           {group.length === 0 ? <p><small>Chưa có ảnh ở mốc này.</small></p> : group.map((photo) => (
             <article key={photo.ma_anh} className="clinical-detail">
               <p><strong>Ảnh #{photo.ma_anh}</strong>{photo.ma_vi_tri_ton_thuong ? ` · Vị trí #${photo.ma_vi_tri_ton_thuong}` : ''}</p>
-              <p><small>Chụp: {photo.thoi_diem_chup} · Ngứa: {photo.diem_ngua_nrs ?? '—'} · Đau: {photo.diem_dau_nrs ?? '—'} · Bỏng rát: {photo.diem_bong_rat_nrs ?? '—'} · Nốt sẩn: {photo.so_luong_not_san ?? '—'}</small></p>
+              <p><small>Chụp: {showValue(photo.thoi_diem_chup)} · Ngứa: {photo.diem_ngua_nrs ?? '—'} · Đau: {photo.diem_dau_nrs ?? '—'} · Bỏng rát: {photo.diem_bong_rat_nrs ?? '—'} · Nốt sẩn: {photo.so_luong_not_san ?? '—'}</small></p>
               <PrivateImage path={`${recordPath}/attachments/${encodeURIComponent(photo.ma_tep_dinh_kem)}/content`} />
             </article>
           ))}

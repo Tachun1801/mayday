@@ -47,7 +47,7 @@ export function EmrCustomSteps({
             filledCount={filledInSec}
             totalCount={visibleQuestions.length}
           >
-            <fieldset disabled={!writable} style={{ border: 'none', padding: 0, margin: 0 }}>
+            <fieldset disabled={!writable} className="emr-fieldset-plain">
               <div className="emr-grid-2">
                 {visibleQuestions.map((q) => {
                   const code = q.ma_code

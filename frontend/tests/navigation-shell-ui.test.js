@@ -149,10 +149,52 @@ test('QuickSearchModal renders accessible dialog, scoped patient/record links an
   assert.match(html, /role="dialog"/)
   assert.match(html, /HIS HIS-01/)
   assert.match(html, /href="\/emr\/21"/)
-  assert.match(html, /href="\/medical-records\/21"/)
+  assert.doesNotMatch(html, /href="\/medical-records\/21"/)
   assert.doesNotMatch(html, /href="\/emr\/25"/)
   assert.doesNotMatch(html, /href="\/medical-records\/25"/)
   assert.match(html, /href="\/consultations\/queue"/)
   assert.match(html, /href="\/patients\/11"/)
   assert.match(html, /href="\/patients"/)
+
+  const nurseHtml = render(
+    'QuickSearchModal',
+    {
+      open: true,
+      onClose() {},
+      initialResults: {
+        patients: [],
+        records: [{ record_id: '21', patient_id: '11', full_name: 'Nguyễn Thị Hoa', loai_benh_an: 'MAN', trang_thai: 'in_progress', has_visit: true }],
+      },
+    },
+    { token: 'synthetic', expiresAt: Date.now() + 900000, user: { staff_id: '8', role_name: 'dieu_duong', full_name: 'ĐD Lan', allowed_actions: ['patients.read', 'records.read'] } },
+  )
+  assert.match(nurseHtml, /href="\/medical-records\/21"/)
+  assert.doesNotMatch(nurseHtml, /href="\/emr\/21"/)
+
+  const visitFormHtml = render('VisitCreateForm', { patientPath: '/patients/11', reload() {} }, doctorSession)
+  assert.match(visitFormHtml, /value="TUY_CHINH"/)
+})
+
+test('isStaffPathCompatible blocks cross-role redirects across all staff routes and protocol-relative paths', async () => {
+  const { isStaffPathCompatible } = await import('../src/features/auth/session.js')
+  const doctor = { staff_id: '7', role_name: 'bac_si', allowed_actions: ['patients.read', 'records.read', 'catalogs.read'] }
+  const nurse = { staff_id: '8', role_name: 'dieu_duong', allowed_actions: ['patients.read', 'records.read'] }
+  const admin = { staff_id: '1', role_name: 'admin', allowed_actions: ['accounts.read', 'facilities.read', 'catalogs.read', 'records.read'] }
+
+  assert.equal(isStaffPathCompatible(nurse, '/emr/216'), false)
+  assert.equal(isStaffPathCompatible(nurse, '/facilities'), false)
+  assert.equal(isStaffPathCompatible(nurse, '/drugs'), false)
+  assert.equal(isStaffPathCompatible(nurse, '/templates'), false)
+  assert.equal(isStaffPathCompatible(nurse, '/medical-records/21/visits/55'), false)
+  assert.equal(isStaffPathCompatible(nurse, '/medical-records'), true)
+  assert.equal(isStaffPathCompatible(nurse, '/patients'), true)
+
+  assert.equal(isStaffPathCompatible(admin, '/patients'), false)
+  assert.equal(isStaffPathCompatible(admin, '/medical-records/21/visits/55'), false)
+  assert.equal(isStaffPathCompatible(admin, '/facilities'), true)
+  assert.equal(isStaffPathCompatible(admin, '/drugs'), true)
+
+  assert.equal(isStaffPathCompatible(doctor, '/emr/216'), true)
+  assert.equal(isStaffPathCompatible(doctor, '/medical-records/21/visits/55'), true)
+  assert.equal(isStaffPathCompatible(doctor, '//evil.example'), false)
 })

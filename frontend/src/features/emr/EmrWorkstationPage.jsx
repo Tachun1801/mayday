@@ -11,6 +11,8 @@ import { canActAsTreatingDoctor, hasAllAllowedActions, hasAllowedAction, isAdmin
 import { todayInVietnam } from '../patient-portal/portal.js'
 import { MediaPanel } from '../media/MediaPanel.jsx'
 import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
+import { RecordCancelAction } from '../medical-records/RecordCancelAction.jsx'
+import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
 import {
   buildWorkspacePatchPayload,
   computeEmrProgress,
@@ -138,6 +140,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   const [searchText, setSearchText] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [worklistRev, setWorklistRev] = useState(0)
+  const [workspaceRev, setWorkspaceRev] = useState(0)
   const [focusMode, setFocusMode] = useState(false)
   const [activeTab, setActiveTab] = useState('B')
   const [stepNavState, setStepNavState] = useState({ recordId: '', step: '1', showAll: false })
@@ -170,8 +173,15 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   const [saving, setSaving] = useState(false)
   const [acceptingId, setAcceptingId] = useState('')
   const [remindingDiary, setRemindingDiary] = useState(false)
+  const [remindModal, setRemindModal] = useState(false)
+  const [remindKind, setRemindKind] = useState('UAS7')
+  const [remindNote, setRemindNote] = useState('')
   const [creatingVisit, setCreatingVisit] = useState(false)
+  const [newVisitModal, setNewVisitModal] = useState(false)
+  const [newVisitDate, setNewVisitDate] = useState(() => todayInVietnam())
+  const [newVisitRoom, setNewVisitRoom] = useState('')
   const [completeModal, setCompleteModal] = useState(null)
+  const [completeInstructions, setCompleteInstructions] = useState('')
 
   const worklistPath = `/doctor/worklist?status=${encodeURIComponent(filter)}&limit=40${appliedSearch ? `&keyword=${encodeURIComponent(appliedSearch)}` : ''}`
   const worklist = useResource(worklistPath, { refreshKey: worklistRev, enabled: Boolean(staffId && !blockedFromEmr) })
@@ -188,6 +198,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
         const hydrated = hydrateEmrDraft(data, preferredVisitId)
         const cached = loadSessionDraft(accountId, targetRecordId)
         setSnapshotState({ recordId: String(targetRecordId), error: '', data })
+        setWorkspaceRev((rev) => rev + 1)
         setDraft(hydrated)
         setRestorableSessionDraft(
           cached && String(cached.visitId || '') === String(hydrated.visitId || '') ? cached : null,
@@ -206,9 +217,9 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   }, [sessionToken, sessionId, accountId, signOut])
 
   useEffect(() => {
-    if (!activeRecordId) return undefined
+    if (!activeRecordId || blockedFromEmr) return undefined
     return loadWorkspace(activeRecordId)
-  }, [activeRecordId, loadWorkspace])
+  }, [activeRecordId, blockedFromEmr, loadWorkspace])
 
   const activeDraft = draft && String(draft.record?.id) === String(activeRecordId) ? draft : null
   const activeSnapshot = snapshotState.recordId === String(activeRecordId) ? snapshotState.data : null
@@ -278,16 +289,18 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   }, [activeDraft, activeRecordId, recordWritable, saving, canPatientsWrite, canEditVisit, sessionToken, sessionId, accountId, notify, signOut, loadWorkspace])
 
   useEffect(() => {
-    if (!completeModal) return undefined
+    if (!completeModal && !remindModal && !newVisitModal) return undefined
     const onEscape = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault()
         setCompleteModal(null)
+        setRemindModal(false)
+        setNewVisitModal(false)
       }
     }
     window.addEventListener('keydown', onEscape)
     return () => window.removeEventListener('keydown', onEscape)
-  }, [completeModal])
+  }, [completeModal, remindModal, newVisitModal])
 
   useEffect(() => {
     if (!activeRecordId || !recordWritable) return undefined
@@ -328,13 +341,23 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     if (!savedOk) return
     setSaving(true)
     try {
-      await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/status`, {
-        method: 'PATCH',
-        token: session?.token,
-        data: { status: nextStatus },
-      })
+      const trimmedInstructions = completeInstructions.trim()
+      if (nextStatus === 'completed' && trimmedInstructions) {
+        await requestApi(`/medical_records/${encodeURIComponent(activeRecordId)}`, {
+          method: 'PUT',
+          token: session?.token,
+          data: { status: 'completed', instructions: trimmedInstructions },
+        })
+      } else {
+        await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/status`, {
+          method: 'PATCH',
+          token: session?.token,
+          data: { status: nextStatus },
+        })
+      }
       removeSessionDraft(accountId, activeRecordId)
       setCompleteModal(null)
+      setCompleteInstructions('')
       notify(nextStatus === 'completed' ? 'Đã hoàn tất và khóa bệnh án.' : 'Đã bắt đầu phiên khám bệnh án.', 'ok')
       setWorklistRev((v) => v + 1)
       dispatchCountersRefresh()
@@ -347,15 +370,21 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     }
   }
 
-  async function handleCreateFollowUpVisit() {
+  async function handleCreateFollowUpVisit(event) {
+    event?.preventDefault?.()
     if (!activeRecordId || !recordWritable || creatingVisit) return
     setCreatingVisit(true)
     try {
       const created = await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/visits`, {
         method: 'POST',
         token: session?.token,
-        data: { ngay_kham: todayInVietnam(), ma_phong_kham: null },
+        data: {
+          ngay_kham: newVisitDate || todayInVietnam(),
+          ma_phong_kham: newVisitRoom || null,
+        },
       })
+      setNewVisitModal(false)
+      setNewVisitRoom('')
       notify(`Đã tạo phiên tái khám #${created.visit_id}.`, 'ok')
       loadWorkspace(activeRecordId, created.visit_id)
     } catch (err) {
@@ -366,16 +395,23 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     }
   }
 
-  async function handleRemindDiary() {
+  async function handleRemindDiary(event) {
+    event?.preventDefault?.()
     if (!activeRecordId || remindingDiary) return
     setRemindingDiary(true)
     try {
       await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/remind-diary`, {
         method: 'POST',
         token: session?.token,
-        data: { kind: 'UAS7' },
+        data: {
+          kind: remindKind,
+          ...(remindNote.trim() ? { note: remindNote.trim() } : {}),
+        },
       })
-      notify('Đã gửi thông báo nhắc bệnh nhân ghi nhật ký UAS7 hôm nay.', 'ok')
+      setRemindModal(false)
+      setRemindNote('')
+      const kindLabel = remindKind === 'CA_HAI' ? 'UAS7 & AAS' : remindKind
+      notify(`Đã gửi thông báo nhắc bệnh nhân ghi nhật ký (${kindLabel}).`, 'ok')
     } catch (err) {
       if (err?.status === 401) signOut(session?.id)
       notify(err?.message || 'Không thể gửi nhắc nhật ký lúc này.', 'warn')
@@ -387,6 +423,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   function openCompletionCheck() {
     if (!activeDraft) return
     const check = validateBeforeComplete(activeDraft, activeDraft.record.type)
+    setCompleteInstructions(activeDraft?.visit?.common?.dan_do || '')
     setCompleteModal(check)
   }
 
@@ -402,7 +439,9 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
           {isAdminRole(user)
             ? 'Bàn khám lâm sàng EMR chỉ dành cho Bác sĩ điều trị. Tài khoản Quản trị viên vui lòng quản lý tài khoản tại mục Quản trị hoặc tra cứu / hủy hồ sơ tạo nhầm tại mục Hồ sơ bệnh án.'
             : isNurseRole(user)
-              ? 'Bàn khám kê đơn và chốt chẩn đoán EMR dành cho Bác sĩ điều trị. Điều dưỡng vui lòng hỗ trợ tra cứu bệnh nhân, theo dõi hàng đợi chờ khám và xem hồ sơ tại mục Bệnh nhân / Hồ sơ bệnh án.'
+              ? ((hasAllowedAction(user, 'patients.read') || hasAllowedAction(user, 'records.read'))
+                ? 'Bàn khám kê đơn và chốt chẩn đoán EMR dành cho Bác sĩ điều trị. Điều dưỡng vui lòng hỗ trợ tra cứu bệnh nhân, theo dõi hàng đợi chờ khám và xem hồ sơ tại mục Bệnh nhân / Hồ sơ bệnh án.'
+                : 'Tài khoản Điều dưỡng hiện chưa được Quản trị viên cấp quyền xem bệnh nhân hoặc hồ sơ. Vui lòng liên hệ Quản trị viên chi nhánh.')
               : 'Tài khoản không có quyền truy cập Bàn khám lâm sàng EMR.'}
         </p>
       </section>
@@ -531,7 +570,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
             <section className="emr-card">
               <h1 style={{ marginTop: 0 }}>Bàn khám lâm sàng EMR</h1>
               <p>
-                Chọn bệnh nhân ở danh sách bên trái để bắt đầu làm việc.
+                Chọn bệnh nhân trong Danh sách ca khám để bắt đầu làm việc.
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginTop: '0.85rem' }}>
                 <Link className="button-link" to="/patients/new">+ Tiếp nhận bệnh nhân mới</Link>
@@ -591,7 +630,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
               focusMode={focusMode}
               onToggleFocus={() => setFocusMode((v) => !v)}
               onPrint={() => window.print()}
-              onRemindDiary={recordWritable ? handleRemindDiary : null}
+              onRemindDiary={recordWritable ? () => setRemindModal(true) : null}
               remindingDiary={remindingDiary}
               activeTab={activeTab}
               onSelectTab={setActiveTab}
@@ -600,7 +639,11 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
               selectedVisitId={activeDraft.visitId || ''}
               onSelectVisit={(chosenId) => setDraft(hydrateEmrDraft(activeSnapshot, chosenId))}
               recordWritable={recordWritable}
-              onCreateVisit={handleCreateFollowUpVisit}
+              onCreateVisit={() => {
+                setNewVisitDate(todayStr)
+                setNewVisitRoom(activeDraft?.visit?.ma_phong_kham ? String(activeDraft.visit.ma_phong_kham) : '')
+                setNewVisitModal(true)
+              }}
               creatingVisit={creatingVisit}
               staffId={staffId}
               provenanceSummary={provenanceSummary}
@@ -662,6 +705,26 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
               </div>
             )}
 
+            {recordWritable && ['draft', 'in_progress'].includes(activeDraft.record.status) && (
+              <details className="emr-screen-only" style={{ marginBottom: '0.6rem' }}>
+                <summary>Hủy hồ sơ bệnh án (khi lập nhầm hoặc người bệnh không tiếp tục khám)</summary>
+                <div style={{ marginTop: '0.5rem' }}>
+                  <RecordCancelAction
+                    record={{
+                      ma_ho_so: activeRecordId,
+                      trang_thai: activeDraft.record.status,
+                      assigned_to_current_doctor: Boolean(activeDraft.record.assigned),
+                    }}
+                    onCancelled={() => {
+                      removeSessionDraft(accountId, activeRecordId)
+                      setWorklistRev((v) => v + 1)
+                      dispatchCountersRefresh()
+                      loadWorkspace(activeRecordId, activeDraft.visitId)
+                    }}
+                  />
+                </div>
+              </details>
+            )}
             <div className="emr-screen-only">
               {activeTab === 'A' && (
                 <EmrAdminTab
@@ -745,6 +808,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                       draft={activeDraft}
                       snapshot={activeSnapshot}
                       canEditVisit={canEditVisit}
+                      workspaceRevision={workspaceRev}
                       onChange={updateDraft}
                       onReloadWorkspace={() => loadWorkspace(activeRecordId, activeDraft.visitId)}
                     />
@@ -758,6 +822,8 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                       recordId={activeRecordId}
                       episodes={activeSnapshot?.chronic?.lesion_episodes}
                       writable={Boolean(recordWritable && hasAllowedAction(user, 'lesions.write'))}
+                      refreshKey={workspaceRev}
+                      onReloadWorkspace={() => loadWorkspace(activeRecordId, activeDraft.visitId)}
                     />
                   )}
                   <MediaPanel
@@ -770,6 +836,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                     recordId={activeRecordId}
                     recordType={activeDraft.record.type}
                     initialTemplateId={activeDraft.record.initial_template_id}
+                    excludeBenhAn={activeDraft.record.type === 'TUY_CHINH'}
                     writable={recordWritable}
                   />
                 </div>
@@ -830,6 +897,19 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                     </div>
                   )}
 
+                  {completeModal.hardErrors.length === 0 && (
+                    <label style={{ display: 'grid', gap: '0.3rem', marginTop: '0.75rem' }}>
+                      <span>Lời dặn kết luận khi chốt bệnh án (tùy chọn — lưu vào dặn dò sau khám)</span>
+                      <textarea
+                        rows={3}
+                        maxLength={8000}
+                        value={completeInstructions}
+                        onChange={(e) => setCompleteInstructions(e.target.value)}
+                        placeholder="VD: Dùng thuốc đều đặn, tái khám sau 2 tuần nếu còn sẩn phù…"
+                      />
+                    </label>
+                  )}
+
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.9rem' }}>
                     <button type="button" className="secondary" onClick={() => setCompleteModal(null)}>
                       Quay lại chỉnh sửa
@@ -841,6 +921,56 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                     )}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {remindModal && (
+              <div
+                className="dm-modal-backdrop"
+                onMouseDown={(e) => { if (e.target === e.currentTarget) setRemindModal(false) }}
+              >
+                <form className="dm-modal-card intake-form" role="dialog" aria-modal="true" aria-label="Nhắc bệnh nhân ghi nhật ký" onSubmit={handleRemindDiary}>
+                  <div className="dm-modal-header">
+                    <strong>Nhắc ghi nhật ký theo dõi (#{activeRecordId})</strong>
+                    <button type="button" className="secondary" onClick={() => setRemindModal(false)}>Đóng</button>
+                  </div>
+                  <label>Loại nhật ký cần nhắc
+                    <select value={remindKind} onChange={(e) => setRemindKind(e.target.value)}>
+                      <option value="UAS7">Nhật ký điểm mề đay UAS7</option>
+                      <option value="AAS">Nhật ký phù mạch AAS</option>
+                      <option value="CA_HAI">Cả hai nhật ký UAS7 &amp; AAS</option>
+                    </select>
+                  </label>
+                  <label>Lời nhắn thêm cho người bệnh (tùy chọn)
+                    <textarea rows={2} maxLength={500} value={remindNote} onChange={(e) => setRemindNote(e.target.value)} placeholder="VD: Nhớ ghi đủ điểm sáng/tối trước buổi tái khám tuần sau…" />
+                  </label>
+                  <div className="confirm-actions-row">
+                    <button type="button" className="secondary" disabled={remindingDiary} onClick={() => setRemindModal(false)}>Hủy</button>
+                    <button type="submit" disabled={remindingDiary}>{remindingDiary ? 'Đang gửi…' : 'Gửi thông báo nhắc'}</button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {newVisitModal && (
+              <div
+                className="dm-modal-backdrop"
+                onMouseDown={(e) => { if (e.target === e.currentTarget) setNewVisitModal(false) }}
+              >
+                <form className="dm-modal-card intake-form" role="dialog" aria-modal="true" aria-label="Tạo phiên tái khám mới" onSubmit={handleCreateFollowUpVisit}>
+                  <div className="dm-modal-header">
+                    <strong>Tạo phiên khám mới cho Hồ sơ #{activeRecordId}</strong>
+                    <button type="button" className="secondary" onClick={() => setNewVisitModal(false)}>Đóng</button>
+                  </div>
+                  <label>Ngày khám
+                    <input type="date" required value={newVisitDate} onChange={(e) => setNewVisitDate(e.target.value)} />
+                  </label>
+                  <RoomPicker name="ma_phong_kham" label="Phòng khám (tùy chọn)" value={newVisitRoom} onChange={setNewVisitRoom} />
+                  <div className="confirm-actions-row">
+                    <button type="button" className="secondary" disabled={creatingVisit} onClick={() => setNewVisitModal(false)}>Hủy</button>
+                    <button type="submit" disabled={creatingVisit}>{creatingVisit ? 'Đang tạo…' : 'Tạo phiên mới'}</button>
+                  </div>
+                </form>
               </div>
             )}
 

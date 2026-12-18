@@ -15,7 +15,7 @@ export function buildResetPayload({ login, otp, newPassword, confirmPassword }) 
   const password = String(newPassword ?? '')
   const byteLength = new TextEncoder().encode(password).length
   if (byteLength < 6 || byteLength > 72 || password.includes('\0') || !password.trim()) {
-    throw new Error('Mật khẩu mới phải dài 6–72 byte UTF-8 và không chỉ gồm khoảng trắng.')
+    throw new Error('Mật khẩu mới phải dài 6–72 ký tự hợp lệ và không chỉ gồm khoảng trắng.')
   }
   const confirm = String(confirmPassword ?? '')
   if (confirm !== password) throw new Error('Mật khẩu xác nhận không khớp.')

@@ -69,7 +69,7 @@ export function PatientsPage() {
         </div>
       )}
       <DoctorPatientSearchPanel />
-      <RemoteTable path="/patients" columns={columns} idField="ma_benh_nhan" detailBase="/patients" search />
+      <RemoteTable path="/patients" columns={columns} idField="ma_benh_nhan" detailBase="/patients" />
     </section>
   )
 }
@@ -78,12 +78,24 @@ export function PatientPage() {
   const navigate = useNavigate()
   const { session } = useSession()
   const [recordsRevision, setRecordsRevision] = useState(0)
+  const user = session?.user
+  const canRead = Boolean(user?.staff_id && hasAllowedAction(user, 'patients.read'))
   const patientPath = `/patients/${encodeURIComponent(id)}`
   const recovery = useMutationRecovery(patientPath)
   const intakeLatch = recovery.forKey('patient:existing-intake')
-  const canEditPatient = Boolean(session?.user?.staff_id && !isAdminRole(session?.user) && hasAllowedAction(session?.user, 'patients.write'))
-  const canCreateIntake = Boolean(canActAsTreatingDoctor(session?.user) && hasAllAllowedActions(session?.user, ['patients.write', 'records.write']))
-  const canReadRecords = hasAllowedAction(session?.user, 'records.read')
+  if (!canRead) {
+    return (
+      <section>
+        <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>
+        <h1>Thông tin bệnh nhân</h1>
+        <p role="alert">Bạn không có quyền xem thông tin bệnh nhân.</p>
+      </section>
+    )
+  }
+  const canEditPatient = Boolean(user?.staff_id && !isAdminRole(user) && hasAllowedAction(user, 'patients.write'))
+  const canCreateIntake = Boolean(canActAsTreatingDoctor(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
+  const canReadRecords = hasAllowedAction(user, 'records.read')
+  const canReadUas = hasAllowedAction(user, 'uas.read')
   return <section><Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link><h1>Thông tin bệnh nhân</h1>
     <DetailView key={id} path={patientPath} fields={[...columns, ['ma_his', 'Mã HIS'], ['nghe_nghiep', 'Nghề nghiệp'], ['dan_toc', 'Dân tộc'], ['dia_chi_tinh_tp', 'Tỉnh/thành phố'], ['dia_chi_xa_phuong', 'Xã/phường']]}>
       {(patient, reload) => <>
@@ -93,7 +105,7 @@ export function PatientPage() {
         sections={[
           (canEditPatient || canCreateIntake) && { id: 'pt-actions', label: 'Cập nhật & Tạo hồ sơ' },
           canReadRecords && { id: 'pt-records', label: 'Sàng lọc & Hồ sơ bệnh án' },
-          { id: 'pt-uas', label: 'Nhật ký & Biểu đồ UAS' },
+          canReadUas && { id: 'pt-uas', label: 'Nhật ký & Biểu đồ UAS' },
         ]}
       />
       <div id="pt-actions" className="jump-section">
@@ -104,7 +116,16 @@ export function PatientPage() {
           ]} />
         )}
         {canCreateIntake && (
-          <VisitCreateForm patientPath={patientPath} reload={() => setRecordsRevision((value) => value + 1)} onCreated={(data) => navigate(`/medical-records/${encodeURIComponent(data.record_id)}`)} recovery={intakeLatch} />
+          <VisitCreateForm
+            patientPath={patientPath}
+            reload={() => setRecordsRevision((value) => value + 1)}
+            onCreated={(data) => {
+              const targetId = data?.record_id || data?.medical_record_id
+              if (!targetId) return
+              navigate(isDoctorRole(session?.user) ? `/emr/${encodeURIComponent(targetId)}` : `/medical-records/${encodeURIComponent(targetId)}`)
+            }}
+            recovery={intakeLatch}
+          />
         )}
       </div>
       {canReadRecords && <div id="pt-records" className="jump-section">
@@ -121,11 +142,11 @@ export function PatientPage() {
           ['so_dien_thoai_cap_cuu', 'Số điện thoại cấp cứu'],
           ['thoi_diem_nhan_nut_goi', 'Thời điểm bấm gọi'],
         ]} />} />
-        <RemoteTable path={`${patientPath}/medical-records`} refreshKey={recordsRevision} title="Lịch sử hồ sơ bệnh án" idField="ma_ho_so" detailBase="/medical-records" columns={[
+        <RemoteTable path={`${patientPath}/medical-records`} refreshKey={recordsRevision} title="Lịch sử hồ sơ bệnh án" idField="ma_ho_so" detailBase={isDoctorRole(session?.user) ? '/emr' : '/medical-records'} columns={[
           ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
         ]} />
       </div>}
-      <div id="pt-uas" className="jump-section">
+      {canReadUas && <div id="pt-uas" className="jump-section">
         <RemoteTable path={`${patientPath}/uas`} title="Nhật ký UAS (theo hồ sơ bác sĩ phụ trách)" idField="ma_nhat_ky_uas" columns={[
           ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'],
         ]} />
@@ -133,7 +154,7 @@ export function PatientPage() {
           <UasWeeklySeverityCard patientId={patient.ma_benh_nhan} />
           <UasTrendChart path={`${patientPath}/uas`} />
         </div>
-      </div>
+      </div>}
       </>}
     </DetailView>
   </section>

@@ -2,8 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildTemplatePayload,
+  buildTemplateUpdatePayload,
   buildSectionPayload,
+  buildSectionUpdatePayload,
   buildQuestionPayload,
+  buildQuestionUpdatePayload,
   buildAnswersPayload,
   templateStatusLabel,
   questionTypeLabel,
@@ -58,4 +61,21 @@ test('buildAnswersPayload coerces typed question values and rejects empty answer
   assert.throws(() => buildAnswersPayload({ templateId: '1', questions, values: {} }), /ít nhất một/)
   assert.equal(templateStatusLabel('NHAP'), 'Bản nháp (có thể sửa)')
   assert.equal(questionTypeLabel('CHON_MOT'), 'Chọn một')
+})
+
+test('draft update payload builders validate template, section and question edits cleanly', () => {
+  assert.deepEqual(
+    buildTemplateUpdatePayload({ name: '  Mẫu mới  ', description: 'Mô tả mới' }),
+    { name: 'Mẫu mới', description: 'Mô tả mới' },
+  )
+  assert.throws(() => buildTemplateUpdatePayload({ name: '   ' }), /tên biểu mẫu/)
+  assert.deepEqual(
+    buildSectionUpdatePayload({ title: 'Phần II', order: '3', description: '' }),
+    { title: 'Phần II', order: 3, description: '' },
+  )
+  assert.deepEqual(
+    buildQuestionUpdatePayload({ type: 'CHU', content: 'Nội dung mới', required: false, order: '2' }),
+    { content: 'Nội dung mới', required: false, order: 2, parent_question_id: null, display_condition: null },
+  )
+  assert.throws(() => buildQuestionUpdatePayload({ type: 'SO', content: 'Số?', order: 1, minValue: '10', maxValue: '2' }), /nhỏ hơn/)
 })

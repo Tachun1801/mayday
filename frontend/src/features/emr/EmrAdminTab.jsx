@@ -47,7 +47,7 @@ export function EmrAdminTab({
         subtitle={!canEditPatient ? 'Chế độ chỉ xem thông tin hành chính' : null}
       >
 
-        <fieldset disabled={!canEditPatient} style={{ border: 'none', padding: 0, margin: 0 }}>
+        <fieldset disabled={!canEditPatient} className="emr-fieldset-plain">
           <div className="emr-grid-3">
             <label htmlFor={`${uid}-ho_ten`} className="emr-field">
               <span className="emr-field__label">Họ và tên</span>
@@ -134,7 +134,7 @@ export function EmrAdminTab({
         number="A2"
         title="Quản lý đợt điều trị ngoại trú"
       >
-        <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: 0 }}>
+        <fieldset disabled={!canEditRecord} className="emr-fieldset-plain">
           <div className="emr-grid-3">
             <label htmlFor={`${uid}-ngay-bd`} className="emr-field">
               <span className="emr-field__label">Ngày bắt đầu ngoại trú</span>

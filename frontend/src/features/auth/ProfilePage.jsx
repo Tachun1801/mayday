@@ -5,6 +5,7 @@ import { useMutation } from '../../shared/use-mutation.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { UserAvatarBadge } from '../../shared/ui/UserAvatarBadge.jsx'
+import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
 import { requestApi } from '../../shared/api/business.js'
 import { uploadAvatar, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../shared/api/media.js'
 import { useSession } from './context.js'
@@ -19,6 +20,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
 
   function handleSelect(event) {
     const file = event.currentTarget.files?.[0] || null
@@ -81,6 +83,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
         }, requestSessionId)
       }
       setRevision((v) => v + 1)
+      setConfirmRemove(false)
       setNotice('Đã gỡ ảnh đại diện.')
       onChanged?.()
     } catch (failure) {
@@ -101,17 +104,32 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
         </div>
       </div>
       <form onSubmit={handleUpload} className="profile-avatar-actions" aria-busy={Boolean(pending)}>
-        <label htmlFor={`${id}-avatar`}>Chọn tệp ảnh mới
-          <input id={`${id}-avatar`} name="avatar" type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(pending)} onChange={handleSelect} />
-        </label>
+        <div className="confirm-actions-row">
+          <input id={`${id}-avatar`} name="avatar" type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={Boolean(pending)} onChange={handleSelect} />
+          <label htmlFor={`${id}-avatar`} className="button-link secondary">
+            Chọn ảnh từ máy…
+          </label>
+          <span className="field-hint">{selectedFile ? selectedFile.name : 'Chưa chọn tệp nào'}</span>
+        </div>
         <div className="button-row">
           <button type="submit" disabled={Boolean(pending) || !selectedFile}>
             {pending === 'upload' ? 'Đang tải ảnh…' : 'Tải ảnh đại diện'}
           </button>
           {hasAvatar && (
-            <button type="button" className="secondary" disabled={Boolean(pending)} onClick={handleRemove}>
-              {pending === 'remove' ? 'Đang gỡ…' : 'Gỡ ảnh đại diện'}
-            </button>
+            confirmRemove ? (
+              <>
+                <button type="button" className="danger" disabled={Boolean(pending)} onClick={handleRemove}>
+                  {pending === 'remove' ? 'Đang gỡ…' : 'Xác nhận gỡ ảnh'}
+                </button>
+                <button type="button" className="secondary" disabled={Boolean(pending)} onClick={() => setConfirmRemove(false)}>
+                  Hủy
+                </button>
+              </>
+            ) : (
+              <button type="button" className="secondary" disabled={Boolean(pending)} onClick={() => setConfirmRemove(true)}>
+                Gỡ ảnh đại diện
+              </button>
+            )
           )}
         </div>
       </form>
@@ -131,7 +149,7 @@ export function ProfileSummaryCard({ profile }) {
     <div className="clinical-detail" style={{ marginBottom: '1rem' }}>
       {staff && (
         <dl className="details" style={{ margin: 0 }}>
-          {profile.role_name && <div><dt>Vai trò chuyên môn</dt><dd>{profile.role_name}</dd></div>}
+          {profile.role_name && <div><dt>Vai trò chuyên môn</dt><dd>{formatEnumDisplay(null, profile.role_name)}</dd></div>}
           <div><dt>Chi nhánh</dt><dd>{staff.branch_name || (staff.branch_id ? `#${staff.branch_id}` : 'Chưa ghi nhận')}</dd></div>
           <div><dt>Khoa công tác</dt><dd>{staff.department_name || 'Chưa phân công khoa'}</dd></div>
           <div><dt>Phòng khám</dt><dd>{staff.room_name || 'Chưa phân công phòng'}</dd></div>
@@ -170,7 +188,6 @@ export function ExtendedProfileForm({ profile, isPatient, onSaved }) {
   return <form key={JSON.stringify(profile)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}>
       <legend>Địa chỉ và thông tin hồ sơ mở rộng</legend>
-      {isPatient && profile.first_visit && <p>Khám lần đầu: <strong>{profile.first_visit}</strong></p>}
       <label htmlFor={`${id}-hamlet`}>Số nhà / thôn / phố<input id={`${id}-hamlet`} name="hamlet_address" maxLength={255} defaultValue={profile.hamlet_address || ''} /></label>
       <label htmlFor={`${id}-commune`}>Xã / phường<input id={`${id}-commune`} name="commune_address" maxLength={100} defaultValue={profile.commune_address || ''} /></label>
       <label htmlFor={`${id}-city`}>Tỉnh / thành phố<input id={`${id}-city`} name="city_address" maxLength={100} defaultValue={profile.city_address || ''} /></label>
@@ -221,6 +238,7 @@ export function ProfilePage() {
   const navigate = useNavigate()
   const [pending, setPending] = useState('')
   const [message, setMessage] = useState('')
+  const [extendedMessage, setExtendedMessage] = useState('')
   const [error, setError] = useState('')
   const activeControllerRef = useRef(null)
   const sessionRef = useRef(session)
@@ -250,6 +268,7 @@ export function ProfilePage() {
       if (!result?.user_info) throw new Error('Không nhận được thông tin tài khoản đã cập nhật.')
       updateUser(result.user_info, requestSessionId)
       state.retry()
+      profileState.retry()
       setMessage('Đã cập nhật thông tin cá nhân.')
     } catch (failure) {
       if (controller.signal.aborted || sessionRef.current?.id !== requestSessionId) return
@@ -317,8 +336,16 @@ export function ProfilePage() {
       </form>
       <ResourceState {...profileState} />
       {!profileState.loading && !profileState.error && profileState.data && (
-        <ExtendedProfileForm profile={profileState.data} isPatient={Boolean(session?.user?.patient_id)} onSaved={profileState.retry} />
+        <ExtendedProfileForm
+          profile={profileState.data}
+          isPatient={Boolean(session?.user?.patient_id)}
+          onSaved={() => {
+            profileState.retry()
+            setExtendedMessage('Đã cập nhật thông tin hồ sơ mở rộng.')
+          }}
+        />
       )}
+      {extendedMessage && <p role="status">{extendedMessage}</p>}
       <form onSubmit={changePassword} className="intake-form" aria-busy={pending === 'password'}>
         <fieldset disabled={Boolean(pending)}>
           <legend>Đổi mật khẩu</legend>

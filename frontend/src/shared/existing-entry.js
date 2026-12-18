@@ -1,4 +1,9 @@
 // A missing row is established only after every page has been read successfully.
+export function buildExistingEntryKey(path, keyField, keyValue, sessionKey, attempt, { enabled = true, refreshKey = 0 } = {}) {
+  if (!enabled || !path || keyValue === undefined || keyValue === null || keyValue === '') return null
+  return `${path}:${keyField}:${keyValue}:${sessionKey}:${refreshKey}:${attempt}`
+}
+
 export async function findExistingEntry(fetchPage, keyField, keyValue) {
   for (let page = 1; page <= 500; page += 1) {
     const data = await fetchPage(page)

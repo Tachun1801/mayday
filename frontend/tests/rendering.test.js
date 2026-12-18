@@ -238,7 +238,7 @@ test('patient daily form has explicit unselected component scores, optional cycl
     { ma_chu_ky: '457', ngay_bat_dau: '2026-11-10', ngay_ket_thuc: '2026-11-16', trang_thai_chu_ky: 'DANG_THEO_DOI' },
   ]
   const html = render('DailyUasForm', { record: { ma_ho_so: '21' }, activeDay: '2026-11-30', cycles, defaultCycleId: '456', onSaved() {}, reload() {}, changeRecord() {} }, { token: 'synthetic', user: { patient_id: '11' } })
-  assert.match(html, /name="hss"/); assert.match(html, /name="iss"/); assert.match(html, /Chọn điểm từ 0 đến 3/)
+  assert.match(html, /name="hss"/); assert.match(html, /name="iss"/); assert.match(html, /uas-severity-cards/)
   assert.match(html, /name="medication_status"/); assert.match(html, /KHONG_DUNG_THUOC/); assert.match(html, /DUNG_THUOC_DEU/); assert.match(html, /DUNG_THUOC_KHONG_DEU/)
   assert.match(html, /name="cycle_id"/); assert.match(html, /Chu kỳ #456/)
   assert.doesNotMatch(html, /Chu kỳ #457/)
@@ -371,7 +371,10 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
   assert.match(patientExt, /Hoc sinh - Sinh vien/)
   assert.match(patientExt, /name="health_insurance_number"/)
   assert.match(patientExt, /name="next_of_kin_phone"/)
-  assert.match(patientExt, /Khám lần đầu/)
+  const patientSummary = render('ProfileSummaryCard', {
+    profile: { patient_info: { first_visit: '2026-12-01T08:00:00Z' } },
+  }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(patientSummary, /Khám lần đầu/)
   assert.doesNotMatch(patientExt, /name="work_place"|name="year_of_birth"/)
 
   const deniedUasWeek = render('UasWeeklySeverityCard', { patientId: '11' }, { token: 'synthetic', user: { staff_id: '7', allowed_actions: [] } })
@@ -626,6 +629,7 @@ test('4-role separation: Admin, Doctor, Nurse and Patient see only their authori
   assert.match(adminPageHtml, /Tạo tài khoản bệnh nhân tại quầy/)
   assert.match(render('EmrWorkstationPage', {}, adminSession), /chỉ dành cho Bác sĩ điều trị/)
   assert.match(render('NewIntakePage', {}, adminSession), /chỉ dành cho vai trò Bác sĩ/)
+  assert.match(render('RecordPage', {}, adminSession), /Thông tin hành chính hồ sơ/)
 
   const nurseSession = {
     token: 't',
@@ -650,8 +654,53 @@ test('4-role separation: Admin, Doctor, Nurse and Patient see only their authori
   assert.doesNotMatch(navOf(nurseWorkspace), /href="\/admin"|href="\/emr"|href="\/facilities"|href="\/drugs"|href="\/templates"|href="\/analytics"|href="\/system"/)
   assert.match(render('EmrWorkstationPage', {}, nurseSession), /dành cho Bác sĩ điều trị/)
   assert.match(render('FirstContactPage', {}, nurseSession), /chỉ dành cho vai trò Bác sĩ/)
+  const nurseAnalyticsHtml = render('AnalyticsPage', {}, nurseSession)
+  assert.match(nurseAnalyticsHtml, /role="alert"/)
+  assert.doesNotMatch(nurseAnalyticsHtml, /Đang tải/)
   const readOnlyDrugs = render('DrugsPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['catalogs.read'] } })
   assert.doesNotMatch(readOnlyDrugs, /intake-form|name="ten_thuoc"|name="ten_dac_diem"/)
   const defaultNotifications = render('NotificationsPage', { initialData: { items: [], total: 0, unread_count: 0 } }, doctorSession)
   assert.doesNotMatch(defaultNotifications, /Thiết bị nhận thông báo đẩy/)
+
+  const zeroPermNurseSession = {
+    token: 't',
+    expiresAt: Date.now() + 60000,
+    user: { staff_id: '585', role_id: '3', role_name: 'dieu_duong', full_name: 'ĐD Chưa cấp quyền', allowed_actions: [] },
+  }
+  for (const comp of ['PatientPage', 'RecordsPage', 'RecordPage', 'VisitPage', 'AnalyticsPage']) {
+    const blockedHtml = render(comp, {}, zeroPermNurseSession)
+    assert.match(blockedHtml, /role="alert"/, `${comp} should show upfront permission error`)
+    assert.doesNotMatch(blockedHtml, /Đang tải dữ liệu|Đang tải phân tích/, `${comp} should not start remote fetch when unauthorized`)
+  }
+})
+
+test('resolvePickerSelection preserves out-of-page defaultValue and DrugPicker keeps defaultValue when fallback input renders', async () => {
+  const { resolvePickerSelection } = await import('../src/shared/ui/picker-selection.js')
+  const roomSel = resolvePickerSelection(
+    [{ ma_phong_kham: '1', ten_phong_kham: 'Phòng 1' }],
+    'ma_phong_kham',
+    '99',
+    '',
+    '#',
+  )
+  assert.deepEqual(roomSel, {
+    selectValue: '99',
+    fallbackOption: { value: '99', label: '#99 (đã chọn)' },
+  })
+
+  const drugSel = resolvePickerSelection(
+    [{ ma_thuoc: 'CETIRIZINE_10MG', ten_thuoc: 'Cetirizine 10mg' }],
+    'ma_thuoc',
+    'DESLORATADINE_5MG',
+    'DESLORATADINE_5MG · Desloratadine 5mg',
+    '',
+  )
+  assert.deepEqual(drugSel, {
+    selectValue: 'DESLORATADINE_5MG',
+    fallbackOption: { value: 'DESLORATADINE_5MG', label: 'DESLORATADINE_5MG · Desloratadine 5mg' },
+  })
+
+  assert.equal(resolvePickerSelection([{ ma_phong_kham: '99' }], 'ma_phong_kham', '99').fallbackOption, null)
+  assert.match(render('RoomPicker', { defaultValue: '99' }), /value="99"/)
+  assert.match(render('DrugPicker', { name: 'drug', defaultValue: 'DESLORATADINE_5MG' }), /value="DESLORATADINE_5MG"/)
 })

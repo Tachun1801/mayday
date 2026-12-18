@@ -193,6 +193,7 @@ export function hydrateEmrDraft(snapshot, requestedVisitId = null) {
       doctor_id: selectedVisit?.ma_bac_si ? String(selectedVisit.ma_bac_si) : null,
       lan_kham_thu: selectedVisit?.lan_kham_thu ?? 1,
       ngay_kham: selectedVisit?.ngay_kham || '',
+      ma_phong_kham: selectedVisit?.ma_phong_kham ? String(selectedVisit.ma_phong_kham) : '',
       template_id: selectedVisit?.ma_mau ? String(selectedVisit.ma_mau) : null,
       common: pickTableFields('phienkham', selectedVisit),
       detail: visitSubtypeTable ? pickTableFields(visitSubtypeTable, selectedVisit?.chi_tiet) : {},

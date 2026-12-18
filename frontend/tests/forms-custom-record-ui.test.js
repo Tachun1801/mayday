@@ -159,6 +159,6 @@ test('ClassificationAssistant, CustomRecordCreateForm, UasAssessmentEntryForm, a
     latch: { locked: false },
     onFinished() {},
   })
-  assert.match(uploadHtml, /name="category"/)
+  assert.match(uploadHtml, /<select[^>]*name="category"/)
   assert.match(uploadHtml, /name="description"/)
 })

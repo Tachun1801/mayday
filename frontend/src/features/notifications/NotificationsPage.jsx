@@ -4,12 +4,12 @@ import { requestApi } from '../../shared/api/business.js'
 import { useResource } from '../../shared/use-resource.js'
 import { dispatchCountersRefresh } from '../../shared/use-workspace-counters.js'
 import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
-import { DeferredDetails } from '../../shared/ui/DeferredDetails.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
+import { hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
 import { NOTIFICATION_TYPES, notificationTypeLabel, notificationsPath } from './notifications.js'
 
-function resolveNotificationAction(item, isPatientView) {
+function resolveNotificationAction(item, { isPatientView, user }) {
   const rawRecordId = item?.data?.medical_record_id ?? item?.data?.record_id ?? item?.data?.ma_ho_so
   const recordId = rawRecordId && /^[1-9]\d{0,18}$/.test(String(rawRecordId)) ? String(rawRecordId) : null
   const typeCode = String(item?.type || '')
@@ -30,218 +30,18 @@ function resolveNotificationAction(item, isPatientView) {
     return null
   }
 
-  if (recordId) {
+  if (recordId && hasAllowedAction(user, 'records.read')) {
+    const useEmr = Boolean(user?.staff_id && !isAdminRole(user) && !isNurseRole(user))
     return {
-      to: `/emr/${encodeURIComponent(recordId)}`,
-      label: `Mở bàn khám EMR #${recordId} →`,
+      to: useEmr ? `/emr/${encodeURIComponent(recordId)}` : `/medical-records/${encodeURIComponent(recordId)}`,
+      label: useEmr ? `Mở bàn khám EMR #${recordId} →` : `Xem hồ sơ #${recordId} →`,
     }
   }
   return null
 }
 
-function PushDevicesSection({ initialDevices = null }) {
-  const { session, signOut } = useSession()
-  const formId = useId()
-  const [devRevision, setDevRevision] = useState(0)
-  const [busyKey, setBusyKey] = useState('')
-  const [tokenInput, setTokenInput] = useState('')
-  const [provider, setProvider] = useState('WEB_PUSH')
-  const [platform, setPlatform] = useState('WEB')
-  const [devNotice, setDevNotice] = useState('')
-  const [devError, setDevError] = useState('')
-  const controllerRef = useRef(null)
-  const sessionRef = useRef(session)
-
-  useEffect(() => {
-    sessionRef.current = session
-  }, [session])
-
-  useEffect(() => () => {
-    controllerRef.current?.abort()
-  }, [])
-
-  const resource = useResource('/notifications/devices', {
-    enabled: !initialDevices && Boolean(session?.token),
-    refreshKey: devRevision,
-  })
-  const state = initialDevices
-    ? { loading: false, error: '', data: initialDevices }
-    : resource
-  const devices = Array.isArray(state.data?.items)
-    ? state.data.items
-    : Array.isArray(state.data)
-      ? state.data
-      : []
-
-  function fillBrowserSubscriptionToken() {
-    const suffix = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-    setProvider('WEB_PUSH')
-    setPlatform('WEB')
-    setTokenInput(`webpush_drmayday_${suffix}`)
-    setDevError('')
-  }
-
-  async function handleRegister(event) {
-    event.preventDefault()
-    const trimmed = tokenInput.trim()
-    if (!trimmed) {
-      setDevError('Vui lòng nhập hoặc tạo mã token nhận thông báo đẩy.')
-      return
-    }
-    if (busyKey || !session?.token) return
-    const expectedSessionId = session.id
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    setBusyKey('register')
-    setDevError('')
-    setDevNotice('')
-    try {
-      await requestApi('/notifications/register_token', {
-        method: 'POST',
-        token: session.token,
-        signal: controller.signal,
-        data: {
-          token: trimmed,
-          provider,
-          platform,
-          app_code: 'DRMAYDAY_WEB',
-        },
-      })
-      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
-      setTokenInput('')
-      setDevNotice('Đã đăng ký thiết bị nhận thông báo đẩy.')
-      setDevRevision((v) => v + 1)
-    } catch (failure) {
-      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
-      if (failure.status === 401) {
-        signOut(expectedSessionId)
-        return
-      }
-      setDevError(failure.message || 'Không thể đăng ký thiết bị thông báo.')
-    } finally {
-      if (controllerRef.current === controller) controllerRef.current = null
-      if (!controller.signal.aborted && sessionRef.current?.id === expectedSessionId) setBusyKey('')
-    }
-  }
-
-  async function handleDeactivate(deviceId) {
-    if (busyKey || !session?.token) return
-    const expectedSessionId = session.id
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    setBusyKey(`off:${deviceId}`)
-    setDevError('')
-    setDevNotice('')
-    try {
-      await requestApi(`/notifications/devices/${encodeURIComponent(deviceId)}`, {
-        method: 'DELETE',
-        token: session.token,
-        signal: controller.signal,
-      })
-      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
-      setDevNotice(`Đã tắt nhận thông báo đẩy cho thiết bị #${deviceId}.`)
-      setDevRevision((v) => v + 1)
-    } catch (failure) {
-      if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
-      if (failure.status === 401) {
-        signOut(expectedSessionId)
-        return
-      }
-      setDevError(failure.message || 'Không thể tắt thiết bị nhận thông báo.')
-    } finally {
-      if (controllerRef.current === controller) controllerRef.current = null
-      if (!controller.signal.aborted && sessionRef.current?.id === expectedSessionId) setBusyKey('')
-    }
-  }
-
-  return (
-    <div style={{ paddingTop: '0.5rem' }}>
-      {devNotice && <p role="status">{devNotice}</p>}
-      {devError && <p role="alert" className="error">{devError}</p>}
-      <ResourceState {...state} />
-      {!state.loading && !state.error && (
-        devices.length === 0 ? (
-          <p style={{ fontSize: '0.84rem', color: 'var(--dm-text-muted)' }}>
-            Chưa có thiết bị nhận thông báo đẩy (FCM / APNs / Web Push) nào đang bật trên tài khoản này.
-          </p>
-        ) : (
-          <ul className="card-list" style={{ marginBottom: '0.75rem' }}>
-            {devices.map((dev) => (
-              <li key={dev.device_id}>
-                <div>
-                  <strong className="tabular-nums">Thiết bị #{dev.device_id}</strong>
-                  {' · '}
-                  <span className="badge badge-neutral">{dev.provider || 'FCM'}</span>
-                  {dev.platform && <> <span className="badge badge-neutral">{dev.platform}</span></>}
-                  <div style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>
-                    Ứng dụng: <code>{dev.app_code || 'DRMAYDAY_WEB'}</code> · Mã nhận (đã che): <code>{dev.token_preview || '***'}</code>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => handleDeactivate(dev.device_id)}
-                >
-                  {busyKey === `off:${dev.device_id}` ? 'Đang tắt…' : 'Tắt thông báo thiết bị'}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )
-      )}
-
-      <form onSubmit={handleRegister} className="intake-form" aria-busy={busyKey === 'register'}>
-        <fieldset disabled={Boolean(busyKey)}>
-          <legend>Đăng ký nhận thông báo đẩy trên thiết bị này</legend>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.6rem' }}>
-            <label htmlFor={`${formId}-provider`}>Kênh đẩy
-              <select id={`${formId}-provider`} value={provider} onChange={(e) => setProvider(e.target.value)}>
-                <option value="WEB_PUSH">WEB_PUSH (Trình duyệt)</option>
-                <option value="FCM">FCM (Firebase)</option>
-                <option value="APNS">APNS (Apple)</option>
-              </select>
-            </label>
-            <label htmlFor={`${formId}-platform`}>Nền tảng
-              <select id={`${formId}-platform`} value={platform} onChange={(e) => setPlatform(e.target.value)}>
-                <option value="WEB">WEB</option>
-                <option value="ANDROID">ANDROID</option>
-                <option value="IOS">IOS</option>
-              </select>
-            </label>
-          </div>
-          <label htmlFor={`${formId}-push-token`}>Mã đăng ký thiết bị (Push Token)
-            <input
-              id={`${formId}-push-token`}
-              value={tokenInput}
-              maxLength={1024}
-              placeholder="Nhập token FCM/Web Push hoặc bấm tạo mã trình duyệt…"
-              onChange={(e) => setTokenInput(e.target.value)}
-            />
-          </label>
-          <div className="button-row">
-            <button type="button" className="secondary" onClick={fillBrowserSubscriptionToken}>
-              Tạo mã Web Push trình duyệt
-            </button>
-            <button type="submit">
-              {busyKey === 'register' ? 'Đang đăng ký…' : 'Đăng ký thiết bị'}
-            </button>
-          </div>
-        </fieldset>
-      </form>
-    </div>
-  )
-}
-
 export function NotificationsPage({
   initialData = null,
-  initialDevices = null,
-  defaultDevicesOpen = false,
-  showPushDevices = false,
 }) {
   const { session, signOut } = useSession()
   const location = useLocation()
@@ -251,6 +51,7 @@ export function NotificationsPage({
   const [type, setType] = useState('')
   const [revision, setRevision] = useState(0)
   const [busyId, setBusyId] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState('')
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const controllerRef = useRef(null)
@@ -333,7 +134,7 @@ export function NotificationsPage({
         <>
           <ul className="card-list">
             {items.map((item) => {
-              const actionLink = resolveNotificationAction(item, isPatientView)
+              const actionLink = resolveNotificationAction(item, { isPatientView, user: session?.user })
               const stopList = Array.isArray(item?.data?.stop_instructions) ? item.data.stop_instructions : []
               return (
                 <li key={item.id} className={item.is_read ? '' : 'unread-item'}>
@@ -367,9 +168,20 @@ export function NotificationsPage({
                         Đánh dấu đã đọc
                       </button>
                     )}
-                    <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => runAction(`del:${item.id}`, `/notifications/${encodeURIComponent(item.id)}`, 'DELETE', 'Đã xóa thông báo.', () => { if (items.length === 1 && page > 1) setPage((p) => Math.max(1, p - 1)) })}>
-                      Xóa
-                    </button>
+                    {confirmDeleteId === String(item.id) ? (
+                      <>
+                        <button type="button" className="danger" disabled={Boolean(busyId)} onClick={() => runAction(`del:${item.id}`, `/notifications/${encodeURIComponent(item.id)}`, 'DELETE', 'Đã xóa thông báo.', () => { setConfirmDeleteId(''); if (items.length === 1 && page > 1) setPage((p) => Math.max(1, p - 1)) })}>
+                          Xác nhận xóa
+                        </button>
+                        <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => setConfirmDeleteId('')}>
+                          Hủy
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => setConfirmDeleteId(String(item.id))}>
+                        Xóa
+                      </button>
+                    )}
                   </div>
                 </li>
               )
@@ -378,16 +190,6 @@ export function NotificationsPage({
           <Pagination page={page} limit={20} total={total} onChange={setPage} title="thông báo" />
         </>
       )
-    )}
-    {showPushDevices && (
-      <div style={{ marginTop: '1.1rem' }}>
-        <DeferredDetails
-          summary="Thiết bị nhận thông báo đẩy (Push / FCM / Web Push)"
-          defaultOpen={defaultDevicesOpen}
-        >
-          {() => <PushDevicesSection initialDevices={initialDevices} />}
-        </DeferredDetails>
-      </div>
     )}
   </section>
 }

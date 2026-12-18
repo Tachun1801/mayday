@@ -21,6 +21,7 @@ export function RecordWorkflow({ record, onChanged }) {
   const { session, signOut } = useSession()
   const latch = useMutationRecovery(`/medical-records/${record.ma_ho_so}`).forKey('workflow-status')
   const [pending, setPending] = useState(false)
+  const [confirmComplete, setConfirmComplete] = useState(false)
   const [error, setError] = useState('')
   const request = useRef(null)
   const readbackRef = useRef(null)
@@ -77,6 +78,7 @@ export function RecordWorkflow({ record, onChanged }) {
       }
       request.current = null
       latch.finishSaved(writeToken, { resetForm: false })
+      setConfirmComplete(false)
       try {
         await onChanged(action.status)
       } catch {
@@ -151,7 +153,18 @@ export function RecordWorkflow({ record, onChanged }) {
         <textarea id={`wf-instructions-${record.ma_ho_so}`} name="instructions" maxLength={8000} disabled={isBusy || requiresReload} placeholder="Nhập dặn dò điều trị / tái khám trước khi chốt…" />
       </label>
     )}
-    <button type="submit" disabled={isBusy || requiresReload}>{isBusy ? 'Đang cập nhật…' : action.label}</button>
+    {action.status === 'completed' ? (
+      confirmComplete ? (
+        <div className="confirm-actions-row">
+          <button type="submit" disabled={isBusy || requiresReload}>{isBusy ? 'Đang cập nhật…' : 'Xác nhận hoàn tất & khóa hồ sơ'}</button>
+          <button type="button" className="secondary" disabled={isBusy} onClick={() => setConfirmComplete(false)}>Hủy</button>
+        </div>
+      ) : (
+        <button type="button" disabled={isBusy || requiresReload} onClick={() => setConfirmComplete(true)}>{action.label}</button>
+      )
+    ) : (
+      <button type="submit" disabled={isBusy || requiresReload}>{isBusy ? 'Đang cập nhật…' : action.label}</button>
+    )}
     {requiresReload && (
       <button className="secondary" type="button" disabled={latch.readbackPending} onClick={handleReload}>
         {latch.readbackPending ? 'Đang tải lại trạng thái…' : 'Tải lại trạng thái hồ sơ'}

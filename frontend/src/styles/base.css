@@ -120,8 +120,23 @@ label > textarea {
   margin-top: 0.35rem;
 }
 
-div:not(.emr-grid-2):not(.emr-grid-3):not(.emr-grid-4):not(.history-pair):not(.picker-controls) > label + label {
+div:not(.emr-grid-2):not(.emr-grid-3):not(.emr-grid-4):not(.history-pair):not(.picker-controls):not(.lab-checkbox-grid):not(.filters):not(.confirm-actions-row):not(.button-row):not(.dm-inline-actions):not(.emr-rcards):not(.emr-quick-chips):not(.media-card-actions) > label + label {
   margin-top: 0.85rem;
+}
+
+.field-hint {
+  font-size: 0.84rem;
+  color: var(--dm-text-muted);
+  margin: 0;
+}
+
+.emr-fieldset-plain {
+  display: block;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  background-color: transparent;
 }
 
 label:has(> input[type="checkbox"]),
@@ -274,8 +289,18 @@ button:active:not(:disabled) {
 }
 
 button:disabled {
-  opacity: 0.55;
+  opacity: 1;
+  background-color: var(--dm-slate-200);
+  border-color: var(--dm-border-strong);
+  color: var(--dm-input-disabled-fg);
   cursor: not-allowed;
+}
+
+button.secondary:disabled {
+  opacity: 1;
+  background-color: var(--dm-surface-subtle);
+  border-color: var(--dm-border);
+  color: var(--dm-input-disabled-fg);
 }
 
 button.secondary {
@@ -302,7 +327,8 @@ button.danger:hover:not(:disabled) {
   color: #ffffff;
 }
 
-a.button-link {
+a.button-link,
+label.button-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -317,6 +343,7 @@ a.button-link {
   font-size: 0.9rem;
   line-height: 1.25;
   text-decoration: none;
+  cursor: pointer;
   transition: background-color var(--dm-transition), border-color var(--dm-transition), color var(--dm-transition);
 }
 
@@ -326,7 +353,14 @@ a.button-link:hover {
   color: var(--dm-on-primary);
 }
 
-a.button-link.secondary {
+label.button-link:hover {
+  background-color: var(--dm-primary-hover);
+  border-color: var(--dm-primary-hover);
+  color: var(--dm-on-primary);
+}
+
+a.button-link.secondary,
+label.button-link.secondary {
   background-color: #ffffff;
   color: var(--dm-primary);
   border-color: var(--dm-border-strong);
@@ -338,7 +372,13 @@ a.button-link.secondary:hover {
   color: var(--dm-teal-900);
 }
 
-button + button {
+label.button-link.secondary:hover {
+  background-color: var(--dm-primary-soft);
+  border-color: var(--dm-primary);
+  color: var(--dm-teal-900);
+}
+
+:where(p, li, td, dd, fieldset, div:not(.filters):not(.pagination):not(.confirm-actions-row):not(.button-row):not(.dm-inline-actions):not(.emr-rcards):not(.emr-tabs):not(.emr-stepper):not(.emr-worklist__filters):not(.emr-chip-group):not(.emr-quick-chips):not(.media-card-actions):not(.uas-severity-cards):not(.emr-actionbar__group):not(.dm-modal-result-actions):not(.portal-today-grid)) > button + button {
   margin-left: 0.6rem;
 }
 
@@ -351,9 +391,11 @@ button + button {
 .sr-only,
 .skip-link:not(:focus) {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  border: 0 !important;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;

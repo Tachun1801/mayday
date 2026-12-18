@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useState } from 'react'
 import {
   CINDU_FLAG_KEYS,
   CINDU_SUBTYPE_ITEMS,
@@ -403,7 +403,7 @@ const MAN_STEP_GROUPS = {
             ? 'emr-step-dot--skip'
             : (stat?.complete ? 'emr-step-dot--full' : (stat?.filled > 0 ? 'emr-step-dot--part' : ''))
           return (
-            <div key={k}>
+            <Fragment key={k}>
               {groupLabel && <div className="emr-stepper__group">{groupLabel}</div>}
               <button
                 type="button"
@@ -423,7 +423,7 @@ const MAN_STEP_GROUPS = {
                   <span className="emr-step-count tabular-nums">{stat.filled}/{stat.total}</span>
                 ))}
               </button>
-            </div>
+            </Fragment>
           )
         })}
         <button
@@ -450,7 +450,7 @@ const MAN_STEP_GROUPS = {
           totalCount={stepStats['1']?.total}
         >
           <div className="emr-grid-3">
-            <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: 0 }}>
+            <fieldset disabled={!canEditRecord} className="emr-fieldset-plain">
               <label htmlFor={`${uid}-onset`} className="emr-field">
                 <span className="emr-field__label">
                   Thời gian từ khi khởi phát (tuần)
@@ -467,7 +467,7 @@ const MAN_STEP_GROUPS = {
               </label>
             </fieldset>
 
-            <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: 0 }}>
+            <fieldset disabled={!canEditRecord} className="emr-fieldset-plain">
               <div className="emr-field">
                 <span className="emr-field__label">
                   Đã điều trị trước lần khám này
@@ -483,7 +483,7 @@ const MAN_STEP_GROUPS = {
               </div>
             </fieldset>
 
-            <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+            <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
               <div className="emr-field">
                 <span className="emr-field__label">Lưu mẫu huyết thanh phiên này</span>
                 <ChipRadioGroup
@@ -506,7 +506,7 @@ const MAN_STEP_GROUPS = {
           filledCount={stepStats['2.1']?.filled}
           totalCount={stepStats['2.1']?.total}
         >
-          <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditRecord} className="emr-fieldset-plain">
             <VisualRadioCards
               ariaLabel="Biểu hiện trong quá trình bệnh"
               disabled={!canEditRecord}
@@ -530,7 +530,7 @@ const MAN_STEP_GROUPS = {
           totalCount={stepStats['2.2']?.total}
         >
 
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-grid-3" style={{ marginBottom: '0.9rem' }}>
               <div className="emr-field">
                 <span className="emr-field__label">Hiện tại trên da có sẩn phù</span>
@@ -705,7 +705,7 @@ const MAN_STEP_GROUPS = {
           totalCount={stepStats['2.3']?.total}
         >
 
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-field" style={{ marginBottom: '0.85rem' }}>
               <span className="emr-field__label">Vị trí phù mạch ghi nhận</span>
               <div className="emr-chip-group">
@@ -832,7 +832,7 @@ const MAN_STEP_GROUPS = {
           ) : null}
         >
 
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="table-scroll">
               <table className="emr-matrix-table tabular-nums">
                 <thead>
@@ -911,7 +911,7 @@ const MAN_STEP_GROUPS = {
           filledCount={stepStats['2.5']?.filled}
           totalCount={stepStats['2.5']?.total}
         >
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-grid-4">
               <label htmlFor={`${uid}-uct`} className="emr-field">
                 <span className="emr-field__label">
@@ -956,7 +956,7 @@ const MAN_STEP_GROUPS = {
           filledCount={stepStats['3']?.filled}
           totalCount={stepStats['3']?.total}
         >
-          <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditRecord} className="emr-fieldset-plain">
             <div className="emr-grid-3">
               <div className="emr-field">
                 <span className="emr-field__label">Từng có đợt bệnh tương tự</span>
@@ -1004,7 +1004,7 @@ const MAN_STEP_GROUPS = {
           filledCount={stepStats['4']?.filled}
           totalCount={stepStats['4']?.total}
         >
-          <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditRecord} className="emr-fieldset-plain">
             <div style={{ display: 'grid', gap: '0.65rem', marginBottom: '0.9rem' }}>
               {PERSONAL_HISTORY_ITEMS.map(([flagKey, detailKey, label]) => {
                 const flagVal = draft.history.personal_history[flagKey]
@@ -1078,7 +1078,7 @@ const MAN_STEP_GROUPS = {
           filledCount={(stepStats['5']?.filled || 0) + (stepStats['6']?.filled || 0)}
           totalCount={(stepStats['5']?.total || 0) + (stepStats['6']?.total || 0)}
         >
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-grid-4" style={{ marginBottom: '0.85rem' }}>
               <label htmlFor={`${uid}-mach`} className="emr-field">
                 <span className="emr-field__label">Mạch (lần/phút)</span>
@@ -1155,7 +1155,7 @@ const MAN_STEP_GROUPS = {
           filledCount={stepStats['7']?.filled}
           totalCount={stepStats['7']?.total}
         >
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             {hasPendingLabOrders && (
               <label
                 style={{
@@ -1322,7 +1322,7 @@ const MAN_STEP_GROUPS = {
           ) : null}
         >
 
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-grid-2" style={{ marginBottom: '0.85rem' }}>
               <div className="emr-field">
                 <span className="emr-field__label">Đã ngừng kháng Histamine H1 trước test</span>
@@ -1521,7 +1521,7 @@ const MAN_STEP_GROUPS = {
           ) : null}
         >
 
-          <fieldset disabled={!canEditRecord} style={{ border: 'none', padding: 0, margin: '0 0 0.9rem' }}>
+          <fieldset disabled={!canEditRecord} className="emr-fieldset-plain" style={{ marginBottom: '0.9rem' }}>
             {positiveProvItems.length > 0 && (
               <div
                 style={{
@@ -1656,7 +1656,7 @@ const MAN_STEP_GROUPS = {
             </div>
           )}
 
-          <fieldset disabled={!canEditVisit} style={{ border: 'none', padding: 0, margin: 0 }}>
+          <fieldset disabled={!canEditVisit} className="emr-fieldset-plain">
             <div className="emr-grid-2">
               <label htmlFor={`${uid}-cd-tai-kham`} className="emr-field emr-field--span-2">
                 <span className="emr-field__label">

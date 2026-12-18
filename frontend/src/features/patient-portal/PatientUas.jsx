@@ -110,6 +110,7 @@ export function PatientUasPage() {
   const activeCreatedCycle = createdCycle && createdCycle.ngay_bat_dau <= activeToday && activeToday <= createdCycle.ngay_ket_thuc ? createdCycle : null
   const preferredCycleId = activeCreatedCycle?.cycle_id || ''
   const eligibility = eligibilityState.data && typeof eligibilityState.data === 'object' ? eligibilityState.data : null
+  const eligibleRecordId = eligibility?.medical_record_id ?? eligibility?.active_medical_record_id ?? null
   return <section><h1>Nhật ký UAS</h1><p>Chấm điểm triệu chứng trong ngày (mỗi ngày ghi nhận 1 lần).</p>
     <SectionJumpBar
       allowToggleAll={false}
@@ -128,10 +129,10 @@ export function PatientUasPage() {
       {eligibility && (
         <p role="status">
           Điều kiện chấm điểm UAS7: <strong>{eligibility.eligible === 'true' || eligibility.eligible === true ? 'Đủ điều kiện' : 'Chưa đủ điều kiện'}</strong>
-          {eligibility.active_medical_record_id ? ` · Hồ sơ mạn đang mở: #${eligibility.active_medical_record_id}` : ''}
+          {eligibleRecordId ? ` · Hồ sơ mạn đang mở: #${eligibleRecordId}` : ''}
           {eligibility.reason ? ` (${eligibility.reason})` : ''}
-          {!record && canWrite && eligibility.active_medical_record_id && (
-            <> <button type="button" className="secondary" onClick={() => setRecord({ ma_ho_so: String(eligibility.active_medical_record_id), ma_benh_nhan: String(patientId), loai_benh_an: 'MAN', trang_thai: 'in_progress' })}>Dùng hồ sơ #{eligibility.active_medical_record_id}</button></>
+          {!record && canWrite && eligibleRecordId && (
+            <> <button type="button" className="secondary" onClick={() => setRecord({ ma_ho_so: String(eligibleRecordId), ma_benh_nhan: String(patientId), loai_benh_an: 'MAN', trang_thai: 'in_progress' })}>Dùng hồ sơ #{eligibleRecordId}</button></>
           )}
         </p>
       )}
@@ -198,10 +199,7 @@ export function PatientUasPage() {
       ]} />
     </div>
     <div id="puas-cycles" className="jump-section">
-      <div className="chart-summary-grid">
-        <UasWeeklySeverityCard patientId={patientId} refreshKey={historyRevision} />
-        <UasTrendChart path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} />
-      </div>
+      <UasWeeklySeverityCard patientId={patientId} refreshKey={historyRevision} />
       <UasCyclesTable path={`/patients/${encodeURIComponent(patientId)}/uas-cycles`} refreshKey={historyRevision} />
     </div>
   </section>
@@ -409,61 +407,51 @@ export function DailyUasForm({
   } : null
   return <div><form key={`${mutation.recovery.generation}:${day}`} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Điểm ngày {day} · hồ sơ {record.ma_ho_so}</legend>
-      <label htmlFor={`${id}-hss`}>Điểm sẩn phù (HSS)<select
-        id={`${id}-hss`}
-        name="hss"
-        required
-        value={currentHss}
-        onChange={(event) => setDraftScores({ hss: event.target.value, iss: currentIss, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
-      >
-        <option value="" disabled>Chọn điểm từ 0 đến 3</option>{[0, 1, 2, 3].map((score) => <option key={score} value={score}>{score}</option>)}
-      </select></label>
-      <div className="uas-severity-cards" role="group" aria-label="Chọn nhanh mức độ sẩn phù HSS">
-        {[
-          ['0', '0 · Không có', 'Không có nốt sẩn phù'],
-          ['1', '1 · Nhẹ', 'Dưới 20 nốt / 24h'],
-          ['2', '2 · Trung bình', '20 – 50 nốt / 24h'],
-          ['3', '3 · Nhiều', 'Trên 50 nốt hoặc mảng lớn'],
-        ].map(([val, title, desc]) => (
-          <button
-            key={`hss-card-${val}`}
-            type="button"
-            aria-pressed={currentHss === val}
-            className={`uas-severity-card ${currentHss === val ? 'uas-severity-card--active' : ''}`}
-            onClick={() => setDraftScores({ hss: val, iss: currentIss, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
-          >
-            <strong>{title}</strong>
-            <small style={{ fontSize: '0.73rem', color: 'var(--dm-text-muted)' }}>{desc}</small>
-          </button>
-        ))}
+      <input type="hidden" name="hss" value={currentHss} />
+      <div className="uas-field-block">
+        <span className="emr-field__label">Điểm sẩn phù (HSS · 0–3)</span>
+        <div className="uas-severity-cards" role="group" aria-label="Chọn mức độ sẩn phù HSS">
+          {[
+            ['0', '0 · Không có', 'Không có nốt sẩn phù'],
+            ['1', '1 · Nhẹ', 'Dưới 20 nốt / 24h'],
+            ['2', '2 · Trung bình', '20 – 50 nốt / 24h'],
+            ['3', '3 · Nhiều', 'Trên 50 nốt hoặc mảng lớn'],
+          ].map(([val, title, desc]) => (
+            <button
+              key={`hss-card-${val}`}
+              type="button"
+              aria-pressed={currentHss === val}
+              className={`uas-severity-card ${currentHss === val ? 'uas-severity-card--active' : ''}`}
+              onClick={() => setDraftScores({ hss: val, iss: currentIss, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
+            >
+              <strong>{title}</strong>
+              <small style={{ fontSize: '0.73rem', color: 'var(--dm-text-muted)' }}>{desc}</small>
+            </button>
+          ))}
+        </div>
       </div>
-      <label htmlFor={`${id}-iss`}>Điểm ngứa (ISS)<select
-        id={`${id}-iss`}
-        name="iss"
-        required
-        value={currentIss}
-        onChange={(event) => setDraftScores({ hss: currentHss, iss: event.target.value, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
-      >
-        <option value="" disabled>Chọn điểm từ 0 đến 3</option>{[0, 1, 2, 3].map((score) => <option key={score} value={score}>{score}</option>)}
-      </select></label>
-      <div className="uas-severity-cards" role="group" aria-label="Chọn nhanh mức độ ngứa ISS">
-        {[
-          ['0', '0 · Không ngứa', 'Sinh hoạt hoàn toàn bình thường'],
-          ['1', '1 · Ngứa nhẹ', 'Có ngứa nhưng không gây khó chịu'],
-          ['2', '2 · Ngứa vừa', 'Khó chịu nhưng chưa mất ngủ'],
-          ['3', '3 · Ngứa nặng', 'Ảnh hưởng sinh hoạt và giấc ngủ'],
-        ].map(([val, title, desc]) => (
-          <button
-            key={`iss-card-${val}`}
-            type="button"
-            aria-pressed={currentIss === val}
-            className={`uas-severity-card ${currentIss === val ? 'uas-severity-card--active' : ''}`}
-            onClick={() => setDraftScores({ hss: currentHss, iss: val, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
-          >
-            <strong>{title}</strong>
-            <small style={{ fontSize: '0.73rem', color: 'var(--dm-text-muted)' }}>{desc}</small>
-          </button>
-        ))}
+      <input type="hidden" name="iss" value={currentIss} />
+      <div className="uas-field-block">
+        <span className="emr-field__label">Điểm ngứa (ISS · 0–3)</span>
+        <div className="uas-severity-cards" role="group" aria-label="Chọn mức độ ngứa ISS">
+          {[
+            ['0', '0 · Không ngứa', 'Sinh hoạt hoàn toàn bình thường'],
+            ['1', '1 · Ngứa nhẹ', 'Có ngứa nhưng không gây khó chịu'],
+            ['2', '2 · Ngứa vừa', 'Khó chịu nhưng chưa mất ngủ'],
+            ['3', '3 · Ngứa nặng', 'Ảnh hưởng sinh hoạt và giấc ngủ'],
+          ].map(([val, title, desc]) => (
+            <button
+              key={`iss-card-${val}`}
+              type="button"
+              aria-pressed={currentIss === val}
+              className={`uas-severity-card ${currentIss === val ? 'uas-severity-card--active' : ''}`}
+              onClick={() => setDraftScores({ hss: currentHss, iss: val, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
+            >
+              <strong>{title}</strong>
+              <small style={{ fontSize: '0.73rem', color: 'var(--dm-text-muted)' }}>{desc}</small>
+            </button>
+          ))}
+        </div>
       </div>
       <label htmlFor={`${id}-medication-status`}>Trạng thái dùng thuốc hôm nay (tùy chọn)<select
         id={`${id}-medication-status`}

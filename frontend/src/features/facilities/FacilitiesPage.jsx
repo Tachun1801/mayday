@@ -136,11 +136,13 @@ function AdminBranchesSection({ refreshKey, reload }) {
   </section>
 }
 
-function AdminDepartmentsSection({ refreshKey, reload, recovery }) {
+function AdminDepartmentsSection({ refreshKey, branchesRefreshKey = 0, reload, recovery }) {
   const { session } = useSession()
   const id = useId()
   const [branchFilter, setBranchFilter] = useState('')
   const canWrite = hasAllowedAction(session?.user, 'accounts.write')
+  const branchesState = useResource('/branches', { refreshKey: branchesRefreshKey })
+  const branches = Array.isArray(branchesState.data) ? branchesState.data : []
   const queryPath = branchFilter ? `/departments?branch_id=${encodeURIComponent(branchFilter)}` : '/departments'
   const state = useResource(queryPath, { refreshKey })
   const createMutation = useMutation('/departments', 'POST', reload, { recovery, kind: 'create' })
@@ -163,14 +165,32 @@ function AdminDepartmentsSection({ refreshKey, reload, recovery }) {
   return <section aria-label="Khoa/phòng toàn hệ thống">
     <h2>Khoa/phòng</h2>
     <div className="filters">
-      <label htmlFor={`${id}-filter`}>Lọc theo mã chi nhánh (bỏ trống = toàn hệ thống)<input id={`${id}-filter`} inputMode="numeric" pattern="[1-9][0-9]*" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value.replace(/[^0-9]/g, ''))} placeholder="VD: 1" /></label>
+      <label htmlFor={`${id}-filter`}>Lọc theo chi nhánh
+        {branches.length > 0 ? (
+          <select id={`${id}-filter`} value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
+            <option value="">Toàn hệ thống</option>
+            {branches.map((b) => <option key={b.id} value={String(b.id)}>#{b.id} · {b.name}</option>)}
+          </select>
+        ) : (
+          <input id={`${id}-filter`} inputMode="numeric" pattern="[1-9][0-9]*" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value.replace(/[^0-9]/g, ''))} placeholder="VD: 1" />
+        )}
+      </label>
     </div>
     {canWrite && <details><summary>Thêm khoa/phòng đa chi nhánh</summary>
       <form key={createMutation.recovery.generation} onSubmit={submitCreate} className="intake-form" aria-busy={createMutation.pending}>
         <fieldset disabled={createMutation.pending || createMutation.requiresReadback}>
           <legend>Tạo khoa/phòng mới</legend>
           <label htmlFor={`${id}-name`}>Tên khoa/phòng<input id={`${id}-name`} name="name" required maxLength={150} /></label>
-          <label htmlFor={`${id}-branch`}>Mã chi nhánh<input id={`${id}-branch`} name="branch_id" required inputMode="numeric" pattern="[1-9][0-9]*" /></label>
+          <label htmlFor={`${id}-branch`}>Chi nhánh
+            {branches.length > 0 ? (
+              <select id={`${id}-branch`} name="branch_id" required defaultValue="">
+                <option value="" disabled>-- Chọn chi nhánh --</option>
+                {branches.map((b) => <option key={b.id} value={String(b.id)}>#{b.id} · {b.name}</option>)}
+              </select>
+            ) : (
+              <input id={`${id}-branch`} name="branch_id" required inputMode="numeric" pattern="[1-9][0-9]*" />
+            )}
+          </label>
           <label htmlFor={`${id}-type`}>Loại khoa (mặc định: Chuyen khoa)<input id={`${id}-type`} name="department_type" maxLength={50} placeholder="Chuyen khoa" /></label>
           <label htmlFor={`${id}-desc`}>Mô tả<textarea id={`${id}-desc`} name="description" maxLength={8000} /></label>
           <button type="submit">{createMutation.pending ? 'Đang lưu…' : 'Tạo khoa/phòng'}</button>
@@ -291,13 +311,15 @@ function AdminRoomEditor({ room, departments = [], reload }) {
   </details>
 }
 
-function AdminRoomsSection({ refreshKey, departmentsRefreshKey = 0, reload, recovery }) {
+function AdminRoomsSection({ refreshKey, branchesRefreshKey = 0, departmentsRefreshKey = 0, reload, recovery }) {
   const { session } = useSession()
   const id = useId()
   const [branchFilter, setBranchFilter] = useState('')
   const [deptFilter, setDeptFilter] = useState('')
   const [createBranchId, setCreateBranchId] = useState('')
   const canWrite = hasAllowedAction(session?.user, 'accounts.write')
+  const branchesState = useResource('/branches', { refreshKey: branchesRefreshKey })
+  const branches = Array.isArray(branchesState.data) ? branchesState.data : []
   const params = new URLSearchParams()
   if (branchFilter) params.set('branch_id', branchFilter)
   if (deptFilter) params.set('department_id', deptFilter)
@@ -328,8 +350,15 @@ function AdminRoomsSection({ refreshKey, departmentsRefreshKey = 0, reload, reco
   return <section aria-label="Phòng khám toàn hệ thống">
     <h2>Phòng khám</h2>
     <div className="filters">
-      <label htmlFor={`${id}-filter`}>Lọc theo mã chi nhánh (bỏ trống = toàn hệ thống)
-        <input id={`${id}-filter`} inputMode="numeric" pattern="[1-9][0-9]*" value={branchFilter} onChange={(e) => { setBranchFilter(e.target.value.replace(/[^0-9]/g, '')); setDeptFilter('') }} placeholder="VD: 1" />
+      <label htmlFor={`${id}-filter`}>Lọc theo chi nhánh
+        {branches.length > 0 ? (
+          <select id={`${id}-filter`} value={branchFilter} onChange={(e) => { setBranchFilter(e.target.value); setDeptFilter('') }}>
+            <option value="">Toàn hệ thống</option>
+            {branches.map((b) => <option key={b.id} value={String(b.id)}>#{b.id} · {b.name}</option>)}
+          </select>
+        ) : (
+          <input id={`${id}-filter`} inputMode="numeric" pattern="[1-9][0-9]*" value={branchFilter} onChange={(e) => { setBranchFilter(e.target.value.replace(/[^0-9]/g, '')); setDeptFilter('') }} placeholder="VD: 1" />
+        )}
       </label>
       <label htmlFor={`${id}-dept-filter`}>Lọc theo khoa trực thuộc
         <select id={`${id}-dept-filter`} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
@@ -343,7 +372,16 @@ function AdminRoomsSection({ refreshKey, departmentsRefreshKey = 0, reload, reco
         <fieldset disabled={createMutation.pending || createMutation.requiresReadback}>
           <legend>Tạo phòng khám mới</legend>
           <label htmlFor={`${id}-name`}>Tên phòng khám<input id={`${id}-name`} name="name" required maxLength={150} /></label>
-          <label htmlFor={`${id}-branch`}>Mã chi nhánh<input id={`${id}-branch`} name="branch_id" required inputMode="numeric" pattern="[1-9][0-9]*" value={createBranchId} onChange={(e) => setCreateBranchId(e.target.value.replace(/[^0-9]/g, ''))} /></label>
+          <label htmlFor={`${id}-branch`}>Chi nhánh
+            {branches.length > 0 ? (
+              <select id={`${id}-branch`} name="branch_id" required value={createBranchId} onChange={(e) => setCreateBranchId(e.target.value)}>
+                <option value="" disabled>-- Chọn chi nhánh --</option>
+                {branches.map((b) => <option key={b.id} value={String(b.id)}>#{b.id} · {b.name}</option>)}
+              </select>
+            ) : (
+              <input id={`${id}-branch`} name="branch_id" required inputMode="numeric" pattern="[1-9][0-9]*" value={createBranchId} onChange={(e) => setCreateBranchId(e.target.value.replace(/[^0-9]/g, ''))} />
+            )}
+          </label>
           <label htmlFor={`${id}-dept`}>Khoa trực thuộc (tùy chọn)
             <select id={`${id}-dept`} name="department_id" defaultValue="">
               <option value="">Chưa gắn khoa</option>
@@ -426,26 +464,25 @@ export function FacilitiesPage() {
         <BranchCreateForm reload={reloadBranches} recovery={branchLatch} />
         <AdminBranchesSection refreshKey={branchesRevision} reload={reloadBranches} />
       </div>
-      <div id="fac-depts" className="jump-section" hidden={hideTab('fac-depts')}><AdminDepartmentsSection refreshKey={departmentsRevision} reload={reloadDepartments} recovery={deptLatch} /></div>
-      <div id="fac-rooms" className="jump-section" hidden={hideTab('fac-rooms')}><AdminRoomsSection refreshKey={roomsRevision} departmentsRefreshKey={departmentsRevision} reload={reloadRooms} recovery={roomLatch} /></div>
+      <div id="fac-depts" className="jump-section" hidden={hideTab('fac-depts')}><AdminDepartmentsSection refreshKey={departmentsRevision} branchesRefreshKey={branchesRevision} reload={reloadDepartments} recovery={deptLatch} /></div>
+      <div id="fac-rooms" className="jump-section" hidden={hideTab('fac-rooms')}><AdminRoomsSection refreshKey={roomsRevision} branchesRefreshKey={branchesRevision} departmentsRefreshKey={departmentsRevision} reload={reloadRooms} recovery={roomLatch} /></div>
     </> : <>
       <div id="fac-branches" className="jump-section" hidden={hideTab('fac-branches')}>
-        <BranchCreateForm reload={reloadBranches} recovery={branchLatch} />
         <RemoteTable title="Chi nhánh" path="/facilities/branches" refreshKey={branchesRevision} idField="ma_chi_nhanh" columns={[
           ['ma_chi_nhanh', 'Mã'], ['ten_chi_nhanh', 'Chi nhánh'], ['dia_chi', 'Địa chỉ'], ['so_dien_thoai', 'Điện thoại'],
-        ]} renderDetails={hasBranchRowActions ? ((initial) => <>{canFacilityWrite && <CatalogForm kind="branches" id={initial.ma_chi_nhanh} initial={initial} reload={reloadBranches} />}<FacilityDeleteAction kind="branches" id={initial.ma_chi_nhanh} label="chi nhánh" onDeleted={reloadBranches} /></>) : undefined} />
+        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="branches" id={initial.ma_chi_nhanh} initial={initial} reload={reloadBranches} />) : undefined} />
       </div>
       <div id="fac-depts" className="jump-section" hidden={hideTab('fac-depts')}>
         {canFacilityWrite && <CatalogForm kind="departments" reload={reloadDepartments} recovery={deptLatch} />}
         <RemoteTable title="Khoa/phòng" path="/facilities/departments" refreshKey={departmentsRevision} idField="ma_khoa_phong" columns={[
           ['ma_khoa_phong', 'Mã'], ['ten_khoa_phong', 'Khoa/phòng'], ['loai_khoa', 'Loại'], ['ma_chi_nhanh', 'Mã chi nhánh'],
-        ]} renderDetails={hasBranchRowActions ? ((initial) => <>{canFacilityWrite && <CatalogForm kind="departments" id={initial.ma_khoa_phong} initial={initial} reload={reloadDepartments} />}<FacilityDeleteAction kind="departments" id={initial.ma_khoa_phong} label="khoa/phòng" onDeleted={reloadDepartments} /></>) : undefined} />
+        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="departments" id={initial.ma_khoa_phong} initial={initial} reload={reloadDepartments} />) : undefined} />
       </div>
       <div id="fac-rooms" className="jump-section" hidden={hideTab('fac-rooms')}>
         {canFacilityWrite && <CatalogForm kind="rooms" reload={reloadRooms} recovery={roomLatch} />}
         <RemoteTable title="Phòng khám" path="/facilities/rooms" refreshKey={roomsRevision} idField="ma_phong_kham" columns={[
           ['ma_phong_kham', 'Mã'], ['ten_phong_kham', 'Phòng khám'], ['ten_khoa_phong', 'Khoa trực thuộc'], ['ma_khoa_phong', 'Mã khoa'], ['ma_chi_nhanh', 'Mã chi nhánh'],
-        ]} renderDetails={hasBranchRowActions ? ((initial) => <>{canFacilityWrite && <CatalogForm kind="rooms" id={initial.ma_phong_kham} initial={initial} reload={reloadRooms} />}<FacilityDeleteAction kind="rooms" id={initial.ma_phong_kham} label="phòng khám" onDeleted={reloadRooms} /></>) : undefined} />
+        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="rooms" id={initial.ma_phong_kham} initial={initial} reload={reloadRooms} />) : undefined} />
       </div>
     </>}
   </section>

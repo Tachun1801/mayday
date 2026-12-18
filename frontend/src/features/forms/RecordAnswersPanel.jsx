@@ -6,12 +6,13 @@ import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
 import { buildAnswersPayload, isQuestionVisible } from './forms-payload.js'
 
-export function RecordAnswersPanel({ recordId, visitId = null, recordType = null, initialTemplateId = null, writable = false }) {
+export function RecordAnswersPanel({ recordId, visitId = null, recordType = null, initialTemplateId = null, excludeBenhAn = false, writable = false }) {
   const { session, signOut } = useSession()
   const id = useId()
   const [revision, setRevision] = useState(0)
   const [values, setValues] = useState({})
   const [busy, setBusy] = useState(false)
+  const [confirmSubmitId, setConfirmSubmitId] = useState('')
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const controllerRef = useRef(null)
@@ -33,8 +34,8 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
   const customTemplateId = initialTemplateId || customDraft?.template_id || forms.find((f) => f.type === 'BENH_AN')?.template_id || null
   const useCustomTemplate = Boolean(session?.user?.staff_id && (recordType === 'TUY_CHINH' || customTemplateId))
   const customTplState = useResource(
-    useCustomTemplate && customTemplateId ? `/templates/${encodeURIComponent(customTemplateId)}` : '',
-    { enabled: Boolean(session?.token && useCustomTemplate && customTemplateId) },
+    useCustomTemplate && customTemplateId && !excludeBenhAn ? `/templates/${encodeURIComponent(customTemplateId)}` : '',
+    { enabled: Boolean(session?.token && useCustomTemplate && customTemplateId && !excludeBenhAn) },
   )
   const classifyState = useResource('/medical_records/classify-questions', {
     enabled: Boolean(session?.token && writable && !useCustomTemplate),
@@ -49,9 +50,10 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
   const sections = Array.isArray(activeTemplate?.phan) ? activeTemplate.phan : []
   const allQuestions = sections.flatMap((section) => section.cau_hoi || [])
   const questionLabels = new Map(allQuestions.map((q) => [q.ma_code, q.noi_dung]))
-  const visibleForms = visitId
+  const visibleForms = (visitId
     ? forms.filter((f) => !f.visit_id || String(f.visit_id) === String(visitId))
-    : forms
+    : forms).filter((f) => !(excludeBenhAn && (f.type === 'BENH_AN' || f.loai_mau === 'BENH_AN')))
+  const allowInlineForm = writable && !(excludeBenhAn && useCustomTemplate)
   const existingDraft = activeTemplate
     ? (visibleForms.find((f) => String(f.template_id) === String(activeTemplate.ma_mau) && f.status !== 'DA_NOP' && (!visitId || String(f.visit_id || '') === String(visitId)))
       || (!visitId ? visibleForms.find((f) => f.type === activeTemplate.loai_mau && f.status !== 'DA_NOP') : null)
@@ -146,6 +148,7 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
       })
       if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
       setNotice(`Đã nộp chính thức phiếu #${formId}.`)
+      setConfirmSubmitId('')
       setRevision((value) => value + 1)
     } catch (failure) {
       if (controller.signal.aborted || sessionRef.current?.id !== expectedSessionId) return
@@ -174,17 +177,28 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
     )}
     <ResourceState {...answersState} />
     {!answersState.loading && !answersState.error && (
-      forms.length === 0 ? <p>Chưa có câu trả lời biểu mẫu nào được lưu trên hồ sơ này.</p> : (
+      visibleForms.length === 0 ? <p>Chưa có câu trả lời biểu mẫu bổ sung nào được lưu trên hồ sơ này.</p> : (
         <ul className="card-list">
-          {forms.map((form) => (
+          {visibleForms.map((form) => (
             <li key={form.form_id} style={{ display: 'grid', width: '100%' }}>
               <div className="confirm-actions-row">
                 <strong>Phiếu #{form.form_id}</strong>
-                <span>(Mẫu #{form.template_id} · {form.type} · {form.status})</span>
+                <span>(Mẫu #{form.template_id} · {showValue(form.type)} · {showValue(form.status)})</span>
                 {writable && form.status === 'DANG_TRA_LOI' && form.type !== 'PHAN_LOAI' && (
-                  <button type="button" className="secondary" disabled={busy} onClick={() => handleFormalSubmit(form.form_id)}>
-                    Nộp phiếu chính thức
-                  </button>
+                  confirmSubmitId === String(form.form_id) ? (
+                    <>
+                      <button type="button" disabled={busy} onClick={() => handleFormalSubmit(form.form_id)}>
+                        {busy ? 'Đang nộp…' : 'Xác nhận nộp phiếu'}
+                      </button>
+                      <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmSubmitId('')}>
+                        Hủy
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmSubmitId(String(form.form_id))}>
+                      Nộp phiếu chính thức
+                    </button>
+                  )
                 )}
               </div>
               <dl className="details" style={{ width: '100%' }}>
@@ -201,12 +215,16 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
       )
     )}
 
-    {writable && (
+    {allowInlineForm && (
       <div>
         <ResourceState {...templateSourceState} />
         {!templateSourceState.loading && !templateSourceState.error && (
           !activeTemplate || allQuestions.length === 0 ? (
-            <p role="status">Chưa có bộ câu hỏi biểu mẫu đang phát hành (bác sĩ/quản trị có thể tạo và phát hành tại mục Biểu mẫu động).</p>
+            <p role="status">
+              {session?.user?.staff_id
+                ? 'Chưa có bộ câu hỏi biểu mẫu đang phát hành (bác sĩ/quản trị có thể tạo và phát hành tại mục Biểu mẫu động).'
+                : 'Hiện chưa có biểu mẫu cần điền thêm cho hồ sơ này.'}
+            </p>
           ) : (
             <form onSubmit={submitAnswers} className="intake-form" aria-busy={busy}>
               <fieldset disabled={busy}>

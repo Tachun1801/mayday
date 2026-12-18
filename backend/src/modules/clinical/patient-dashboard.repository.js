@@ -3,7 +3,7 @@ async function listPatientRecordsSummary(client, patientId) {
     `SELECT h.ma_ho_so::text AS ma_ho_so,
             h.loai_benh_an,
             h.trang_thai,
-            h.thoi_diem_tao,
+            h.thoi_diem_kham_lan_dau AS thoi_diem_tao,
             (SELECT MAX(v.ngay_kham)::text FROM public.phienkham v WHERE v.ma_ho_so = h.ma_ho_so) AS latest_visit_date,
             (SELECT MIN(v.ngay_hen_tai_kham)::text
              FROM public.phienkham v
