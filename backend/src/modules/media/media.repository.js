@@ -2,12 +2,18 @@ const { recordScope, findAccessibleRecord: uploadRecord } = require('../clinical
 async function insertAttachment(client, recordId, accountId, filename, asset, meta = {}) {
   const category = meta?.category ?? null;
   const description = meta?.description ?? null;
-  const hasMeta = category !== null || description !== null;
+  const blurScore = meta?.blurScore ?? null;
+  const hasMeta = category !== null || description !== null || blurScore !== null;
   const { rows } = hasMeta
-    ? await client.query(`INSERT INTO public.tepdinhkem
-        (ma_ho_so, ma_tai_khoan, ten_tep_goc, duong_dan_luu_tru, dinh_dang_tep, loai_phuong_tien, dung_luong_byte, phan_loai_muc_dich, mo_ta_tep)
-        VALUES ($1, $2, $3, $4, $5, 'image', $6, $7, $8) RETURNING ma_tep_dinh_kem::text AS id`,
-      [recordId, accountId, filename, asset.locator, asset.format, asset.bytes, category, description])
+    ? (blurScore !== null
+      ? await client.query(`INSERT INTO public.tepdinhkem
+          (ma_ho_so, ma_tai_khoan, ten_tep_goc, duong_dan_luu_tru, dinh_dang_tep, loai_phuong_tien, dung_luong_byte, phan_loai_muc_dich, mo_ta_tep, diem_do_mo)
+          VALUES ($1, $2, $3, $4, $5, 'image', $6, $7, $8, $9) RETURNING ma_tep_dinh_kem::text AS id`,
+        [recordId, accountId, filename, asset.locator, asset.format, asset.bytes, category, description, blurScore])
+      : await client.query(`INSERT INTO public.tepdinhkem
+          (ma_ho_so, ma_tai_khoan, ten_tep_goc, duong_dan_luu_tru, dinh_dang_tep, loai_phuong_tien, dung_luong_byte, phan_loai_muc_dich, mo_ta_tep)
+          VALUES ($1, $2, $3, $4, $5, 'image', $6, $7, $8) RETURNING ma_tep_dinh_kem::text AS id`,
+        [recordId, accountId, filename, asset.locator, asset.format, asset.bytes, category, description]))
     : await client.query(`INSERT INTO public.tepdinhkem
         (ma_ho_so, ma_tai_khoan, ten_tep_goc, duong_dan_luu_tru, dinh_dang_tep, loai_phuong_tien, dung_luong_byte)
         VALUES ($1, $2, $3, $4, $5, 'image', $6) RETURNING ma_tep_dinh_kem::text AS id`,
@@ -18,6 +24,7 @@ async function insertAttachment(client, recordId, accountId, filename, asset, me
     record_id: recordId,
     ...(category !== null ? { category } : {}),
     ...(description !== null ? { description } : {}),
+    ...(blurScore !== null ? { blur_score: blurScore } : {}),
   };
 }
 async function confirmAttachment(pool, recordId, accountId, locator) {
@@ -30,7 +37,7 @@ async function listAttachments(pool, principal, recordId, paging) {
   const from = `FROM public.tepdinhkem t JOIN public.hosobenhan h ON h.ma_ho_so = t.ma_ho_so WHERE h.ma_ho_so = $1 AND ${where}`;
   const count = await pool.query(`SELECT count(*)::text AS total ${from}`, values);
   const result = await pool.query(`SELECT t.ma_tep_dinh_kem::text AS id, t.ten_tep_goc, t.dinh_dang_tep,
-    t.loai_phuong_tien, t.dung_luong_byte::text AS dung_luong_byte, t.phan_loai_muc_dich, t.mo_ta_tep, t.thoi_diem_tao ${from}
+    t.loai_phuong_tien, t.dung_luong_byte::text AS dung_luong_byte, t.phan_loai_muc_dich, t.mo_ta_tep, t.diem_do_mo::text AS diem_do_mo, t.thoi_diem_tao ${from}
     ORDER BY t.ma_tep_dinh_kem DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, paging.limit, paging.offset]);
   return { items: result.rows, total: Number(count.rows[0].total), page: paging.page, limit: paging.limit };
 }

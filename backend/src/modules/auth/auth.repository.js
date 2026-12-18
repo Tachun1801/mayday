@@ -7,6 +7,8 @@ const ACCOUNT_COLUMNS = `
   a.mat_khau_ma_hoa AS password_hash,
   a.trang_thai_hoat_dong AS is_active,
   a.ma_vai_tro::text AS role_id,
+  vt.ten_vai_tro AS role_name,
+  vt.ten_hien_thi AS role_display_name,
   n.ho_ten AS full_name,
   n.so_dien_thoai AS phone,
   n.ngay_sinh::text AS birth_date,
@@ -26,6 +28,7 @@ const ACCOUNT_COLUMNS = `
   ) AS permissions`;
 const ACCOUNT_FROM = `FROM public.taikhoan a
   JOIN public.nguoi n ON n.ma_nguoi = a.ma_nguoi
+  LEFT JOIN public.vaitro vt ON vt.ma_vai_tro = a.ma_vai_tro
   LEFT JOIN public.nhanvien nv ON nv.ma_nhan_vien = a.ma_nguoi
   LEFT JOIN public.benhnhan bn ON bn.ma_benh_nhan = a.ma_nguoi`;
 

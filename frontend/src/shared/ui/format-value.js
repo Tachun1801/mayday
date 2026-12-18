@@ -1,3 +1,7 @@
+import { formatBytes, formatEnumDisplay } from './clinical-labels.js'
+
+export { formatBytes, formatEnumDisplay }
+
 const INTERVAL_UNITS = [
   ['years', 'năm'],
   ['months', 'tháng'],
@@ -36,5 +40,6 @@ export function showValue(value, meta) {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'boolean') return value ? 'Có' : 'Không'
   if (typeof value === 'object') return '—'
+  if (typeof value === 'string') return formatEnumDisplay(meta?.field || null, value)
   return String(value)
 }

@@ -8,6 +8,8 @@ function createNotificationsRouter({ pool, authenticate }) {
   router.use(authenticate);
   router.post('/register_token', controller.registerToken);
   router.post('/', controller.registerToken);
+  router.get('/devices', controller.listDevices);
+  router.delete('/devices/:deviceId', controller.deactivateDevice);
   router.get('/', controller.list);
   router.put('/read-all', controller.markAllRead);
   router.put('/:id/read', controller.markRead);

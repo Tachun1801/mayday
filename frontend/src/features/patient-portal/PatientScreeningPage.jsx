@@ -105,7 +105,7 @@ export function PatientScreeningPage() {
 
   return <section>
     <h1>Sàng lọc báo động đỏ</h1>
-    <p>Ghi nhận 4 dấu hiệu sàng lọc ban đầu cho tài khoản bệnh nhân của bạn. Biểu mẫu chỉ lưu dữ liệu và trả kết quả điều hướng từ cơ sở dữ liệu, không thay thế tư vấn y tế trực tiếp.</p>
+    <p>Kiểm tra nhanh các dấu hiệu cấp tính cần xử trí y tế khẩn cấp.</p>
     {latestResult && (
       <div role="status" className={`clinical-detail ${latestResult.co_nguy_co_phan_ve ? 'danger-callout' : ''}`}>
         <h2>Kết quả lượt sàng lọc #{latestResult.id || latestResult.ma_luot_sang_loc}</h2>

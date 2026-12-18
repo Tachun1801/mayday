@@ -1,0 +1,158 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'vite'
+import react from '@vitejs/plugin-react'
+
+let ui
+let temporary
+
+before(async () => {
+  const result = await build({
+    configFile: false,
+    plugins: [react()],
+    logLevel: 'silent',
+    define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/') },
+    ssr: { noExternal: true },
+    build: {
+      ssr: fileURLToPath(new URL('./render-fixture.js', import.meta.url)),
+      write: false,
+      rollupOptions: { output: { codeSplitting: false } },
+    },
+  })
+  const chunk = result.output.find((item) => item.type === 'chunk' && item.isEntry)
+  temporary = await mkdtemp(join(tmpdir(), 'mayday-nav-'))
+  const modulePath = join(temporary, 'fixture.mjs')
+  await writeFile(modulePath, chunk.code)
+  ui = await import(pathToFileURL(modulePath).href)
+})
+
+after(async () => {
+  if (temporary) await rm(temporary, { recursive: true, force: true })
+})
+
+function render(component, props, session) {
+  const h = ui.createElement
+  const store = ui.createRecoveryStore({ accountId: session?.user?.account_id || 'nav-test' })
+  return ui.renderToStaticMarkup(
+    h(
+      ui.MemoryRouter,
+      null,
+      h(
+        ui.SessionContext.Provider,
+        { value: { session, signOut() {} } },
+        h(ui.RecoveryContext.Provider, { value: store }, h(ui[component], props)),
+      ),
+    ),
+  )
+}
+
+test('Workspace renders Bàn khám EMR link, Ctrl+K quick search, live counter badges & staff assignment subtitle for authorized clinical staff and hides clinical actions when unauthorized', () => {
+  const doctorSession = {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: {
+      staff_id: '7',
+      full_name: 'BS. Nguyễn Văn Minh',
+      allowed_actions: ['patients.read', 'patients.write', 'records.read', 'records.write'],
+    },
+  }
+  const html = render(
+    'Workspace',
+    {
+      countersOverride: {
+        unread_notifications: 4,
+        pending_queue_count: 2,
+        active_records_count: 5,
+        staff_assignment: {
+          branch_name: 'Cơ sở Trung tâm',
+          department_name: 'Khoa Da liễu - Miễn dịch',
+          room_name: 'Phòng khám 102',
+        },
+      },
+    },
+    doctorSession,
+  )
+
+  assert.match(html, /class="workspace-topbar"/)
+  assert.equal((html.match(/href="\/notifications"/g) || []).length, 1)
+  assert.match(html, /href="\/emr"/)
+  assert.match(html, /Bàn khám EMR/)
+  assert.match(html, /class="quick-search-trigger"/)
+  assert.match(html, /Khoa Da liễu - Miễn dịch · Phòng khám 102/)
+  assert.match(html, /class="nav-count-badge[^"]*">2<\/span>/)
+  assert.match(html, /class="nav-count-badge[^"]*">4<\/span>/)
+
+  // Admin-only staff without clinical read permissions must not see /emr or Ctrl+K search
+  const adminOnlySession = {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: {
+      staff_id: '1',
+      full_name: 'Quản trị viên',
+      allowed_actions: ['accounts.read', 'permissions.read'],
+    },
+  }
+  const adminHtml = render('Workspace', {}, adminOnlySession)
+  assert.doesNotMatch(adminHtml, /href="\/emr"/)
+  assert.doesNotMatch(adminHtml, /class="quick-search-trigger"/)
+})
+
+test('QuickSearchModal renders accessible dialog, scoped patient/record links and global intake fallback link', () => {
+  assert.equal(typeof ui.QuickSearchModal, 'function')
+  const doctorSession = {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: {
+      staff_id: '7',
+      full_name: 'BS. Minh',
+      allowed_actions: ['patients.read', 'records.read'],
+    },
+  }
+  const html = render(
+    'QuickSearchModal',
+    {
+      open: true,
+      onClose() {},
+      initialResults: {
+        patients: [
+          { patient_id: '11', full_name: 'Nguyễn Thị Hoa', phone: '0988800004', ma_his: 'HIS-01' },
+        ],
+        records: [
+          {
+            record_id: '21',
+            patient_id: '11',
+            full_name: 'Nguyễn Thị Hoa',
+            loai_benh_an: 'MAN',
+            trang_thai: 'in_progress',
+            has_visit: true,
+            worklist_state: 'in_progress',
+          },
+          {
+            record_id: '25',
+            patient_id: '15',
+            full_name: 'Lê Văn Bình',
+            loai_benh_an: 'CAP',
+            trang_thai: 'pending',
+            has_visit: false,
+            worklist_state: 'pending',
+          },
+        ],
+      },
+    },
+    doctorSession,
+  )
+
+  assert.match(html, /role="dialog"/)
+  assert.match(html, /HIS HIS-01/)
+  assert.match(html, /href="\/emr\/21"/)
+  assert.match(html, /href="\/medical-records\/21"/)
+  assert.doesNotMatch(html, /href="\/emr\/25"/)
+  assert.doesNotMatch(html, /href="\/medical-records\/25"/)
+  assert.match(html, /href="\/consultations\/queue"/)
+  assert.match(html, /href="\/patients\/11"/)
+  assert.match(html, /href="\/patients"/)
+})

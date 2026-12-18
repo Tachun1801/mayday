@@ -6,6 +6,7 @@ const { createAuthService, authError } = require('./auth.service');
 const { createSignupService } = require('./signup.service');
 const { createProfileService } = require('./profile.service');
 const { createRecoveryService } = require('./recovery.service');
+const { createOwnSessionsService } = require('./own-sessions.service');
 
 function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 10, windowMs = 60000, message = 'Too many login attempts' } = {}) {
   const attempts = new Map();
@@ -33,6 +34,7 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
   const repository = createAuthRepository(pool);
   const service = createAuthService({ repository, jwtSecret, passwordVerifier, actionPermissions });
   const recovery = createRecoveryService({ pool, smsSender, otpGenerator });
+  const ownSessions = createOwnSessionsService(pool);
   const router = Router();
   if (patientSignupRoleId) {
     const signup = createSignupService(pool, patientSignupRoleId);
@@ -94,6 +96,21 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
   });
   router.get('/me', authenticate, (req, res) => {
     res.json({ code: '1000', message: 'OK', data: { user_info: req.auth } });
+  });
+  router.get('/sessions', authenticate, async (req, res, next) => {
+    try {
+      res.json({ code: '1000', message: 'OK', data: await ownSessions.listOwnSessions(req.auth, req.sessionId) });
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.delete('/sessions/:sessionId', authenticate, async (req, res, next) => {
+    try {
+      const data = await ownSessions.revokeOwnSession(req.auth, req.sessionId, req.params.sessionId);
+      res.json({ code: '1000', message: 'OK', data });
+    } catch (error) {
+      next(error);
+    }
   });
   router.put('/me', authenticate, async (req, res, next) => {
     try {

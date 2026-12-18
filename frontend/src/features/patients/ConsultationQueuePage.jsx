@@ -9,6 +9,7 @@ import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
+import { hasAllAllowedActions, isAdminRole, isNurseRole } from '../auth/session.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
 
 const RECORD_READBACK_FIELDS = [
@@ -158,14 +159,30 @@ function QueueRowAcceptForm({ item, recovery, onAccepted }) {
 }
 
 export function ConsultationQueuePage() {
+  const { session } = useSession()
+  const user = session?.user
+  const adminRole = isAdminRole(user)
+  const nurseRole = isNurseRole(user)
+  const lacksExplicitAction = Array.isArray(user?.allowed_actions) && !hasAllAllowedActions(user, ['patients.write', 'records.write'])
+  const canQueryQueue = !adminRole && !lacksExplicitAction
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const recovery = useMutationRecovery('consultation-queue')
-  const state = useResource(`/patient-consultations/queue?page=${page}&limit=20`)
+  const state = useResource(`/patient-consultations/queue?page=${page}&limit=20`, { enabled: canQueryQueue })
   const items = state.data?.items
   const unresolvedAccepts = recovery
     .listUnresolved()
     .filter((entry) => entry.formKey.startsWith('accept:') && entry.lockMode !== null)
+
+  if (!canQueryQueue) {
+    return (
+      <section>
+        <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>
+        <h1>Hàng đợi bệnh nhân chờ tiếp nhận</h1>
+        <p role="alert">Hàng đợi tiếp nhận lâm sàng chỉ dành cho Bác sĩ điều trị và Điều dưỡng hỗ trợ phòng khám.</p>
+      </section>
+    )
+  }
 
   const acceptRecord = (data) => navigate(`/medical-records/${encodeURIComponent(data.record_id)}`)
   const refreshQueue = ({ signal } = {}) => state.refetch({ signal })
@@ -173,12 +190,14 @@ export function ConsultationQueuePage() {
   return <section>
     <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>
     <div className="page-header-row">
-      <h1>Hàng đợi bệnh nhân chờ tiếp nhận</h1>
-      <button type="button" className="secondary" disabled={state.loading} onClick={() => state.refetch().catch(() => {})}>
-        {state.loading ? 'Đang tải…' : 'Làm mới hàng đợi'}
-      </button>
+      <h1>{nurseRole ? 'Hàng đợi bệnh nhân chờ khám' : 'Hàng đợi bệnh nhân chờ tiếp nhận'}</h1>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+        {!nurseRole && <Link className="button-link" to="/emr">Mở Bàn khám EMR</Link>}
+        <button type="button" className="secondary" disabled={state.loading} onClick={() => state.refetch().catch(() => {})}>
+          {state.loading ? 'Đang tải…' : 'Làm mới hàng đợi'}
+        </button>
+      </div>
     </div>
-    <p>Danh sách các hồ sơ nháp chưa có phiên khám nào trong hệ thống. Chỉ hiển thị thông tin tối thiểu trước khi nhận ca; bác sĩ nhận ca thành công sẽ tạo phiên khám đầu tiên và mở quyền xem chi tiết bệnh án cùng ảnh lâm sàng.</p>
     {unresolvedAccepts.length > 0 && (
       <section aria-label="Thao tác nhận ca đang chờ đối soát">
         <h2>Thao tác nhận ca đang chờ đối soát ({unresolvedAccepts.length})</h2>
@@ -228,11 +247,15 @@ export function ConsultationQueuePage() {
                       <td>{showValue(item.loai_benh_an)}</td>
                       <td>{showValue(item.status)}</td>
                       <td>
-                        <QueueRowAcceptForm
-                          item={item}
-                          recovery={recovery}
-                          onAccepted={acceptRecord}
-                        />
+                        {nurseRole ? (
+                          <span className="badge badge-draft">Chờ bác sĩ tiếp nhận</span>
+                        ) : (
+                          <QueueRowAcceptForm
+                            item={item}
+                            recovery={recovery}
+                            onAccepted={acceptRecord}
+                          />
+                        )}
                       </td>
                     </tr>
                   ))}

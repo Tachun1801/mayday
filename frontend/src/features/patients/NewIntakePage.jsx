@@ -5,9 +5,12 @@ import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { ClassificationAssistant } from '../forms/ClassificationAssistant.jsx'
+import { useSession } from '../auth/context.js'
+import { hasAllAllowedActions, isAdminRole, isNurseRole } from '../auth/session.js'
 import { intakePayload } from './intake-payload.js'
 
 export function NewIntakePage() {
+  const { session } = useSession()
   const navigate = useNavigate()
   const [suggestedType, setSuggestedType] = useState('')
   const recovery = useMutationRecovery('new-intake').forKey('create')
@@ -18,6 +21,17 @@ export function NewIntakePage() {
     kind: 'create',
     validateResponse: (data) => typeof data?.record_id === 'string' && /^[1-9]\d*$/.test(data.record_id),
   })
+  const user = session?.user
+  const lacksExplicitAction = Array.isArray(user?.allowed_actions) && !hasAllAllowedActions(user, ['patients.write', 'records.write'])
+  if (isAdminRole(user) || isNurseRole(user) || lacksExplicitAction) {
+    return (
+      <section>
+        <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>
+        <h1>Tiếp nhận bệnh nhân mới</h1>
+        <p role="alert">Chức năng mở hồ sơ bệnh án mới và phân công trực tiếp bác sĩ điều trị chỉ dành cho vai trò Bác sĩ.</p>
+      </section>
+    )
+  }
   const { pending, error } = mutation
   const snapshot = recovery.context || {}
   function submit(event) {
@@ -34,7 +48,6 @@ export function NewIntakePage() {
     columns: [['ma_benh_nhan', 'Mã bệnh nhân'], ['ho_ten', 'Họ tên'], ['so_dien_thoai', 'Số điện thoại'], ['ngay_sinh', 'Ngày sinh']],
   }
   return <section><Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link><h1>Tiếp nhận bệnh nhân mới</h1>
-    <p>Tạo bệnh nhân mới, hồ sơ nháp và phiên khám đầu tiên. Biểu mẫu này không gán lại hồ sơ của bệnh nhân đã có.</p>
     <ClassificationAssistant onSuggested={(res) => { if (res?.suggested_type) setSuggestedType(res.suggested_type) }} />
     <form key={`${recovery.generation}-${suggestedType}`} onSubmit={submit} className="intake-form" aria-busy={pending} aria-describedby={error ? 'intake-error' : undefined}>
       <fieldset disabled={pending || mutation.requiresReadback}><legend>Bệnh nhân mới và hồ sơ đầu</legend>
@@ -45,7 +58,6 @@ export function NewIntakePage() {
         <label htmlFor="loai-benh-an">Loại bệnh án<select id="loai-benh-an" name="loai_benh_an" required defaultValue={suggestedType || snapshot.loai_benh_an || ''}><option value="" disabled>Chọn loại bệnh án</option><option value="CAP">Mề đay cấp</option><option value="MAN">Mề đay mạn</option></select></label>
         <label htmlFor="ngay-kham">Ngày khám<input id="ngay-kham" name="ngay_kham" type="date" required defaultValue={snapshot.ngay_kham || ''} /></label>
         <RoomPicker id="ma-phong-kham" name="ma_phong_kham" defaultValue={snapshot.ma_phong_kham || ''} />
-        <p>Hồ sơ mới được tạo ở trạng thái nháp và phân công trực tiếp cho bác sĩ đang đăng nhập.</p>
         <button type="submit" disabled={pending}>{pending ? 'Đang tiếp nhận…' : 'Tạo hồ sơ nháp và phiên khám'}</button></fieldset>
       <div id="intake-error"><MutationStatus mutation={mutation} readback={readback} /></div>
     </form>

@@ -1,0 +1,180 @@
+import {
+  formatEnumDisplay,
+  interpretDlqi,
+  interpretUct,
+  summarizeAcuteDiagnosis,
+  summarizeCinduSubtypes,
+} from '../../shared/ui/clinical-labels.js'
+import { computePrimaryUasSummary } from './emr-state.js'
+
+export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
+  const person = draft?.patient?.person || {}
+  const pat = draft?.patient?.patient || {}
+  const rec = draft?.record || {}
+  const visit = draft?.visit || {}
+  const vitals = draft?.vitals || {}
+  const uas = rec.type === 'MAN' ? computePrimaryUasSummary(draft?.uasAssessment) : null
+  const uct = draft?.proms?.uct_diem !== '' && draft?.proms?.uct_diem != null ? Number(draft.proms.uct_diem) : null
+  const dlqi = draft?.proms?.dlqi_diem !== '' && draft?.proms?.dlqi_diem != null ? Number(draft.proms.dlqi_diem) : null
+
+  const activePrescriptions = Array.isArray(snapshot?.prescriptions)
+    ? snapshot.prescriptions.filter((rx) => rx.trang_thai_don !== 'HUY')
+    : []
+  const latestRx = activePrescriptions[0] || null
+
+  const address = [
+    person.dia_chi_so_nha_thon_pho,
+    person.dia_chi_xa_phuong,
+    person.dia_chi_tinh_tp,
+  ].filter(Boolean).join(', ')
+
+  const recordTitle = rec.type === 'CAP'
+    ? 'PHIẾU TÓM TẮT BỆNH ÁN MỀ ĐAY CẤP TÍNH'
+    : rec.type === 'TUY_CHINH'
+      ? 'PHIẾU TÓM TẮT BỆNH ÁN CHUYÊN KHOA'
+      : 'PHIẾU TÓM TẮT BỆNH ÁN MÀY ĐAY MẠN TÍNH'
+
+  return (
+    <article className="emr-print-sheet" aria-label="Bản in A4 tóm tắt bệnh án và đơn thuốc">
+      <div className="emr-print-header">
+        <div>
+          <strong>PHÒNG KHÁM CHUYÊN KHOA DỊ ỨNG – MIỄN DỊCH DRMAYDAY</strong>
+          <div>Hệ thống quản lý bệnh án ngoại trú</div>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div>Mã hồ sơ: <strong>#{rec.id || '—'}</strong></div>
+          <div>Mã BN: #{draft?.patient?.id || '—'}{pat.ma_his ? ` · HIS: ${pat.ma_his}` : ''}</div>
+          <div>Ngày khám: {visit.ngay_kham || '—'} (Lần {visit.lan_kham_thu || 1})</div>
+        </div>
+      </div>
+
+      <h2 className="emr-print-title">{recordTitle}</h2>
+
+      <section className="emr-print-section">
+        <h3>I. HÀNH CHÍNH BỆNH NHÂN</h3>
+        <div className="emr-print-grid">
+          <div><strong>Họ và tên:</strong> {person.ho_ten || '—'}</div>
+          <div><strong>Ngày sinh / Giới tính:</strong> {person.ngay_sinh || '—'} · {formatEnumDisplay('gioi_tinh', person.gioi_tinh)}</div>
+          <div><strong>Số điện thoại:</strong> {person.so_dien_thoai || '—'}</div>
+          <div><strong>Nghề nghiệp / Dân tộc:</strong> {formatEnumDisplay('nghe_nghiep', pat.nghe_nghiep)} · {pat.dan_toc || '—'}</div>
+          <div><strong>Số thẻ BHYT:</strong> {pat.bhyt_so_the || '—'}{pat.bhyt_gia_tri_den ? ` (đến ${pat.bhyt_gia_tri_den})` : ''}</div>
+          <div><strong>Địa chỉ:</strong> {address || '—'}</div>
+        </div>
+      </section>
+
+      <section className="emr-print-section">
+        <h3>II. CHẨN ĐOÁN &amp; ĐÁNH GIÁ LÂM SÀNG</h3>
+        <div className="emr-print-grid">
+          {rec.type === 'MAN' && (
+            <>
+              <div><strong>Thể bệnh chính:</strong> {formatEnumDisplay(null, rec.detail?.chan_doan_chinh)}</div>
+              {['CSU', 'CSU + CIndU'].includes(rec.detail?.chan_doan_chinh) && (
+                <div><strong>Phân nhóm cơ chế CSU:</strong> {formatEnumDisplay('phan_nhom_csu', rec.detail?.phan_nhom_csu)}</div>
+              )}
+              {(['CIndU', 'CSU + CIndU'].includes(rec.detail?.chan_doan_chinh)
+                || summarizeCinduSubtypes(rec.detail).length > 0) && (
+                <div>
+                  <strong>Phân nhóm CIndU:</strong>{' '}
+                  {summarizeCinduSubtypes(rec.detail).join(', ') || '—'}
+                </div>
+              )}
+              <div><strong>Biểu hiện bệnh:</strong> {formatEnumDisplay('bieu_hien_qua_trinh_benh', rec.detail?.bieu_hien_qua_trinh_benh)}</div>
+              {String(visit.detail?.chan_doan_tai_kham || '').trim() && (
+                <div><strong>Chẩn đoán phiên khám / tái khám:</strong> {visit.detail.chan_doan_tai_kham}</div>
+              )}
+            </>
+          )}
+          {rec.type === 'CAP' && (
+            <>
+              <div>
+                <strong>Phân loại cấp tính:</strong>{' '}
+                {summarizeAcuteDiagnosis(rec.detail, rec.common?.chan_doan_ban_dau_phong_kham) || '—'}
+              </div>
+              {String(rec.detail?.benh_phu || '').trim() && (
+                <div><strong>Bệnh kèm theo:</strong> {rec.detail.benh_phu}</div>
+              )}
+            </>
+          )}
+          <div><strong>Thời gian khởi phát:</strong> {rec.common?.thoi_gian_khoi_phat_tuan ? `${rec.common.thoi_gian_khoi_phat_tuan} tuần` : '—'}</div>
+          <div>
+            <strong>Sinh hiệu:</strong> Mạch {vitals.mach || '—'} l/p · HA {vitals.huyet_ap_tam_thu || '—'}/{vitals.huyet_ap_tam_truong || '—'} mmHg · Nhiệt độ {vitals.nhiet_do || '—'} °C
+          </div>
+          {uas && (
+            <div>
+              <strong>Điểm UAS7 ({uas.groupLabel}):</strong> HSS7 (Sẩn phù) {uas.hss7 ?? '—'}/21 + ISS7 (Ngứa) {uas.iss7 ?? '—'}/21 = <strong>{uas.uas7}/42</strong> ({uas.interp?.text || ''})
+            </div>
+          )}
+          {(Number.isFinite(uct) || Number.isFinite(dlqi)) && (
+            <div>
+              <strong>Thang điểm PROMs:</strong>{' '}
+              {Number.isFinite(uct) ? `UCT ${uct}/16 (${interpretUct(uct)?.text || ''})` : ''}
+              {Number.isFinite(uct) && Number.isFinite(dlqi) ? ' · ' : ''}
+              {Number.isFinite(dlqi) ? `DLQI ${dlqi}/30 (${interpretDlqi(dlqi)?.text || ''})` : ''}
+            </div>
+          )}
+        </div>
+        {visit.common?.tom_tat_buoi_kham && (
+          <div style={{ marginTop: '4pt' }}>
+            <strong>Tóm tắt lâm sàng:</strong> {visit.common.tom_tat_buoi_kham}
+          </div>
+        )}
+      </section>
+
+      {latestRx && (
+        <section className="emr-print-section">
+          <h3>III. ĐƠN THUỐC ĐIỀU TRỊ (#{latestRx.ma_don_thuoc} · Ngày kê {latestRx.ngay_ke_don})</h3>
+          {Array.isArray(latestRx.items) && latestRx.items.length > 0 && (
+            <table className="emr-print-table">
+              <thead>
+                <tr>
+                  <th>STT</th>
+                  <th>Tên thuốc</th>
+                  <th>Liều dùng &amp; Cách dùng</th>
+                  <th>Thời gian</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latestRx.items.map((item, idx) => (
+                  <tr key={item.ma_chi_tiet_don_thuoc || idx}>
+                    <td>{idx + 1}</td>
+                    <td>{item.ten_thuoc || item.ten_thuoc_bo_sung || item.ma_thuoc}</td>
+                    <td>{item.lieu_dung}</td>
+                    <td>{item.thoi_gian_dung}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {Array.isArray(latestRx.stop_instructions) && latestRx.stop_instructions.length > 0 && (
+            <div style={{ marginTop: '5pt' }}>
+              <strong>Lưu ý ngừng thuốc trước tái khám / xét nghiệm:</strong>{' '}
+              {latestRx.stop_instructions.map((s) => `${s.thuoc_can_ngung}${s.thoi_gian_ngung_ngay != null ? ` (ngừng trước ${s.thoi_gian_ngung_ngay} ngày)` : ''}`).join('; ')}
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className="emr-print-section">
+        <h3>IV. DẶN DÒ &amp; HẸN TÁI KHÁM</h3>
+        <div><strong>Ngày hẹn tái khám:</strong> {visit.common?.ngay_hen_tai_kham || 'Theo chỉ định khi có triệu chứng bất thường'}</div>
+        {visit.common?.huong_xu_tri_lan_sau && (
+          <div><strong>Hướng xử trí dự kiến lần sau:</strong> {visit.common.huong_xu_tri_lan_sau}</div>
+        )}
+        {visit.common?.dan_do && (
+          <div><strong>Lời dặn bệnh nhân:</strong> {visit.common.dan_do}</div>
+        )}
+      </section>
+
+      <div className="emr-print-signatures">
+        <div>
+          <strong>NGƯỜI BỆNH</strong>
+          <div style={{ marginTop: '36pt' }}>{person.ho_ten || ''}</div>
+        </div>
+        <div>
+          <strong>BÁC SĨ KHÁM BỆNH</strong>
+          <div style={{ marginTop: '36pt' }}>{doctorName || ''}</div>
+        </div>
+      </div>
+    </article>
+  )
+}

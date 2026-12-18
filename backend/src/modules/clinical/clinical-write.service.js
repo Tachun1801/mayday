@@ -4,9 +4,11 @@ const { identifier } = require('./clinical.validation');
 const validate = require('./clinical-write.validation');
 const repository = require('./clinical-write.repository');
 const { lockAssignedRecord } = require('./record-workflow.repository');
+const { assertTreatingDoctorRole } = require('./record-access');
 const { serialize } = require('./clinical.service');
 const { setActorContext } = require('../forms/forms.repository');
 const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { publishFollowUpNotification } = require('./workspace-write.repository');
 
 const history = {
   'personal-history': ['tiensubanthan', 'ma_tien_su_ban_than', null],
@@ -55,7 +57,9 @@ function createClinicalWriteService(pool) {
       });
     },
     async existingIntake(principal, patientId, body) {
-      const staffId = staff(principal), id = identifier(patientId), input = validate.existingIntake(body);
+      const staffId = staff(principal);
+      assertTreatingDoctorRole(principal);
+      const id = identifier(patientId), input = validate.existingIntake(body);
       return transaction(pool, async (client) => {
         // Patient-only ownership never grants assignment. The doctor must
         // already have a visit on a record of this patient.
@@ -70,6 +74,7 @@ function createClinicalWriteService(pool) {
     },
     async addVisit(principal, id, body) {
       staff(principal);
+      assertTreatingDoctorRole(principal);
       const input = validate.visitInput(body);
       return assigned(principal, id, async (client, record, staffId, recordId) => {
         if (record.loai_benh_an !== 'TUY_CHINH' && input.ma_mau !== null) throw validate.invalid();
@@ -81,6 +86,7 @@ function createClinicalWriteService(pool) {
     },
     async updateRecord(principal, id, body) {
       staff(principal);
+      assertTreatingDoctorRole(principal);
       validate.object(body, ['record', 'detail']);
       const common = validate.patch('hosobenhan', body.record ?? {}, true);
       if (!Object.keys(common).length && !Object.keys(body.detail ?? {}).length) throw validate.invalid();
@@ -99,6 +105,7 @@ function createClinicalWriteService(pool) {
     },
     async updateVisit(principal, id, visitId, body) {
       staff(principal);
+      assertTreatingDoctorRole(principal);
       identifier(visitId);
       validate.object(body, ['visit', 'detail']);
       const common = validate.patch('phienkham', body.visit ?? {}, true);
@@ -115,12 +122,11 @@ function createClinicalWriteService(pool) {
           await repository.updateFields(client, table, 'ma_phien_kham', visitId, detail);
         }
         if (common.ngay_hen_tai_kham) {
-          await publishPatientNotification(client, {
+          await publishFollowUpNotification(client, {
             patientId: record.patient_id,
-            type: 'NHAC_TAI_KHAM',
-            title: 'Lịch hẹn tái khám mới',
-            content: `Ngày hẹn tái khám: ${common.ngay_hen_tai_kham}`,
-            data: { medical_record_id: recordId, visit_id: String(visitId), follow_up_date: common.ngay_hen_tai_kham },
+            recordId,
+            visitId: String(visitId),
+            followUpDate: common.ngay_hen_tai_kham,
           });
         }
         return { id: visitId, record_id: recordId };
@@ -155,6 +161,7 @@ function createClinicalWriteService(pool) {
     },
     async addLab(principal, id, visitId, body) {
       staff(principal);
+      assertTreatingDoctorRole(principal);
       identifier(visitId);
       validate.object(body, ['result', 'detail']);
       const common = validate.patch('ketquacanlamsang', body.result ?? {}, true);
@@ -177,6 +184,7 @@ function createClinicalWriteService(pool) {
     },
     async prescribe(principal, id, visitId, body) {
       staff(principal);
+      assertTreatingDoctorRole(principal);
       identifier(visitId);
       const input = validate.prescription(body);
       return assigned(principal, id, async (client, record, staffId, recordId) => {
@@ -194,6 +202,7 @@ function createClinicalWriteService(pool) {
     },
     async cancelPrescription(principal, id, visitId, prescriptionId, body) {
       staff(principal);
+      assertTreatingDoctorRole(principal);
       const validVisitId = identifier(visitId);
       const validRxId = identifier(prescriptionId);
       validate.object(body ?? {}, []);

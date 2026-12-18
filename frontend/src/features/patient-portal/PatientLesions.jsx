@@ -37,7 +37,7 @@ function PatientEpisode({ episode, episodeId, recordPath, path, writable, attach
     {writable && <PatientPhotoForm path={`${path}/photos`} recordPath={recordPath} locationPath={`${path}/locations`} attachmentRevision={attachmentRevision} locationRevision={locationRevision} reload={reloadPhotos} recovery={photoLatch} />}
     <LesionMilestoneComparison photosPath={`${path}/photos`} recordPath={recordPath} refreshKey={photoRevision} />
     <RemoteTable title="Ảnh tiến triển và triệu chứng" path={`${path}/photos`} refreshKey={photoRevision} idField="ma_anh" columns={[
-      ['thoi_diem_chup', 'Ngày giờ chụp'], ['moc_tien_trien', 'start: khởi phát / peak: đỉnh / normal: bình thường'], ['diem_ngua_nrs', 'Ngứa NRS'],
+      ['thoi_diem_chup', 'Ngày giờ chụp'], ['moc_tien_trien', 'Mốc tiến triển'], ['diem_ngua_nrs', 'Ngứa NRS'],
     ]} renderDetails={(photo) => <>
       <FieldDetails record={photo} fields={[['diem_dau_nrs', 'Đau NRS'], ['diem_bong_rat_nrs', 'Bỏng rát NRS'], ['so_luong_not_san', 'Số nốt sẩn đã ghi nhận']]} />
       <PrivateImage path={`${recordPath}/attachments/${encodeURIComponent(photo.ma_tep_dinh_kem)}/content`} />
@@ -93,7 +93,7 @@ export function PatientPhotoForm({ path, recordPath, locationPath, attachmentRev
     idField: 'ma_anh',
     columns: [['ma_anh', 'Mã ảnh'], ['thoi_diem_chup', 'Ngày giờ chụp'], ['moc_tien_trien', 'Mốc']],
   }
-  return <details><summary>Thêm ảnh tiến triển vào đợt này</summary><p>Tải ảnh ở mục ảnh đính kèm phía trên, sau đó chọn ảnh để gắn vào đợt tổn thương. Có thể cập nhật điểm triệu chứng sau khi lưu.</p>
+  return <details><summary>Thêm ảnh tiến triển vào đợt này</summary><p>Chọn ảnh đã tải lên hồ sơ để gắn vào đợt tổn thương này.</p>
     <form key={mutation.recovery.generation} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}><fieldset disabled={mutation.pending || mutation.requiresReadback}>
       <legend>Ảnh của đợt tổn thương</legend>
       <PagedChoice path={`${recordPath}/attachments`} refreshKey={attachmentRevision} name="attachment" label="Ảnh đã tải lên hồ sơ" idField="id" textField="ten_tep_goc" required images />

@@ -5,7 +5,9 @@ const QUERIES = Object.freeze({
     order: 'a.ma_tai_khoan',
   },
   roles: {
-    from: 'public.vaitro', columns: 'ma_vai_tro::text, ten_vai_tro, ten_hien_thi', order: 'ma_vai_tro',
+    from: 'public.vaitro',
+    columns: 'ma_vai_tro::text, ten_vai_tro, ten_hien_thi, thoi_han_refresh_token::text AS thoi_han_refresh_token, han_tuyet_doi_phien::text AS han_tuyet_doi_phien, EXTRACT(EPOCH FROM thoi_han_refresh_token)::bigint AS refresh_ttl_seconds, EXTRACT(EPOCH FROM han_tuyet_doi_phien)::bigint AS absolute_ttl_seconds',
+    order: 'ma_vai_tro',
   },
   permissions: {
     from: 'public.quyenhan', columns: 'ma_quyen_han::text, ten_quyen_han, nhom_quyen', order: 'ma_quyen_han',

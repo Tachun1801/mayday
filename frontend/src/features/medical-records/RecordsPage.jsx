@@ -20,7 +20,7 @@ import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { MediaPanel } from '../media/MediaPanel.jsx'
 import { useSession } from '../auth/context.js'
-import { hasAllowedAction } from '../auth/session.js'
+import { canActAsTreatingDoctor, hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
 
 const columns = [['ma_ho_so', 'Mã hồ sơ'], ['ma_benh_nhan', 'Mã bệnh nhân'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu']]
 
@@ -28,7 +28,7 @@ export function CustomRecordCreateForm({ onCreated }) {
   const { session } = useSession()
   const navigate = useNavigate()
   const id = useId()
-  const canWrite = Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'records.write'))
+  const canWrite = canActAsTreatingDoctor(session?.user)
   const canCatalogs = Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'catalogs.read'))
   const templatesState = useResource('/templates?type=BENH_AN&status=DANG_DUNG', { enabled: canWrite && canCatalogs })
   const mutation = useMutation('/medical_records', 'POST', (created) => {
@@ -162,8 +162,20 @@ function AllRecordsFilterPanel() {
 }
 
 export function RecordsPage() {
+  const { session } = useSession()
   const [revision, setRevision] = useState(0)
-  return <section><h1>Hồ sơ bệnh án</h1><CustomRecordCreateForm onCreated={() => setRevision((v) => v + 1)} /><AllRecordsFilterPanel /><RemoteTable path="/medical-records" refreshKey={revision} idField="ma_ho_so" detailBase="/medical-records" columns={columns} /></section>
+  const showEmrLink = !isAdminRole(session?.user) && !isNurseRole(session?.user)
+  return (
+    <section>
+      <div className="page-header-row">
+        <h1>Hồ sơ bệnh án</h1>
+        {showEmrLink && <Link className="button-link" to="/emr">Mở Bàn khám EMR</Link>}
+      </div>
+      <CustomRecordCreateForm onCreated={() => setRevision((v) => v + 1)} />
+      <AllRecordsFilterPanel />
+      <RemoteTable path="/medical-records" refreshKey={revision} idField="ma_ho_so" detailBase="/medical-records" columns={columns} />
+    </section>
+  )
 }
 export function RecordPage() {
   const { id } = useParams()
@@ -173,13 +185,15 @@ function RecordDetail({ id }) {
   const { session } = useSession()
   const navigate = useNavigate()
   const can = (action) => hasAllowedAction(session?.user, action)
+  const canDoctorWrite = canActAsTreatingDoctor(session?.user)
+  const showEmrLink = !isAdminRole(session?.user) && !isNurseRole(session?.user)
   const [notice, setNotice] = useState('')
   const [visitsRevision, setVisitsRevision] = useState(0)
   const [attachmentRevision, setAttachmentRevision] = useState(0)
   const path = `/medical-records/${encodeURIComponent(id)}`
   const recovery = useMutationRecovery(path)
   const visitLatch = recovery.forKey('record:create-visit')
-  return <section><Link className="page-back-link" to="/medical-records">← Danh sách hồ sơ</Link><h1>Chi tiết hồ sơ</h1>
+  return <section><Link className="page-back-link" to="/medical-records">← Danh sách hồ sơ</Link><div className="page-header-row"><h1>Chi tiết hồ sơ</h1>{showEmrLink && <Link className="button-link" to={`/emr/${encodeURIComponent(id)}`}>Mở Bàn khám EMR</Link>}</div>
     {notice && <p role="status">{notice}</p>}
     <DetailView path={path} fields={[...columns, ['thoi_diem_huy', 'Thời điểm hủy'], ['ly_do_huy', 'Lý do hủy'], ['chan_doan_ban_dau_phong_kham', 'Chẩn đoán ban đầu'], ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'], ['chi_tiet.chan_doan_chinh', 'Chẩn đoán chính đã ghi nhận (mạn)'], ['chi_tiet.nhap_vien', 'Nhập viện đã ghi nhận (cấp)']]}>
       {(record, reload) => <>
@@ -223,7 +237,7 @@ function RecordDetail({ id }) {
         )}
       </div>
       <div id="rec-visits" className="jump-section">
-        {can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai) && <>
+        {canDoctorWrite && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai) && <>
           <ContentEditor
             title="Nhập và sửa bệnh án"
             path={`${path}/content`}
@@ -242,11 +256,11 @@ function RecordDetail({ id }) {
         <RemoteTable title="Phiên khám" path={`${path}/visits`} refreshKey={visitsRevision} idField="ma_phien_kham" detailBase={`${path}/visits`} columns={[
           ['ma_phien_kham', 'Mã phiên'], ['ngay_kham', 'Ngày khám'], ['lan_kham_thu', 'Lần khám'], ['ma_bac_si', 'Mã bác sĩ'], ['ma_phong_kham', 'Mã phòng'], ['ngay_hen_tai_kham', 'Hẹn tái khám'],
         ]} />
-        <ClinicalHistory recordPath={path} type={record.loai_benh_an} writable={can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} />
+        <ClinicalHistory recordPath={path} type={record.loai_benh_an} writable={canDoctorWrite && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} />
       </div>
       <div id="rec-rx-labs" className="jump-section">
-        <Prescriptions recordPath={path} canCancel={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} recovery={recovery} />
-        <LabRequestsPanel recordId={record.ma_ho_so} recordType={record.loai_benh_an} writable={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} />
+        <Prescriptions recordPath={path} canCancel={Boolean(canDoctorWrite && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} recovery={recovery} />
+        <LabRequestsPanel recordId={record.ma_ho_so} recordType={record.loai_benh_an} writable={Boolean(canDoctorWrite && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))} />
         <LabResults recordPath={path} />
       </div>
       <div id="rec-forms-media" className="jump-section">
@@ -254,7 +268,7 @@ function RecordDetail({ id }) {
           recordId={record.ma_ho_so}
           recordType={record.loai_benh_an}
           initialTemplateId={record.ma_mau_ban_dau}
-          writable={Boolean(can('records.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))}
+          writable={Boolean(canDoctorWrite && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))}
         />
         <MediaPanel key={id} recordPath={path} writable={can('media.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} recovery={recovery.forKey('record:media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
       </div>

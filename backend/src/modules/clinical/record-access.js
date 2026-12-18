@@ -17,4 +17,10 @@ async function findAccessibleRecord(db, recordId, principal, lock = false) {
     WHERE h.ma_ho_so = $1 AND ${where}${lock ? ' FOR UPDATE OF h' : ''}`, values);
   return rows[0] || null;
 }
-module.exports = { recordScope, findAccessibleRecord };
+function assertTreatingDoctorRole(principal) {
+  if (principal?.role_name === 'dieu_duong' || principal?.role_name === 'admin') {
+    throw new HttpError(403, '3103', 'Doctor role required');
+  }
+}
+
+module.exports = { recordScope, findAccessibleRecord, assertTreatingDoctorRole };

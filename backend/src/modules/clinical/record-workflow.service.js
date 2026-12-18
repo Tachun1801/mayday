@@ -3,6 +3,7 @@ const { withTransaction } = require('../../database/transaction');
 const { identifier } = require('./clinical.validation');
 const { validateRecordStatus } = require('./record-workflow.validation');
 const { createRecordWorkflowRepository } = require('./record-workflow.repository');
+const { assertTreatingDoctorRole } = require('./record-access');
 
 function createDefaultWorkflowUow(pool) {
   return {
@@ -19,6 +20,7 @@ function createRecordWorkflowService(poolOrPorts) {
     : createDefaultWorkflowUow(poolOrPorts);
   return async function changeStatus(principal, id, body) {
     if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
+    assertTreatingDoctorRole(principal);
     const recordId = identifier(id);
     const staffId = identifier(String(principal.staff_id));
     const target = validateRecordStatus(body);

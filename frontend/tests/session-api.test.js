@@ -140,6 +140,8 @@ test('refresh-token rotation keeps the client session id and user, ignores stale
 
 test('sessionHome routes staff to an authorized landing page based on allowed_actions', () => {
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['accounts.read', 'accounts.write'] }), '/admin')
+  assert.equal(sessionHome({ staff_id: '1', role_name: 'admin', allowed_actions: ['accounts.read', 'patients.read', 'records.read'] }), '/admin')
+  assert.equal(sessionHome({ staff_id: '583', role_name: 'bac_si', allowed_actions: ['patients.read', 'records.read'] }), '/emr')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['catalogs.read'] }), '/drugs')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['facilities.read'] }), '/facilities')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['records.read'] }), '/medical-records')

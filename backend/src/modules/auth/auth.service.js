@@ -38,6 +38,8 @@ function safeUserInfo(account, actionPermissions = {}) {
     birth_date: account.birth_date ?? null,
     gender: account.gender ?? null,
     role_id: id(account.role_id),
+    role_name: account.role_name ?? null,
+    role_display_name: account.role_display_name ?? null,
     branch_id: id(account.branch_id),
     department_id: id(account.department_id),
     room_id: id(account.room_id),

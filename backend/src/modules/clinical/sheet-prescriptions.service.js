@@ -5,6 +5,7 @@ const { scoreDate } = require('./uas.service');
 const repository = require('./sheet-prescriptions.repository');
 const { createPrescriptionInput } = require('./sheet-prescriptions.validation');
 const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { assertTreatingDoctorRole } = require('./record-access');
 
 function createSheetPrescriptionService(pool, { today = scoreDate } = {}) {
   const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };
@@ -12,6 +13,7 @@ function createSheetPrescriptionService(pool, { today = scoreDate } = {}) {
     // rx01: header (donthuoc) + items (chitietdonthuoc) in one transaction. The prescription is attached to the doctor's latest visit on the record.
     async create(auth, body) {
       if (!auth?.staff_id) throw new HttpError(403, '3103', 'Doctor role required');
+      assertTreatingDoctorRole(auth);
       const staffId = String(auth.staff_id);
       const input = createPrescriptionInput(body);
       if (!await repository.findRecord(db(), input.recordId)) throw new HttpError(404, '4001', 'Medical record not found');

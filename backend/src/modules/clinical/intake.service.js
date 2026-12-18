@@ -3,9 +3,11 @@ const { withTransaction } = require('../../database/transaction');
 const { identifier } = require('./clinical.validation');
 const { validateIntake } = require('./intake.validation');
 const { insertIntake } = require('./intake.repository');
+const { assertTreatingDoctorRole } = require('./record-access');
 function createIntakeService(pool) {
   return async function createIntake(principal, body) {
     if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
+    assertTreatingDoctorRole(principal);
     const staffId = identifier(String(principal.staff_id));
     const input = validateIntake(body);
     if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');

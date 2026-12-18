@@ -191,6 +191,18 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
         return repository.replacePermissions(roleId, ids, actor.person_id);
       });
     },
+    async updateRoleSessionPolicy(principal, id, body) {
+      const roleId = validate.identifier(id);
+      const input = validate.sessionPolicyInput(body);
+      return run(principal, async (repository, actor, names) => {
+        if (roleId === actor.role_id) throw denied();
+        if (!await repository.role(roleId, true)) throw missing('Role not found');
+        if (await repository.roleHasOtherScope(roleId, actor.branch_id)) throw denied();
+        const previous = await repository.permissions(roleId);
+        if (!previous.every((permission) => names.has(permission.name))) throw denied();
+        return repository.updateRoleSessionPolicy(roleId, input);
+      });
+    },
   };
 }
 module.exports = { createAdministrationWriteService };

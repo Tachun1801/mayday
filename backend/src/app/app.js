@@ -38,7 +38,8 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSende
     app.use('/api/v1/profile/avatar', avatarRouters.profileAvatar);
     app.use('/api/v1/profile', auth.profileRouter);
     app.use('/api/v1/users', avatarRouters.userAvatar);
-    const dependencies = { capacity, pool, mediaStorage, patientSignupRoleId: authConfig.patientSignupRoleId, authenticate: auth.authenticate, authorize: auth.authorize };
+    const dependencies = { capacity, pool, mediaStorage, aiConfig, actionPermissions: authConfig.actionPermissions, patientSignupRoleId: authConfig.patientSignupRoleId, authenticate: auth.authenticate, authorize: auth.authorize };
+    const { createWorkstationNavRouter } = require('../modules/clinical/workstation-nav.routes');
     const { createSheetAdminRouters } = require('../modules/administration/sheet-admin.routes');
     const sheetAdmin = createSheetAdminRouters({ ...dependencies, actionPermissions: authConfig.actionPermissions });
     // Slide 2 create-staff alias (auth.router does not match /admin/create-staff); Slide 3 routes precede the legacy /admin router.
@@ -77,8 +78,13 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSende
     app.use('/api/v1/templates', createFormsRouter(dependencies));
     const { createAiPredictRouter } = require('../modules/integrations/ai-predict.routes');
     app.use('/api/v1/ai', createAiPredictRouter({ aiConfig, authenticate: auth.authenticate, capacity }));
+    const { createOpenApiRouter } = require('../modules/health/openapi.routes');
+    app.use('/api/v1', createOpenApiRouter({ authenticate: auth.authenticate }));
+    const { createAnalyticsRouter } = require('../modules/clinical/analytics.routes');
+    app.use('/api/v1', createAnalyticsRouter(dependencies));
     app.use('/api/v1/admin', createAdministrationRouter({ ...dependencies, actionPermissions: authConfig.actionPermissions }));
     app.use('/api/v1/medical-records/:id/attachments', createMediaRouter(dependencies));
+    app.use('/api/v1', createWorkstationNavRouter(dependencies));
     app.use('/api/v1', createClinicalRouter(dependencies));
   }
   app.use(notFound);

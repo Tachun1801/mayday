@@ -2,6 +2,14 @@ const { HttpError } = require('../../shared/errors');
 const { createNotificationsRepository } = require('./notifications.repository');
 const { notificationId, registerTokenInput, listInput, readAllInput } = require('./notifications.validation');
 
+function maskPushToken(raw) {
+  if (typeof raw !== 'string' || !raw.length) return '***';
+  if (raw.length <= 12) {
+    return `${raw.slice(0, 2)}***${raw.slice(-2)}`;
+  }
+  return `${raw.slice(0, 6)}...${raw.slice(-4)}`;
+}
+
 function createNotificationsService(pool) {
   const repository = createNotificationsRepository(pool);
   const requireDb = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); };
@@ -76,7 +84,37 @@ function createNotificationsService(pool) {
       if (!deleted) throw new HttpError(404, '9102', 'Notification not found');
       return {};
     },
+
+    async listDevices(auth) {
+      requireDb();
+      const rows = await repository.listActiveDevices(String(auth.account_id));
+      return {
+        items: rows.map((row) => ({
+          device_id: String(row.device_id),
+          app_code: row.app_code,
+          provider: row.provider,
+          platform: row.platform ?? null,
+          session_id: row.session_id == null ? null : String(row.session_id),
+          token_preview: maskPushToken(row.token),
+          metadata: row.metadata ?? null,
+        })),
+      };
+    },
+
+    async deactivateDevice(auth, rawDeviceId) {
+      requireDb();
+      const deviceId = notificationId(rawDeviceId);
+      const accountId = String(auth.account_id);
+      const existing = await repository.findActiveDeviceOwner(deviceId);
+      if (!existing) throw new HttpError(404, '9102', 'Push device not found');
+      if (String(existing.account_id) !== accountId) {
+        throw new HttpError(403, '3106', "Cannot access another user's device");
+      }
+      const deactivated = await repository.deactivateDevice(deviceId, accountId);
+      if (!deactivated) throw new HttpError(404, '9102', 'Push device not found');
+      return {};
+    },
   };
 }
 
-module.exports = { createNotificationsService };
+module.exports = { createNotificationsService, maskPushToken };

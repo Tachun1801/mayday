@@ -14,6 +14,7 @@ function createAdministrationRouter({ pool, authenticate, authorize, actionPermi
   router.patch('/accounts/:id', authorize('accounts.write'), write.updateAccount);
   router.post('/roles', authorize('permissions.write'), write.createRole);
   router.put('/roles/:id/permissions', authorize('permissions.write'), write.replacePermissions);
+  router.patch('/roles/:id/session-policy', authorize('permissions.write'), write.updateRoleSessionPolicy);
   router.get('/roles/:id/permissions', authorize('permissions.read'), async (req, res) => {
     const data = await repository.rolePermissions(identifier(req.params.id));
     res.json({ code: '1000', message: 'OK', data });

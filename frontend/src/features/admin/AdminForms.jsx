@@ -75,7 +75,7 @@ export function StaffCreateForm({ reload, recovery }) {
           {availableRooms.map((room) => <option key={room.id} value={room.id}>#{room.id} · {room.name}</option>)}
         </select>
       </label>
-      <p>Chi nhánh lấy từ người quản trị. Vai trò được cấp phải nằm trong tập quyền bạn hiện có.</p><button type="submit">Tạo nhân viên</button>
+      <button type="submit">Tạo nhân viên</button>
     </fieldset>{error && <p id={`${id}-error`} role="alert" className="error">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
   </form></details>
 }
@@ -249,6 +249,131 @@ export function RolePermissionEditor({ roleId }) {
   if (!Array.isArray(state.data?.items)) return <p role="alert">Phản hồi quyền chưa hợp lệ.</p>
   return <PermissionForm roleId={roleId} items={state.data.items} reload={state.refetch} ownRole={roleId === session?.user.role_id} />
 }
+
+function parseTtlDays(secondsVal, textVal, fallbackDays) {
+  const sec = Number(secondsVal)
+  if (Number.isFinite(sec) && sec >= 86400) {
+    return Math.min(365, Math.max(1, Math.round(sec / 86400)))
+  }
+  const matched = typeof textVal === 'string' ? textVal.match(/(\d+)\s*day/i) : null
+  if (matched) {
+    return Math.min(365, Math.max(1, Number(matched[1])))
+  }
+  return fallbackDays
+}
+
+export function RoleSessionPolicyForm({ role, reload }) {
+  const { session } = useSession()
+  const id = useId()
+  const roleId = String(role?.ma_vai_tro || '')
+  const ownRole = Boolean(roleId && roleId === String(session?.user?.role_id || ''))
+  const canWrite = !ownRole && hasAllowedAction(session?.user, 'permissions.write')
+  const [error, setError] = useState('')
+  const mutation = useMutation(
+    `/admin/roles/${encodeURIComponent(roleId)}/session-policy`,
+    'PATCH',
+    reload,
+    { kind: 'update' },
+  )
+
+  if (!roleId) return null
+
+  const defaultRefreshDays = parseTtlDays(role?.refresh_ttl_seconds, role?.thoi_han_refresh_token, 14)
+  const defaultAbsoluteDays = parseTtlDays(role?.han_tuyet_doi_phien ? role?.absolute_ttl_seconds : role?.absolute_ttl_seconds, role?.han_tuyet_doi_phien, 30)
+
+  if (ownRole) {
+    return (
+      <p style={{ fontSize: '0.84rem', color: 'var(--dm-text-muted)' }}>
+        Chính sách thời hạn phiên hiện tại: Refresh <strong>{role?.thoi_han_refresh_token || `${defaultRefreshDays} days`}</strong> · Hạn tuyệt đối <strong>{role?.han_tuyet_doi_phien || `${defaultAbsoluteDays} days`}</strong>. Không được sửa thời hạn phiên của vai trò đang sử dụng.
+      </p>
+    )
+  }
+
+  if (!canWrite) {
+    return (
+      <p style={{ fontSize: '0.84rem', color: 'var(--dm-text-muted)' }}>
+        Chính sách thời hạn phiên: Refresh <strong>{role?.thoi_han_refresh_token || `${defaultRefreshDays} days`}</strong> · Hạn tuyệt đối <strong>{role?.han_tuyet_doi_phien || `${defaultAbsoluteDays} days`}</strong>.
+      </p>
+    )
+  }
+
+  function submit(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const refreshRaw = Number(form.get('refresh_ttl_days'))
+    const absoluteRaw = Number(form.get('absolute_ttl_days'))
+    if (
+      !Number.isInteger(refreshRaw)
+      || !Number.isInteger(absoluteRaw)
+      || refreshRaw < 1
+      || absoluteRaw < refreshRaw
+      || absoluteRaw > 365
+    ) {
+      setError('Thời hạn cần là số nguyên ngày hợp lệ: 1 ≤ Refresh TTL ≤ Hạn tuyệt đối ≤ 365 ngày.')
+      return
+    }
+    setError('')
+    mutation.save({
+      refresh_ttl_days: refreshRaw,
+      absolute_ttl_days: absoluteRaw,
+    })
+  }
+
+  return (
+    <form
+      key={`ttl:${roleId}:${defaultRefreshDays}:${defaultAbsoluteDays}`}
+      onSubmit={submit}
+      className="intake-form"
+      aria-busy={mutation.pending}
+    >
+      <fieldset disabled={mutation.pending || mutation.requiresReadback}>
+        <legend>Chính sách thời hạn phiên đăng nhập (TTL)</legend>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.65rem' }}>
+          <label htmlFor={`${id}-refresh-ttl`}>Thời hạn Refresh Token (ngày)
+            <input
+              id={`${id}-refresh-ttl`}
+              name="refresh_ttl_days"
+              type="number"
+              min={1}
+              max={365}
+              required
+              defaultValue={defaultRefreshDays}
+            />
+          </label>
+          <label htmlFor={`${id}-absolute-ttl`}>Hạn tuyệt đối phiên (ngày)
+            <input
+              id={`${id}-absolute-ttl`}
+              name="absolute_ttl_days"
+              type="number"
+              min={1}
+              max={365}
+              required
+              defaultValue={defaultAbsoluteDays}
+            />
+          </label>
+        </div>
+        <button type="submit">{mutation.pending ? 'Đang cập nhật…' : 'Lưu thời hạn phiên'}</button>
+      </fieldset>
+      {error && <p role="alert" className="error">{error}</p>}
+      <MutationStatus
+        mutation={mutation}
+        reload={reload}
+        readback={{
+          path: '/admin/roles',
+          paginated: true,
+          mode: 'update',
+          idField: 'ma_vai_tro',
+          columns: [
+            ['ma_vai_tro', 'Mã vai trò'],
+            ['ten_hien_thi', 'Tên hiển thị'],
+            ['thoi_han_refresh_token', 'Refresh TTL'],
+            ['han_tuyet_doi_phien', 'Hạn tuyệt đối'],
+          ],
+        }}
+      />
+    </form>
+  )
+}
 function PermissionForm({ roleId, items, reload, ownRole }) {
   const { session } = useSession()
   const rolePermissionsPath = `/admin/roles/${encodeURIComponent(roleId)}/permissions`
@@ -299,7 +424,7 @@ function PermissionForm({ roleId, items, reload, ownRole }) {
       {canWrite && <form key={JSON.stringify(items)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
         <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Thay toàn bộ tập quyền</legend>
           <label htmlFor={id}>Mã quyền, cách nhau bởi dấu phẩy<input id={id} name="ids" defaultValue={items.map((item) => item.ma_quyen_han).join(', ')} maxLength={20000} /></label>
-          <p>Để trống sẽ gỡ toàn bộ quyền của vai trò này. Chỉ cấp/gỡ quyền bạn đang nắm giữ; không thay vai trò đang dùng hoặc vai trò ảnh hưởng tài khoản ngoài chi nhánh.</p><button type="submit">Lưu tập quyền</button>
+          <p>Để trống sẽ gỡ toàn bộ quyền của vai trò này.</p><button type="submit">Lưu tập quyền</button>
         </fieldset><MutationStatus mutation={mutation} reload={reload} readback={{ mode: 'update', requireItemsArray: true }} />
       </form>}
     </>}

@@ -207,7 +207,7 @@ test('workspace navigation and catalog pickers follow allowed_actions overrides 
   const legacyStaff = { token: 'synthetic', expiresAt: Date.now() + 900000, user: { staff_id: '7', full_name: 'Legacy staff', permissions: ['manage_medical_records', 'manage_clinical', 'manage_users_v2'] } }
   const legacyNav = navOf(render('Workspace', {}, legacyStaff))
   assert.doesNotMatch(legacyNav, /href="\/patients"|href="\/consultations\/queue"|href="\/medical-records"|href="\/facilities"|href="\/drugs"|href="\/admin"/)
-  assert.match(legacyNav, /href="\/profile"/); assert.match(legacyNav, /href="\/system"/)
+  assert.match(legacyNav, /href="\/profile"/); assert.doesNotMatch(legacyNav, /href="\/system"/)
   assert.doesNotMatch(render('DrugPicker', { name: 'drug' }, legacyStaff), /Tìm trong danh mục thuốc/)
   assert.match(render('RoomPicker', {}, legacyStaff), /không có quyền xem danh mục phòng khám/)
 
@@ -429,8 +429,8 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
   assert.equal(render('DoctorPatientSearchPanel', {}, { token: 't', user: { patient_id: '11', allowed_actions: ['patients.read'] } }), '')
   const docSearch = render('DoctorPatientSearchPanel', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.read'] } })
   assert.match(docSearch, /name="min_year"/); assert.match(docSearch, /name="max_year"/); assert.match(docSearch, /name="gender"/)
-  assert.equal(render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.read'] } }), '')
-  const docCreate = render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.write'] } })
+  assert.equal(render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.read', 'patients.write'] } }), '')
+  const docCreate = render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } })
   assert.match(docCreate, /Tạo tài khoản bệnh nhân/)
   assert.doesNotMatch(docCreate, /name="work_place"|name="year_of_birth"/)
 
@@ -550,7 +550,7 @@ test('Clinical Precision UI: decorative SVG icons keep textContent clean, Sectio
   const wfCompleteHtml = render('RecordWorkflow', { record: { ma_ho_so: '21', trang_thai: 'in_progress', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } })
   const uasWeekHtml = render('UasWeeklySeverityCard', { patientId: '11' }, { token: 't', user: { patient_id: '11', allowed_actions: ['uas.read'] } })
   const rxCancelHtml = render('PrescriptionCancelAction', { recordPath: '/medical-records/21', item: { ma_don_thuoc: '77', ma_phien_kham: '55', trang_thai_don: 'DANG_DIEU_TRI' } }, { token: 't', user: { staff_id: '7' } })
-  const docCreateHtml = render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.write'] } })
+  const docCreateHtml = render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } })
   const patientUsersHtml = render('PatientUsersPanel', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.read'] } })
 
   assert.match(staffHtml, /aria-controls="staff-sidebar-drawer"/)
@@ -559,4 +559,99 @@ test('Clinical Precision UI: decorative SVG icons keep textContent clean, Sectio
   for (const html of [loginHtml, staffHtml, portalHtml, recordsListHtml, wfCompleteHtml, uasWeekHtml, rxCancelHtml, docCreateHtml, patientUsersHtml]) {
     assert.doesNotMatch(html, /xóa token trong bộ nhớ|medrec04|uas701|PUT \/medical_records|Google Sheet|Slide 3|PUT \/admin\/users|lưu rỗng theo DB|trang_thai_don = HUY|6–72 byte/)
   }
+})
+
+test('4-role separation: Admin, Doctor, Nurse and Patient see only their authorized screens and actions', () => {
+  const navOf = (html) => html.match(/<nav[^>]*>[\s\S]*?<\/nav>/)?.[0] || ''
+
+  const doctorSession = {
+    token: 't',
+    expiresAt: Date.now() + 60000,
+    user: {
+      staff_id: '583',
+      role_id: '2',
+      role_name: 'bac_si',
+      role_display_name: 'Bác sĩ',
+      full_name: 'Trần Thị Mai',
+      allowed_actions: [
+        'catalogs.read', 'catalogs.write', 'facilities.read', 'labs.read',
+        'lesions.write', 'media.read', 'media.write', 'patients.read',
+        'patients.write', 'prescriptions.read', 'records.read', 'records.write',
+        'uas.read', 'uas.write',
+      ],
+    },
+  }
+  const doctorWorkspace = render('Workspace', {}, doctorSession)
+  assert.match(doctorWorkspace, /Bác sĩ/)
+  const doctorNav = navOf(doctorWorkspace)
+  assert.match(doctorNav, /href="\/emr"/)
+  assert.match(doctorNav, /href="\/patients"/)
+  assert.match(doctorNav, /href="\/templates"/)
+  assert.match(doctorNav, /href="\/analytics"/)
+  assert.match(doctorNav, /href="\/notifications"/)
+  assert.match(doctorNav, /href="\/profile"/)
+  assert.doesNotMatch(doctorNav, /href="\/admin"|href="\/system"|href="\/consultations\/queue"|href="\/medical-records"|href="\/facilities"|href="\/drugs"/)
+  const doctorPatientsPage = render('PatientsPage', {}, doctorSession)
+  assert.doesNotMatch(doctorPatientsPage, /Tạo tài khoản bệnh nhân tại quầy|href="\/consultations\/queue"/)
+  assert.match(doctorPatientsPage, /Tiếp nhận bệnh nhân mới/)
+  assert.match(render('AdminPage', {}, doctorSession), /chỉ dành cho Quản trị viên/)
+  const doctorFacilities = render('FacilitiesPage', {}, doctorSession)
+  assert.match(doctorFacilities, /Chế độ tra cứu danh bạ/)
+  assert.doesNotMatch(doctorFacilities, /Thêm chi nhánh mới|Tạo khoa\/phòng|Tạo phòng khám/)
+
+  const adminSession = {
+    token: 't',
+    expiresAt: Date.now() + 60000,
+    user: {
+      staff_id: '582',
+      role_id: '1',
+      role_name: 'admin',
+      role_display_name: 'Quản trị viên',
+      full_name: 'Lê Minh Quân',
+      allowed_actions: [
+        'accounts.read', 'accounts.write', 'catalogs.read', 'catalogs.write',
+        'facilities.read', 'facilities.write', 'labs.read', 'patients.read',
+        'patients.write', 'permissions.read', 'permissions.write',
+        'prescriptions.read', 'records.read', 'records.write', 'sessions.revoke',
+      ],
+    },
+  }
+  const adminWorkspace = render('Workspace', {}, adminSession)
+  assert.match(adminWorkspace, /Quản trị viên/)
+  assert.match(navOf(adminWorkspace), /href="\/admin"/)
+  assert.match(navOf(adminWorkspace), /href="\/medical-records"/)
+  assert.doesNotMatch(navOf(adminWorkspace), /href="\/emr"|href="\/consultations\/queue"|href="\/patients"|href="\/system"/)
+  const adminPageHtml = render('AdminPage', {}, adminSession)
+  assert.match(adminPageHtml, /Tạo tài khoản nhân viên/)
+  assert.match(adminPageHtml, /Tạo tài khoản bệnh nhân tại quầy/)
+  assert.match(render('EmrWorkstationPage', {}, adminSession), /chỉ dành cho Bác sĩ điều trị/)
+  assert.match(render('NewIntakePage', {}, adminSession), /chỉ dành cho vai trò Bác sĩ/)
+
+  const nurseSession = {
+    token: 't',
+    expiresAt: Date.now() + 60000,
+    user: {
+      staff_id: '584',
+      role_id: '3',
+      role_name: 'dieu_duong',
+      role_display_name: 'Điều dưỡng',
+      full_name: 'Phạm Thu Hà',
+      allowed_actions: [
+        'labs.read', 'lesions.write', 'media.read', 'media.write',
+        'patients.read', 'patients.write', 'prescriptions.read',
+        'records.read', 'records.write', 'uas.read', 'uas.write',
+      ],
+    },
+  }
+  const nurseWorkspace = render('Workspace', {}, nurseSession)
+  assert.match(nurseWorkspace, /Điều dưỡng/)
+  assert.match(navOf(nurseWorkspace), /Hàng đợi chờ khám/)
+  assert.match(navOf(nurseWorkspace), /href="\/medical-records"/)
+  assert.doesNotMatch(navOf(nurseWorkspace), /href="\/admin"|href="\/emr"|href="\/facilities"|href="\/drugs"|href="\/templates"|href="\/analytics"|href="\/system"/)
+  assert.match(render('EmrWorkstationPage', {}, nurseSession), /dành cho Bác sĩ điều trị/)
+  assert.match(render('FirstContactPage', {}, nurseSession), /chỉ dành cho vai trò Bác sĩ/)
+  const readOnlyDrugs = render('DrugsPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['catalogs.read'] } })
+  assert.doesNotMatch(readOnlyDrugs, /intake-form|name="ten_thuoc"|name="ten_dac_diem"/)
+  const defaultNotifications = render('NotificationsPage', { initialData: { items: [], total: 0, unread_count: 0 } }, doctorSession)
+  assert.doesNotMatch(defaultNotifications, /Thiết bị nhận thông báo đẩy/)
 })

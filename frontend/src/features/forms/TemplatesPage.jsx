@@ -3,7 +3,7 @@ import { requestApi } from '../../shared/api/business.js'
 import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { useSession } from '../auth/context.js'
-import { hasAllowedAction } from '../auth/session.js'
+import { hasAllowedAction, isAdminRole } from '../auth/session.js'
 import {
   QUESTION_TYPES,
   buildQuestionPayload,
@@ -14,6 +14,7 @@ import {
   templateStatusLabel,
   templateVisibilityLabel,
 } from './forms-payload.js'
+import { TemplateLivePreview } from './TemplateLivePreview.jsx'
 
 export function TemplateShareCopyActions({
   template,
@@ -80,6 +81,7 @@ export function TemplatesPage() {
   const id = useId()
   const canRead = Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'catalogs.read'))
   const canWrite = Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'catalogs.write'))
+  const adminRole = isAdminRole(session?.user)
   const [revision, setRevision] = useState(0)
   const [selectedId, setSelectedId] = useState('')
   const [code, setCode] = useState('')
@@ -143,7 +145,8 @@ export function TemplatesPage() {
   if (!canRead) return <section><h1>Biểu mẫu khám động</h1><p role="alert">Bạn không có quyền xem danh mục biểu mẫu.</p></section>
 
   const templates = Array.isArray(listState.data?.items) ? listState.data.items : []
-  const types = Array.isArray(typesState.data?.items) ? typesState.data.items : [{ code: 'PHAN_LOAI', name: 'Phân loại bệnh án' }]
+  const rawTypes = Array.isArray(typesState.data?.items) ? typesState.data.items : [{ code: 'PHAN_LOAI', name: 'Phân loại bệnh án' }]
+  const types = adminRole ? rawTypes.filter((t) => t.code !== 'BENH_AN') : rawTypes
   const activeTemplate = detailState.data || null
   const isDraft = activeTemplate?.trang_thai === 'NHAP'
 
@@ -279,42 +282,44 @@ export function TemplatesPage() {
 
   return <section>
     <h1>Biểu mẫu khám động</h1>
-    <p>Quản lý bộ câu hỏi khám và phân loại theo cấu trúc mẫu, phần câu hỏi, câu hỏi và lựa chọn. Mẫu đã phát hành sẽ khóa sửa cấu trúc để bảo toàn lịch sử trả lời.</p>
     {notice && <p role="status">{notice}</p>}
     {actionError && <p role="alert" className="error">{actionError}</p>}
 
     {canWrite && (
-      <form onSubmit={submitTemplate} className="intake-form" aria-busy={busy}>
-        <fieldset disabled={busy}>
-          <legend>Tạo biểu mẫu nháp mới</legend>
-          <label htmlFor={`${id}-code`}>Mã mẫu (IN HOA)
-            <input id={`${id}-code`} name="code_template" required maxLength={50} value={code} onChange={(e) => setCode(e.target.value)} placeholder="VD: PHAN_LOAI_V1" />
-          </label>
-          <label htmlFor={`${id}-name`}>Tên biểu mẫu
-            <input id={`${id}-name`} name="name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label htmlFor={`${id}-type`}>Loại mẫu
-            <select id={`${id}-type`} name="type" value={type} onChange={(e) => setType(e.target.value)}>
-              {types.map((t) => <option key={t.code} value={t.code}>{t.name} ({t.code})</option>)}
-            </select>
-          </label>
-          {type === 'BENH_AN' && (
-            <label htmlFor={`${id}-vis`}>Chế độ chia sẻ mẫu bệnh án
-              <select id={`${id}-vis`} name="visibility" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
-                <option value="RIENG_TU">Riêng tư (chỉ bác sĩ tạo sử dụng)</option>
-                <option value="CONG_KHAI">Công khai (cho phép bác sĩ khác dùng &amp; sao chép khi phát hành)</option>
+      <details className="create-disclosure">
+        <summary>+ Tạo biểu mẫu khám mới</summary>
+        <form onSubmit={submitTemplate} className="intake-form" aria-busy={busy}>
+          <fieldset disabled={busy}>
+            <legend>Tạo biểu mẫu nháp mới</legend>
+            <label htmlFor={`${id}-code`}>Mã mẫu (IN HOA)
+              <input id={`${id}-code`} name="code_template" required maxLength={50} value={code} onChange={(e) => setCode(e.target.value)} placeholder="VD: PHAN_LOAI_V1" />
+            </label>
+            <label htmlFor={`${id}-name`}>Tên biểu mẫu
+              <input id={`${id}-name`} name="name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label htmlFor={`${id}-type`}>Loại mẫu
+              <select id={`${id}-type`} name="type" value={type} onChange={(e) => setType(e.target.value)}>
+                {types.map((t) => <option key={t.code} value={t.code}>{t.name} ({t.code})</option>)}
               </select>
             </label>
-          )}
-          <label htmlFor={`${id}-ver`}>Phiên bản
-            <input id={`${id}-ver`} name="version" inputMode="numeric" value={version} onChange={(e) => setVersion(e.target.value.replace(/[^0-9]/g, ''))} required />
-          </label>
-          <label htmlFor={`${id}-desc`}>Mô tả (tùy chọn)
-            <input id={`${id}-desc`} name="description" value={description} onChange={(e) => setDescription(e.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo biểu mẫu'}</button>
-        </fieldset>
-      </form>
+            {type === 'BENH_AN' && (
+              <label htmlFor={`${id}-vis`}>Chế độ chia sẻ mẫu bệnh án
+                <select id={`${id}-vis`} name="visibility" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
+                  <option value="RIENG_TU">Riêng tư (chỉ bác sĩ tạo sử dụng)</option>
+                  <option value="CONG_KHAI">Công khai (cho phép bác sĩ khác dùng &amp; sao chép khi phát hành)</option>
+                </select>
+              </label>
+            )}
+            <label htmlFor={`${id}-ver`}>Phiên bản
+              <input id={`${id}-ver`} name="version" inputMode="numeric" value={version} onChange={(e) => setVersion(e.target.value.replace(/[^0-9]/g, ''))} required />
+            </label>
+            <label htmlFor={`${id}-desc`}>Mô tả (tùy chọn)
+              <input id={`${id}-desc`} name="description" value={description} onChange={(e) => setDescription(e.target.value)} />
+            </label>
+            <button type="submit" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo biểu mẫu'}</button>
+          </fieldset>
+        </form>
+      </details>
     )}
 
     <h2>Danh sách biểu mẫu</h2>
@@ -369,6 +374,7 @@ export function TemplatesPage() {
         {activeTemplate && <>
           <p><strong>{activeTemplate.ten_mau}</strong> ({activeTemplate.ma_code} · v{activeTemplate.phien_ban}) — {templateStatusLabel(activeTemplate.trang_thai)}</p>
           {!isDraft && <p role="status">Biểu mẫu này đã phát hành hoặc ngừng dùng nên không thể sửa cấu trúc. Hãy tạo phiên bản mới nếu cần điều chỉnh.</p>}
+          <TemplateLivePreview key={`preview-${activeTemplate.ma_mau}-${revision}`} template={activeTemplate} />
 
           {(activeTemplate.phan || []).length === 0 ? <p>Biểu mẫu chưa có phần câu hỏi nào.</p> : (
             (activeTemplate.phan || []).map((section) => (

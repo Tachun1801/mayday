@@ -14,6 +14,7 @@ function writable(record) {
 function parseAttachmentMeta(meta = {}) {
   const rawCat = meta?.category;
   const rawDesc = meta?.description;
+  const rawBlur = meta?.blurScore;
   let category = null;
   if (rawCat !== undefined && rawCat !== null) {
     if (typeof rawCat !== 'string' || rawCat.includes('\0') || [...rawCat.trim()].length > 100) {
@@ -30,7 +31,21 @@ function parseAttachmentMeta(meta = {}) {
     const trimmed = rawDesc.trim();
     description = trimmed.length ? trimmed : null;
   }
-  return { category, description };
+  let blurScore = null;
+  if (rawBlur !== undefined && rawBlur !== null && rawBlur !== '') {
+    const rawStr = typeof rawBlur === 'number'
+      ? String(rawBlur)
+      : (typeof rawBlur === 'string' ? rawBlur.trim() : null);
+    if (!rawStr || !/^\d+(?:\.\d+)?$/.test(rawStr)) {
+      throw new HttpError(400, '2003', 'Invalid attachment blur score');
+    }
+    const parsed = Number(rawStr);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 9999.99) {
+      throw new HttpError(400, '2003', 'Invalid attachment blur score');
+    }
+    blurScore = parsed.toFixed(2);
+  }
+  return { category, description, blurScore };
 }
 const storageError = () => new HttpError(503, '9903', 'Image storage unavailable or upload outcome requires readback');
 function createMediaService(pool, storage, { warn = () => console.warn('Image storage reconciliation required') } = {}) {

@@ -1,0 +1,291 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'vite'
+import react from '@vitejs/plugin-react'
+
+let ui
+let temporary
+
+before(async () => {
+  const result = await build({
+    configFile: false,
+    plugins: [react()],
+    logLevel: 'silent',
+    define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/') },
+    ssr: { noExternal: true },
+    build: {
+      ssr: fileURLToPath(new URL('./render-fixture.js', import.meta.url)),
+      write: false,
+      rollupOptions: { output: { codeSplitting: false } },
+    },
+  })
+  const chunk = result.output.find((item) => item.type === 'chunk' && item.isEntry)
+  temporary = await mkdtemp(join(tmpdir(), 'mayday-emr-steps-'))
+  const modulePath = join(temporary, 'fixture.mjs')
+  await writeFile(modulePath, chunk.code)
+  ui = await import(pathToFileURL(modulePath).href)
+})
+
+after(async () => {
+  if (temporary) await rm(temporary, { recursive: true, force: true })
+})
+
+function render(component, props, session = {
+  token: 'synthetic',
+  user: { account_id: '20', staff_id: '7', full_name: 'BS. Minh', allowed_actions: ['records.read', 'records.write', 'labs.read', 'catalogs.read'] },
+}) {
+  const h = ui.createElement
+  const store = ui.createRecoveryStore({ accountId: '20' })
+  return ui.renderToStaticMarkup(
+    h(
+      ui.MemoryRouter,
+      null,
+      h(
+        ui.SessionContext.Provider,
+        { value: { session, signOut() {} } },
+        h(ui.RecoveryContext.Provider, { value: store }, h(ui[component], props)),
+      ),
+    ),
+  )
+}
+
+test('EmrManSteps renders exact HSS7 – Sẩn phù & ISS7 – Ngứa labels, skips 2.3 when Chi san phu, shows laryngeal red-flag, 8 wheal SVGs, and ↑ Cao / ↓ Thấp lab flags', async () => {
+  assert.equal(typeof ui.EmrManSteps, 'function')
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+
+  const baseSnapshot = {
+    record: {
+      ma_ho_so: '21',
+      ma_benh_nhan: '11',
+      loai_benh_an: 'MAN',
+      trang_thai: 'in_progress',
+      assigned_to_current_doctor: true,
+      thoi_gian_khoi_phat_tuan: '12.00',
+      chi_tiet: {
+        bieu_hien_qua_trinh_benh: 'Chi san phu',
+        chan_doan_chinh: 'CSU',
+      },
+    },
+    visits: [
+      {
+        ma_phien_kham: '55',
+        ma_bac_si: '7',
+        loai_benh_an: 'MAN',
+        lan_kham_thu: 1,
+        ngay_kham: '2026-12-18',
+        chi_tiet: { hien_tai_co_san_phu: true, phu_thanh_quan: true },
+      },
+    ],
+    chronic: {
+      uas_assessments: [
+        {
+          ma_phien_kham_man: '55',
+          du_du_lieu_7_ngay: true,
+          hss7_san_phu_khong_dung_thuoc: 15,
+          iss7_ngua_khong_dung_thuoc: 14,
+          uas7_tong_khong_dung_thuoc: 29,
+        },
+      ],
+      latest_uas_cycle_summary: {
+        cycle_id: '9',
+        du_7_ngay_hop_le_trong_ho_so: true,
+        theo_nhom_thuoc: {
+          DUNG_THUOC_DEU: { tong_hss: 6, tong_iss: 5 },
+        },
+      },
+    },
+    labs: [
+      {
+        ma_ket_qua_can_lam_sang: '701',
+        ma_phien_kham: '55',
+        wbc: '13.5000',
+        chi_tiet: { tsh: '0.1000', anti_tpo: '120.0000' },
+      },
+    ],
+  }
+  const draft = hydrateEmrDraft(baseSnapshot, '55')
+
+  // Render all steps open for verification
+  const html = render('EmrManSteps', {
+    draft,
+    snapshot: baseSnapshot,
+    canEditRecord: true,
+    canEditVisit: true,
+    showAllSteps: true,
+    onChange() {},
+  })
+
+  // Clinical accuracy ruling: HSS7 = Sẩn phù, ISS7 = Ngứa (never reversed!)
+  assert.match(html, /class="emr-steps-layout"/)
+  assert.match(html, /class="emr-stepper"/)
+  assert.match(html, /class="emr-steps-content"/)
+  assert.match(html, /HSS7 – Sẩn phù/)
+  assert.match(html, /ISS7 – Ngứa/)
+  assert.doesNotMatch(html, /ISS7 – Sẩn phù|HSS7 – Ngứa/)
+  assert.match(html, /29\s*\/\s*42/)
+  assert.match(html, /Nạp từ chu kỳ nhật ký BN \(#9\)/)
+
+  // Step 2.3 marked skipped when bieu_hien_qua_trinh_benh === 'Chi san phu'
+  assert.match(html, /emr-step-pill--skipped[^>]*>[\s\S]*?2\.3/)
+
+  // Laryngeal angioedema emergency warning
+  assert.match(html, /CẢNH BÁO ĐỎ.*phù thanh quản/i)
+
+  // 8 wheal SVG morphologies + Copy A -> B
+  assert.match(html, /Hình vòng/)
+  assert.match(html, /Hình bản đồ/)
+  assert.match(html, /Hình halo/)
+  assert.match(html, /Sao chép A → B/)
+
+  // Lab out-of-range flags
+  assert.match(html, /↑ Cao/)
+  assert.match(html, /↓ Thấp/)
+
+  // Review Focus #3: read-only visit lock disables visit fieldsets
+  const lockedHtml = render('EmrManSteps', {
+    draft,
+    snapshot: baseSnapshot,
+    canEditRecord: true,
+    canEditVisit: false,
+    showAllSteps: true,
+    onChange() {},
+  })
+  assert.match(lockedHtml, /<fieldset disabled/)
+})
+
+test('EmrCapSteps renders anaphylaxis red-flag & read-only NLR/PLR, and EmrCustomSteps applies conditional branching', async () => {
+  assert.equal(typeof ui.EmrCapSteps, 'function')
+  assert.equal(typeof ui.EmrCustomSteps, 'function')
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+
+  const capSnapshot = {
+    record: {
+      ma_ho_so: '31',
+      ma_benh_nhan: '11',
+      loai_benh_an: 'CAP',
+      trang_thai: 'in_progress',
+      assigned_to_current_doctor: true,
+      chi_tiet: { cd_phan_ve: true },
+    },
+    visits: [
+      {
+        ma_phien_kham: '61',
+        ma_bac_si: '7',
+        loai_benh_an: 'CAP',
+        lan_kham_thu: 1,
+        ngay_kham: '2026-12-18',
+        chi_tiet: { trieu_chung_ho_hap: 'Khó thở rít' },
+      },
+    ],
+    labs: [
+      {
+        ma_ket_qua_can_lam_sang: '705',
+        ma_phien_kham: '61',
+        wbc: '9.2000',
+        chi_tiet: { neu: '6.2000', lym: '2.0000', nlr: '3.100000', plr: '140.500000' },
+      },
+    ],
+  }
+  const capDraft = hydrateEmrDraft(capSnapshot, '61')
+  const capHtml = render('EmrCapSteps', {
+    draft: capDraft,
+    canEditRecord: true,
+    canEditVisit: true,
+    showAllSteps: true,
+    onChange() {},
+  })
+  assert.match(capHtml, /class="emr-steps-layout"/)
+  assert.match(capHtml, /class="emr-stepper"/)
+  assert.match(capHtml, /class="emr-steps-content"/)
+  assert.match(capHtml, /CẢNH BÁO PHẢN VỆ/i)
+  assert.match(capHtml, /3\.100000/)
+  assert.match(capHtml, /140\.500000/)
+
+  const tplStructure = {
+    ma_mau: '10',
+    ten_mau: 'Mẫu mày đay chuyên sâu',
+    phan: [
+      {
+        ma_phan: '1',
+        tieu_de: 'Phần I: Khai thác triệu chứng',
+        cau_hoi: [
+          { ma_cau_hoi: '101', ma_code: 'CO_NGUA_DEM', noi_dung: 'Có ngứa về đêm không?', loai: 'CO_KHONG', bat_buoc: true },
+          {
+            ma_cau_hoi: '102',
+            ma_code: 'MUC_DO_MAT_NGU',
+            noi_dung: 'Mức độ mất ngủ (0-10)',
+            loai: 'SO',
+            ma_code_cau_hoi_cha: 'CO_NGUA_DEM',
+            dieu_kien_hien_thi: { equals: true },
+          },
+        ],
+      },
+    ],
+  }
+  const customHiddenHtml = render('EmrCustomSteps', {
+    templateStructure: tplStructure,
+    answers: { CO_NGUA_DEM: false },
+    writable: true,
+    onChangeAnswer() {},
+  })
+  assert.match(customHiddenHtml, /Có ngứa về đêm không\?/)
+  assert.doesNotMatch(customHiddenHtml, /Mức độ mất ngủ \(0-10\)/)
+
+  const customVisibleHtml = render('EmrCustomSteps', {
+    templateStructure: tplStructure,
+    answers: { CO_NGUA_DEM: true },
+    writable: true,
+    onChangeAnswer() {},
+  })
+  assert.match(customVisibleHtml, /Mức độ mất ngủ \(0-10\)/)
+})
+
+test('EmrFollowUpTab renders longitudinal visit comparison timeline with UAS7/UCT improvement and worsening delta badges', async () => {
+  assert.equal(typeof ui.EmrFollowUpTab, 'function')
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const snapshot = {
+    record: { ma_ho_so: '21', ma_benh_nhan: '11', loai_benh_an: 'MAN', trang_thai: 'in_progress', assigned_to_current_doctor: true },
+    visits: [{ ma_phien_kham: '56', ma_bac_si: '7', loai_benh_an: 'MAN', lan_kham_thu: 2, ngay_kham: '2026-12-18' }],
+    prescriptions: [],
+    timeline: [
+      {
+        visit_id: '55',
+        lan_kham_thu: 1,
+        ngay_kham: '2026-11-20',
+        uas7_primary: 28,
+        uas7_delta: null,
+        uct_diem: 6,
+        uct_delta: null,
+        treatment_summary: 'Bilastine 20mg',
+      },
+      {
+        visit_id: '56',
+        lan_kham_thu: 2,
+        ngay_kham: '2026-12-18',
+        uas7_primary: 12,
+        uas7_delta: -16,
+        uct_diem: 13,
+        uct_delta: 7,
+        treatment_summary: 'Bilastine 20mg x2',
+      },
+    ],
+  }
+  const draft = hydrateEmrDraft(snapshot, '56')
+  const html = render('EmrFollowUpTab', {
+    draft,
+    snapshot,
+    canEditVisit: true,
+    onChange() {},
+    onReloadWorkspace() {},
+  })
+  assert.match(html, /28\/42/)
+  assert.match(html, /12\/42/)
+  assert.match(html, /13\/16/)
+  assert.match(html, /Bilastine 20mg x2/)
+  assert.match(html, /↓ 16/)
+  assert.match(html, /↑ \+7/)
+})

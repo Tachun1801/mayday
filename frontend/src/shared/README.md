@@ -11,5 +11,6 @@
 - use-resource.js: read/abort, tránh dữ liệu request cũ, nhận `refreshKey` và `enabled`, cung cấp `refetch({ signal })` trả Promise thật và `applyData` cho readback đối soát, 401 logout.
 - use-mutation.js: kết hợp ref local với `reserveWrite` đồng bộ trong recovery store, hoàn tất `finishSaved` trước `onSaved` (tách `refresh_failed`), unmount khi đang ghi chuyển sang `uncertain`; lỗi 400/403/404/413/415/429 giữ form, 409 chuyển `conflict`, network/timeout/5xx/malformed chuyển `uncertain`.
 - use-mutation-recovery.js: facade `useSyncExternalStore` + `RecoveryContext` theo `scopeKey`/`forKey(formKey)`.
+- use-workspace-counters.js: đồng bộ badge số lượng thông báo chưa đọc, hàng đợi chờ nhận ca và thông tin khoa/phòng nhân viên từ `GET /workspace/counters`.
 
 Không tự retry mutation, lưu token/draft hoặc quyết định clinical authorization. Feature khai báo field/payload.

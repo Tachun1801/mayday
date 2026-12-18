@@ -14,7 +14,7 @@ export function createMediaClient(client, baseUrl = '/') {
     return result
   }
   return {
-    async uploadImage(path, file, { token, signal, category, description } = {}) {
+    async uploadImage(path, file, { token, signal, category, description, blurScore } = {}) {
       try {
         if (!IMAGE_TYPES.includes(file.type) || file.size < 1 || file.size > MAX_IMAGE_BYTES) throw new ApiError(400)
         const headers = {
@@ -27,6 +27,9 @@ export function createMediaClient(client, baseUrl = '/') {
         }
         if (typeof description === 'string' && description.trim()) {
           headers['X-File-Description'] = encodeURIComponent(description.trim())
+        }
+        if (typeof blurScore === 'number' && Number.isFinite(blurScore) && blurScore >= 0 && blurScore <= 9999.99) {
+          headers['X-File-Blur-Score'] = blurScore.toFixed(2)
         }
         const response = await client.request({ url: businessPath(path, baseUrl), method: 'POST', data: file, signal, timeout: 45000, headers })
         const data = response.data?.data

@@ -47,7 +47,6 @@ function PatientUserEditor({ user, reload }) {
             </select>
           </label>
         )}
-        <p>Tài khoản bệnh nhân giữ nguyên vai trò bệnh nhân và không sửa số điện thoại từ màn hình quản trị. Nếu tài khoản đã từng đăng nhập hoặc có hồ sơ bệnh án thì không thể xóa cứng — hãy chuyển sang Ngừng hoạt động.</p>
         <button type="submit">Lưu thay đổi</button>
       </fieldset>
       {error && <p role="alert" className="error">{error}</p>}
@@ -106,7 +105,7 @@ export function PatientUsersPanel({ refreshKey = 0, onChanged }) {
       />
       <div className="pagination">
         <button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Trang trước</button>
-        <span>Trang {page} (lọc bệnh nhân phía máy chủ)</span>
+        <span>Trang {page}</span>
         <button type="button" disabled={patients.length < 20} onClick={() => setPage((value) => value + 1)}>Trang sau</button>
       </div>
     </>}

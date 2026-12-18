@@ -96,7 +96,6 @@ export function DailyAasForm({ record, activeDay = null, onSaved = null, reload 
 
   return <section aria-label="Nhật ký phù mạch AAS hôm nay">
     <h2>Nhật ký phù mạch AAS ngày {day} · hồ sơ {record.ma_ho_so}</h2>
-    <p>Chỉ ghi nhận diễn biến phù mạch trong ngày hôm nay theo giờ Việt Nam; hệ thống không tự tính tổng điểm tuần AAS7.</p>
     {conflictNotice && <p role="status">{conflictNotice}</p>}
     {existing.loading && <p role="status">Đang kiểm tra bản ghi đã lưu…</p>}
     {existing.error && <p role="alert">{existing.error} <button type="button" onClick={existing.retry}>Kiểm tra lại</button></p>}

@@ -77,87 +77,87 @@ export const editorFields = {
     },
     "tien_su_benh_nen_da": {
       "type": "text",
-      "label": "Tien su benh nen da"
+      "label": "Tiền sử bệnh nền da liễu"
     },
     "tien_su_benh_nen_ho_hap": {
       "type": "text",
-      "label": "Tien su benh nen ho hap"
+      "label": "Tiền sử bệnh nền hô hấp"
     },
     "tien_su_benh_nen_tuan_hoan": {
       "type": "text",
-      "label": "Tien su benh nen tuan hoan"
+      "label": "Tiền sử bệnh nền tuần hoàn"
     },
     "tien_su_benh_tim_mach_ghi_ro": {
       "type": "text",
-      "label": "Tien su benh tim mach ghi ro"
+      "label": "Chi tiết bệnh tim mạch"
     },
     "tien_su_benh_tieu_hoa_man_tinh_ghi_ro": {
       "type": "text",
-      "label": "Tien su benh tieu hoa man tinh ghi ro"
+      "label": "Chi tiết bệnh tiêu hóa mạn tính"
     },
     "tien_su_benh_nen_tieu_hoa": {
       "type": "text",
-      "label": "Tien su benh nen tieu hoa"
+      "label": "Tiền sử bệnh nền tiêu hóa"
     },
     "nhom_yeu_to_nghi_ngo": {
       "type": "text",
-      "label": "Nhom yeu to nghi ngo"
+      "label": "Nhóm yếu tố nghi ngờ khởi phát"
     },
     "co_nghi_ngo_dot_nay": {
       "type": "boolean",
-      "label": "Co nghi ngo dot nay"
+      "label": "Có nghi ngờ yếu tố khởi phát đợt này"
     },
     "ten_yeu_to_nghi_ngo": {
       "type": "text",
-      "label": "Ten yeu to nghi ngo"
+      "label": "Tên yếu tố nghi ngờ"
     },
     "loai_tien_su": {
       "type": "text",
-      "label": "Loai tien su"
+      "label": "Phân loại tiền sử phản ứng"
     },
     "da_tung_phan_ung_truoc_day": {
       "type": "boolean",
-      "label": "Da tung phan ung truoc day"
+      "label": "Đã từng phản ứng trước đây"
     },
     "thoi_gian_tiep_xuc_den_khoi_phat": {
       "type": "interval",
-      "label": "Thoi gian tiep xuc den khoi phat"
+      "label": "Thời gian từ tiếp xúc đến khởi phát"
     },
     "thoi_gian_keo_dai_tb": {
       "type": "interval",
-      "label": "Thoi gian keo dai tb"
+      "label": "Thời gian kéo dài trung bình"
     },
     "dot_gan_nhat_cach": {
       "type": "interval",
-      "label": "Dot gan nhat cach"
+      "label": "Khoảng cách từ đợt gần nhất"
     },
     "tien_su_phan_ve_ghi_ro": {
       "type": "text",
-      "label": "Tien su phan ve ghi ro"
+      "label": "Chi tiết tiền sử phản vệ"
     },
     "tien_su_di_ung_ghi_ro": {
       "type": "text",
-      "label": "Tien su di ung ghi ro"
+      "label": "Chi tiết tiền sử dị ứng"
     },
     "da_dieu_tri_benh_dot_nay": {
       "type": "boolean",
-      "label": "Da dieu tri benh dot nay"
+      "label": "Đã điều trị bệnh trong đợt này"
     },
     "tuoi_lan_dau_bi_benh": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "Tuoi lan dau bi benh"
+      "label": "Tuổi lần đầu mắc bệnh"
     },
     "so_lan_may_day_cap_truoc": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "So lan may day cap truoc"
+      "label": "Số lần mắc mề đay cấp trước đây"
     },
     "benh_phu": {
       "type": "text",
-      "label": "Benh phu"
+      "label": "Bệnh kèm theo (bệnh phụ)"
     }
   },
   "benhanmaydayman": {
@@ -179,39 +179,39 @@ export const editorFields = {
         "Chong lap Type I + Type IIb",
         "Khong xac dinh"
       ],
-      "label": "Phan nhom csu"
+      "label": "Phân nhóm cơ chế CSU"
     },
     "chung_da_ve_noi": {
       "type": "boolean",
-      "label": "Chung da ve noi"
+      "label": "Chứng da vẽ nổi có triệu chứng"
     },
     "may_day_cholinergic": {
       "type": "boolean",
-      "label": "May day cholinergic"
+      "label": "Mày đay Cholinergic"
     },
     "may_day_do_lanh": {
       "type": "boolean",
-      "label": "May day do lanh"
+      "label": "Mày đay do lạnh"
     },
     "may_day_adrenergic": {
       "type": "boolean",
-      "label": "May day adrenergic"
+      "label": "Mày đay Adrenergic"
     },
     "may_day_do_nuoc": {
       "type": "boolean",
-      "label": "May day do nuoc"
+      "label": "Mày đay do nước"
     },
     "may_day_do_anh_sang": {
       "type": "boolean",
-      "label": "May day do anh sang"
+      "label": "Mày đay do ánh sáng"
     },
     "may_day_cam_ung_khac": {
       "type": "boolean",
-      "label": "May day cam ung khac"
+      "label": "Mày đay cảm ứng khác"
     },
     "may_day_cam_ung_khac_ghi_ro": {
       "type": "text",
-      "label": "May day cam ung khac ghi ro"
+      "label": "Chi tiết mày đay cảm ứng khác"
     },
     "bieu_hien_qua_trinh_benh": {
       "type": "text",
@@ -220,13 +220,13 @@ export const editorFields = {
         "Chi phu mach",
         "San phu + phu mach"
       ],
-      "label": "Bieu hien qua trinh benh"
+      "label": "Biểu hiện trong quá trình bệnh"
     }
   },
   "phienkham": {
     "loai_phien_kham": {
       "type": "text",
-      "label": "Loai phien kham"
+      "label": "Phân loại phiên khám"
     },
     "luu_huyet_thanh": {
       "type": "boolean",
@@ -263,462 +263,462 @@ export const editorFields = {
   "phienkhamcap": {
     "trieu_chung_da": {
       "type": "text",
-      "label": "Trieu chung da"
+      "label": "Triệu chứng da – niêm mạc"
     },
     "trieu_chung_ho_hap": {
       "type": "text",
-      "label": "Trieu chung ho hap"
+      "label": "Triệu chứng hô hấp"
     },
     "so_voi_thuong_ngay_ho_hap": {
       "type": "text",
-      "label": "So voi thuong ngay ho hap"
+      "label": "Hô hấp so với thường ngày"
     },
     "trieu_chung_tuan_hoan": {
       "type": "text",
-      "label": "Trieu chung tuan hoan"
+      "label": "Triệu chứng tuần hoàn"
     },
     "so_voi_thuong_ngay_tuan_hoan": {
       "type": "text",
-      "label": "So voi thuong ngay tuan hoan"
+      "label": "Tuần hoàn so với thường ngày"
     },
     "trieu_chung_tieu_hoa": {
       "type": "text",
-      "label": "Trieu chung tieu hoa"
+      "label": "Triệu chứng tiêu hóa"
     },
     "so_voi_thuong_ngay_tieu_hoa": {
       "type": "text",
-      "label": "So voi thuong ngay tieu hoa"
+      "label": "Tiêu hóa so với thường ngày"
     },
     "co_san_phu": {
       "type": "boolean",
-      "label": "Co san phu"
+      "label": "Có sẩn phù"
     },
     "co_anh_san_phu": {
       "type": "boolean",
-      "label": "Co anh san phu"
+      "label": "Có ảnh chụp sẩn phù"
     },
     "so_lan_non": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "So lan non"
+      "label": "Số lần nôn"
     }
   },
   "phienkhamman": {
     "hien_tai_co_san_phu": {
       "type": "boolean",
-      "label": "Hien tai co san phu"
+      "label": "Hiện tại đang có sẩn phù"
     },
     "uu_the_ngau_nhien": {
       "type": "boolean",
-      "label": "Uu the ngau nhien"
+      "label": "Ưu thế xuất hiện ngẫu nhiên"
     },
     "vi_tri_san_phu": {
       "type": "text",
-      "label": "Vi tri san phu"
+      "label": "Vị trí sẩn phù"
     },
     "yeu_to_lam_nang_sa_phu": {
       "type": "text",
-      "label": "Yeu to lam nang sa phu"
+      "label": "Yếu tố làm nặng sẩn phù"
     },
     "hoan_canh_xuat_hien_san_phu": {
       "type": "text",
-      "label": "Hoan canh xuat hien san phu"
+      "label": "Hoàn cảnh xuất hiện sẩn phù"
     },
     "trong_dot_co_phu_mach": {
       "type": "boolean",
-      "label": "Trong dot co phu mach"
+      "label": "Trong đợt có phù mạch"
     },
     "hien_tai_co_phu_mach": {
       "type": "boolean",
-      "label": "Hien tai co phu mach"
+      "label": "Hiện tại đang có phù mạch"
     },
     "so_lan_phu_mach_dot_nay": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "So lan phu mach dot nay"
+      "label": "Số lần phù mạch đợt này"
     },
     "hoan_canh_xuat_hien_phu_mach": {
       "type": "text",
-      "label": "Hoan canh xuat hien phu mach"
+      "label": "Hoàn cảnh xuất hiện phù mạch"
     },
     "so_lan_phu_mach_nang_phai_nhap_vien": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "So lan phu mach nang phai nhap vien"
+      "label": "Số lần phù mạch nặng phải nhập viện"
     },
     "thoi_gian_ton_tai_phu_mach_co_dung_thuoc": {
       "type": "text",
-      "label": "Thoi gian ton tai phu mach co dung thuoc"
+      "label": "Thời gian tồn tại phù mạch khi có dùng thuốc"
     },
     "thoi_gian_ton_tai_phu_mach_khong_dung_thuoc": {
       "type": "text",
-      "label": "Thoi gian ton tai phu mach khong dung thuoc"
+      "label": "Thời gian tồn tại phù mạch khi không dùng thuốc"
     },
     "ben_phu_mach": {
       "type": "text",
-      "label": "Ben phu mach"
+      "label": "Tính chất đối xứng / bên phù mạch"
     },
     "thoi_gian_ngau_nhien_tuan": {
       "type": "decimal",
       "precision": 12,
       "scale": 2,
-      "label": "Thoi gian ngau nhien tuan",
+      "label": "Số ngày/tuần xuất hiện ngẫu nhiên",
       "minimum": "0"
     },
     "uu_the_kich_thich": {
       "type": "boolean",
-      "label": "Uu the kich thich"
+      "label": "Ưu thế xuất hiện sau kích thích"
     },
     "thoi_gian_kich_thich_tuan": {
       "type": "decimal",
       "precision": 12,
       "scale": 2,
-      "label": "Thoi gian kich thich tuan",
+      "label": "Số ngày/tuần xuất hiện sau kích thích",
       "minimum": "0"
     },
     "uu_the_tuong_duong": {
       "type": "boolean",
-      "label": "Uu the tuong duong"
+      "label": "Ngẫu nhiên và kích thích tương đương"
     },
     "uu_the_khong_ro": {
       "type": "boolean",
-      "label": "Uu the khong ro"
+      "label": "Chưa rõ ưu thế khởi phát"
     },
     "thu_tu_xuat_hien_so_voi_san_phu": {
       "type": "text",
-      "label": "Thu tu xuat hien so voi san phu"
+      "label": "Thứ tự xuất hiện so với sẩn phù"
     },
     "phu_mach_1_tuan_gan_day": {
       "type": "boolean",
-      "label": "Phu mach 1 tuan gan day"
+      "label": "Có phù mạch trong 1 tuần gần đây"
     },
     "chan_doan_tai_kham": {
       "type": "text",
-      "label": "Chan doan tai kham"
+      "label": "Chẩn đoán phiên khám / tái khám"
     },
     "khoang_cach_xuat_hien": {
       "type": "text",
-      "label": "Khoang cach xuat hien"
+      "label": "Tần suất / khoảng cách xuất hiện"
     },
     "phu_mi_mat": {
       "type": "boolean",
-      "label": "Phu mi mat"
+      "label": "Phù mi mắt"
     },
     "phu_luoi": {
       "type": "boolean",
-      "label": "Phu luoi"
+      "label": "Phù lưỡi"
     },
     "phu_moi": {
       "type": "boolean",
-      "label": "Phu moi"
+      "label": "Phù môi"
     },
     "phu_vung_mat_khac": {
       "type": "boolean",
-      "label": "Phu vung mat khac"
+      "label": "Phù vùng mặt khác"
     },
     "phu_thanh_quan": {
       "type": "boolean",
-      "label": "Phu thanh quan"
+      "label": "Phù thanh quản (nguy cơ tắc nghẽn đường thở)"
     },
     "phu_ban_chan": {
       "type": "boolean",
-      "label": "Phu ban chan"
+      "label": "Phù bàn chân"
     },
     "phu_sinh_duc": {
       "type": "boolean",
-      "label": "Phu sinh duc"
+      "label": "Phù bộ phận sinh dục"
     },
     "phu_vi_tri_khac": {
       "type": "boolean",
-      "label": "Phu vi tri khac"
+      "label": "Phù vị trí khác"
     },
     "phu_vi_tri_khac_ghi_ro": {
       "type": "text",
-      "label": "Phu vi tri khac ghi ro"
+      "label": "Chi tiết vị trí phù khác"
     },
     "phu_ban_tay": {
       "type": "boolean",
-      "label": "Phu ban tay"
+      "label": "Phù bàn tay"
     }
   },
   "tiensubanthan": {
     "tien_su_co_dia": {
       "type": "boolean",
-      "label": "Tien su co dia"
+      "label": "Tiền sử bệnh lý cơ địa (viêm mũi dị ứng, hen, viêm da cơ địa)"
     },
     "tien_su_co_dia_ghi_ro": {
       "type": "text",
-      "label": "Tien su co dia ghi ro"
+      "label": "Chi tiết tiền sử cơ địa"
     },
     "tien_su_tuyen_giap": {
       "type": "boolean",
-      "label": "Tien su tuyen giap"
+      "label": "Tiền sử bệnh lý tuyến giáp"
     },
     "tien_su_tuyen_giap_ghi_ro": {
       "type": "text",
-      "label": "Tien su tuyen giap ghi ro"
+      "label": "Chi tiết tiền sử tuyến giáp"
     },
     "tien_su_tu_mien": {
       "type": "boolean",
-      "label": "Tien su tu mien"
+      "label": "Tiền sử bệnh tự miễn"
     },
     "tien_su_tu_mien_ghi_ro": {
       "type": "text",
-      "label": "Tien su tu mien ghi ro"
+      "label": "Chi tiết bệnh tự miễn"
     },
     "tien_su_di_ung": {
       "type": "boolean",
-      "label": "Tien su di ung"
+      "label": "Tiền sử dị ứng thuốc / thức ăn / dị nguyên"
     },
     "tien_su_di_ung_ghi_ro": {
       "type": "text",
-      "label": "Tien su di ung ghi ro"
+      "label": "Chi tiết tiền sử dị ứng"
     },
     "tien_su_phan_ve": {
       "type": "boolean",
-      "label": "Tien su phan ve"
+      "label": "Tiền sử phản vệ / sốc phản vệ"
     },
     "tien_su_phan_ve_ghi_ro": {
       "type": "text",
-      "label": "Tien su phan ve ghi ro"
+      "label": "Chi tiết tiền sử phản vệ"
     },
     "tien_su_viem_nhiem_man": {
       "type": "boolean",
-      "label": "Tien su viem nhiem man"
+      "label": "Tiền sử ổ viêm nhiễm mạn tính (răng hàm mặt, tai mũi họng, HP dạ dày)"
     },
     "tien_su_viem_nhiem_man_ghi_ro": {
       "type": "text",
-      "label": "Tien su viem nhiem man ghi ro"
+      "label": "Chi tiết viêm nhiễm mạn tính"
     },
     "tien_su_benh_khac": {
       "type": "boolean",
-      "label": "Tien su benh khac"
+      "label": "Tiền sử bệnh nội ngoại khoa khác"
     },
     "tien_su_benh_khac_ghi_ro": {
       "type": "text",
-      "label": "Tien su benh khac ghi ro"
+      "label": "Chi tiết bệnh lý khác"
     }
   },
   "benhsucacdotbenhtruoc": {
     "tung_co_dot_tuong_tu": {
       "type": "boolean",
-      "label": "Tung co dot tuong tu"
+      "label": "Từng có đợt bệnh tương tự trước đây"
     },
     "tuoi_khoi_phat": {
       "type": "integer",
       "min": 0,
       "max": 32767,
-      "label": "Tuoi khoi phat"
+      "label": "Tuổi khởi phát lần đầu"
     },
     "so_dot_truoc": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "So dot truoc"
+      "label": "Số đợt bệnh trước đây"
     },
     "kieu_dien_bien": {
       "type": "text",
-      "label": "Kieu dien bien"
+      "label": "Kiểu diễn biến qua các đợt"
     },
     "bieu_hien_dot_truoc": {
       "type": "text",
-      "label": "Bieu hien dot truoc"
+      "label": "Biểu hiện lâm sàng các đợt trước"
     },
     "da_tung_nhap_vien": {
       "type": "boolean",
-      "label": "Da tung nhap vien"
+      "label": "Đã từng phải nhập viện vì mề đay / phù mạch"
     },
     "so_lan_nhap_vien": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "So lan nhap vien"
+      "label": "Số lần nhập viện"
     },
     "thoi_gian_tu_dot_gan_nhat": {
       "type": "decimal",
-      "label": "Thoi gian tu dot gan nhat",
+      "label": "Khoảng thời gian từ đợt gần nhất",
       "minimum": "0"
     },
     "dien_bien_cac_dot_truoc": {
       "type": "text",
-      "label": "Dien bien cac dot truoc"
+      "label": "Chi tiết diễn biến và đáp ứng điều trị các đợt trước"
     }
   },
   "hoancanhkhoiphatdiung": {
     "thuc_an_nghi_ngo": {
       "type": "text",
-      "label": "Thuc an nghi ngo"
+      "label": "Thức ăn nghi ngờ gây khởi phát"
     },
     "thuc_an_thoi_gian": {
       "type": "decimal",
-      "label": "Thuc an thoi gian",
+      "label": "Thời gian sau ăn đến khi khởi phát (giờ)",
       "minimum": "0"
     },
     "thuc_an_tung_bi": {
       "type": "boolean",
-      "label": "Thuc an tung bi"
+      "label": "Đã từng phản ứng với thức ăn này"
     },
     "thuc_an_loai_tien_su": {
       "type": "text",
-      "label": "Thuc an loai tien su"
+      "label": "Loại phản ứng thức ăn trước đây"
     },
     "thuc_an_tien_su_ghi_ro": {
       "type": "text",
-      "label": "Thuc an tien su ghi ro"
+      "label": "Chi tiết tiền sử dị ứng thức ăn"
     },
     "thuoc_nghi_ngo": {
       "type": "text",
-      "label": "Thuoc nghi ngo"
+      "label": "Thuốc nghi ngờ gây khởi phát (NSAIDs, kháng sinh, ACEi…)"
     },
     "thuoc_thoi_gian": {
       "type": "decimal",
-      "label": "Thuoc thoi gian",
+      "label": "Thời gian sau dùng thuốc đến khi khởi phát (giờ)",
       "minimum": "0"
     },
     "thuoc_tung_bi": {
       "type": "boolean",
-      "label": "Thuoc tung bi"
+      "label": "Đã từng phản ứng với thuốc này"
     },
     "thuoc_loai_tien_su": {
       "type": "text",
-      "label": "Thuoc loai tien su"
+      "label": "Loại phản ứng thuốc trước đây"
     },
     "thuoc_tien_su_ghi_ro": {
       "type": "text",
-      "label": "Thuoc tien su ghi ro"
+      "label": "Chi tiết tiền sử dị ứng thuốc"
     },
     "con_trung_nghi_ngo": {
       "type": "text",
-      "label": "Con trung nghi ngo"
+      "label": "Côn trùng đốt / tiếp xúc nghi ngờ"
     },
     "con_trung_thoi_gian": {
       "type": "decimal",
-      "label": "Con trung thoi gian",
+      "label": "Thời gian sau tiếp xúc côn trùng (giờ)",
       "minimum": "0"
     },
     "con_trung_tung_bi": {
       "type": "boolean",
-      "label": "Con trung tung bi"
+      "label": "Đã từng phản ứng với côn trùng này"
     },
     "con_trung_loai_tien_su": {
       "type": "text",
-      "label": "Con trung loai tien su"
+      "label": "Loại phản ứng côn trùng trước đây"
     },
     "con_trung_tien_su_ghi_ro": {
       "type": "text",
-      "label": "Con trung tien su ghi ro"
+      "label": "Chi tiết tiền sử phản ứng côn trùng"
     },
     "khac_nghi_ngo": {
       "type": "text",
-      "label": "Khac nghi ngo"
+      "label": "Yếu tố nghi ngờ khác"
     },
     "khac_thoi_gian": {
       "type": "decimal",
-      "label": "Khac thoi gian",
+      "label": "Thời gian sau tiếp xúc yếu tố khác (giờ)",
       "minimum": "0"
     },
     "khac_tung_bi": {
       "type": "boolean",
-      "label": "Khac tung bi"
+      "label": "Đã từng phản ứng với yếu tố khác"
     },
     "khac_loai_tien_su": {
       "type": "text",
-      "label": "Khac loai tien su"
+      "label": "Loại phản ứng yếu tố khác trước đây"
     },
     "khac_tien_su_ghi_ro": {
       "type": "text",
-      "label": "Khac tien su ghi ro"
+      "label": "Chi tiết tiền sử yếu tố khác"
     }
   },
   "tinhtrangnhiemtrung": {
     "ho_hap_ho": {
       "type": "boolean",
-      "label": "Ho hap ho"
+      "label": "Hô hấp: Ho"
     },
     "ho_hap_dau_hong": {
       "type": "boolean",
-      "label": "Ho hap dau hong"
+      "label": "Hô hấp: Đau họng"
     },
     "ho_hap_hat_hoi": {
       "type": "boolean",
-      "label": "Ho hap hat hoi"
+      "label": "Hô hấp: Hắt hơi"
     },
     "ho_hap_so_mui": {
       "type": "boolean",
-      "label": "Ho hap so mui"
+      "label": "Hô hấp: Sổ mũi"
     },
     "ho_hap_thoi_gian": {
       "type": "decimal",
-      "label": "Ho hap thoi gian",
+      "label": "Thời gian triệu chứng hô hấp (ngày)",
       "minimum": "0"
     },
     "ho_hap_khoang_cach": {
       "type": "decimal",
-      "label": "Ho hap khoang cach",
+      "label": "Khoảng cách đến đợt mề đay (ngày)",
       "minimum": "0"
     },
     "tiet_nieu_tieu_rat": {
       "type": "boolean",
-      "label": "Tiet nieu tieu rat"
+      "label": "Tiết niệu: Tiểu rát"
     },
     "tiet_nieu_tieu_buot": {
       "type": "boolean",
-      "label": "Tiet nieu tieu buot"
+      "label": "Tiết niệu: Tiểu buốt"
     },
     "tiet_nieu_thoi_gian": {
       "type": "decimal",
-      "label": "Tiet nieu thoi gian",
+      "label": "Thời gian triệu chứng tiết niệu (ngày)",
       "minimum": "0"
     },
     "tiet_nieu_khoang_cach": {
       "type": "decimal",
-      "label": "Tiet nieu khoang cach",
+      "label": "Khoảng cách tiết niệu đến đợt mề đay (ngày)",
       "minimum": "0"
     },
     "da_mun": {
       "type": "boolean",
-      "label": "Da mun"
+      "label": "Nhiễm trùng da: Mụn mủ"
     },
     "da_nhot": {
       "type": "boolean",
-      "label": "Da nhot"
+      "label": "Nhiễm trùng da: Nhọt"
     },
     "da_thoi_gian": {
       "type": "decimal",
-      "label": "Da thoi gian",
+      "label": "Thời gian nhiễm trùng da (ngày)",
       "minimum": "0"
     },
     "da_khoang_cach": {
       "type": "decimal",
-      "label": "Da khoang cach",
+      "label": "Khoảng cách nhiễm trùng da đến đợt mề đay (ngày)",
       "minimum": "0"
     },
     "khac_ghi_ro": {
       "type": "text",
-      "label": "Khac ghi ro"
+      "label": "Ổ nhiễm trùng khác (ghi rõ)"
     },
     "khac_thoi_gian": {
       "type": "decimal",
-      "label": "Khac thoi gian",
+      "label": "Thời gian nhiễm trùng khác (ngày)",
       "minimum": "0"
     },
     "khac_khoang_cach": {
       "type": "decimal",
-      "label": "Khac khoang cach",
+      "label": "Khoảng cách nhiễm trùng khác đến đợt mề đay (ngày)",
       "minimum": "0"
     }
   },
   "dauhieusinhton": {
     "thoi_diem": {
       "type": "timestamp",
-      "label": "Thoi diem"
+      "label": "Thời điểm đo sinh hiệu"
     },
     "tri_giac": {
       "type": "text",
-      "label": "Tri giac"
+      "label": "Tình trạng tri giác"
     },
     "nhiet_do": {
       "type": "decimal",
@@ -752,21 +752,21 @@ export const editorFields = {
     },
     "bat_thuong_co_quan_khac": {
       "type": "boolean",
-      "label": "Bat thuong co quan khac"
+      "label": "Có bất thường khám cơ quan khác"
     },
     "bat_thuong_co_quan_khac_ghi_ro": {
       "type": "text",
-      "label": "Bat thuong co quan khac ghi ro"
+      "label": "Chi tiết khám cơ quan (tim, phổi, bụng, tai mũi họng…)"
     }
   },
   "chitiettonthuongcaptinh": {
     "dang_ton_thuong": {
       "type": "text",
-      "label": "Dang ton thuong"
+      "label": "Hình thái tổn thương da cấp tính"
     },
     "dang_ton_thuong_khac": {
       "type": "text",
-      "label": "Dang ton thuong khac"
+      "label": "Hình thái tổn thương khác (ghi rõ)"
     },
     "kich_thuoc_max_mm": {
       "type": "decimal",
@@ -785,68 +785,68 @@ export const editorFields = {
     },
     "loai_kich_thuoc": {
       "type": "text",
-      "label": "Loai kich thuoc"
+      "label": "Tính chất phân bố kích thước"
     },
     "thoi_gian_ton_tai_tb": {
       "type": "decimal",
-      "label": "Thoi gian ton tai tb",
+      "label": "Thời gian tồn tại trung bình mỗi nốt sẩn (giờ)",
       "minimum": "0"
     },
     "dien_bien": {
       "type": "text",
-      "label": "Dien bien"
+      "label": "Diễn biến tổn thương cấp tính"
     },
     "so_luong_san_phu": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "So luong san phu"
+      "label": "Ước tính số lượng nốt sẩn phù"
     },
     "phu_mach_ben": {
       "type": "boolean",
-      "label": "Phu mach ben"
+      "label": "Kèm phù mạch"
     },
     "vi_tri": {
       "type": "text",
-      "label": "Vi tri"
+      "label": "Vị trí phân bố trên cơ thể"
     },
     "vi_tri_dac_biet_ghi_ro": {
       "type": "text",
-      "label": "Vi tri dac biet ghi ro"
+      "label": "Vị trí đặc biệt (ghi rõ)"
     }
   },
   "chitiettonthuongsanphu": {
     "dang_ton_thuong": {
       "type": "text",
-      "label": "Dang ton thuong"
+      "label": "Hình thái nốt sẩn phù"
     },
     "kich_thuoc": {
       "type": "decimal",
-      "label": "Kich thuoc",
+      "label": "Kích thước trung bình (mm)",
       "minimum": "0"
     },
     "thoi_gian_ton_tai": {
       "type": "decimal",
-      "label": "Thoi gian ton tai",
+      "label": "Thời gian tồn tại mỗi nốt sẩn (giờ)",
       "minimum": "0"
     },
     "thoi_diem": {
       "type": "timestamp",
-      "label": "Thoi diem"
+      "label": "Thời điểm ghi nhận tổn thương"
     },
     "tinh_trang_dung_thuoc": {
       "type": "text",
-      "label": "Tinh trang dung thuoc"
+      "label": "Tình trạng dùng thuốc khi ghi nhận"
     },
     "so_luong": {
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "label": "So luong"
+      "label": "Số lượng nốt sẩn phù"
     },
     "vi_tri": {
       "type": "text",
-      "label": "Vi tri"
+      "label": "Vị trí phân bố sẩn phù"
     }
   },
   "ketquacanlamsang": {
@@ -930,7 +930,7 @@ export const editorFields = {
         "Am tinh",
         "Chua lam"
       ],
-      "label": "Test huyet thanh tu than"
+      "label": "Test huyết thanh tự thân (ASST)"
     },
     "ige_khang_tpo_ket_qua": {
       "type": "text",
@@ -940,7 +940,7 @@ export const editorFields = {
         "Am tinh",
         "Chua lam"
       ],
-      "label": "Ige khang tpo ket qua"
+      "label": "Kết quả IgE kháng TPO"
     },
     "bat_ket_qua": {
       "type": "text",
@@ -950,7 +950,7 @@ export const editorFields = {
         "Am tinh",
         "Chua lam"
       ],
-      "label": "Bat ket qua"
+      "label": "Test hoạt hóa bạch cầu ái kiềm (BAT)"
     },
     "ige_khang_il24_ket_qua": {
       "type": "text",
@@ -960,7 +960,7 @@ export const editorFields = {
         "Am tinh",
         "Chua lam"
       ],
-      "label": "Ige khang il24 ket qua"
+      "label": "Kết quả IgE kháng IL-24"
     },
     "asst_duong_kinh_mm": {
       "type": "decimal",
@@ -1032,11 +1032,11 @@ export const editorFields = {
         "Duong tinh",
         "Am tinh"
       ],
-      "label": "Ana hep2"
+      "label": "Kháng thể kháng nhân ANA (HEp-2)"
     },
     "sieu_am_tuyen_giap": {
       "type": "text",
-      "label": "Sieu am tuyen giap"
+      "label": "Kết luận siêu âm tuyến giáp"
     }
   },
   "nguoi": {

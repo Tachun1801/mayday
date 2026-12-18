@@ -4,6 +4,7 @@ import { createRecoveryStore } from '../../shared/recovery/store.js'
 import { SessionContext } from './context.js'
 import { requestApi } from '../../shared/api/business.js'
 import { applyRefreshedTokens, applySessionUserUpdate, createSession, REFRESH_MARGIN_MS, resolveLogoutNotice, shouldSignOutSession } from './session.js'
+import { clearEmrSessionDrafts } from '../emr/emr-state.js'
 
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null)
@@ -52,6 +53,7 @@ export function SessionProvider({ children }) {
     const current = activeSessionRef.current
     const userInitiated = typeof expectedSessionId !== 'string'
     activeSessionRef.current = null
+    clearEmrSessionDrafts()
     replaceStore('public')
     setSession(null)
     if (userInitiated && current?.token) {

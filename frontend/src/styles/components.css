@@ -1,18 +1,37 @@
-/* Primary Content Cards */
+/* Primary Content Cards — Flat Hierarchy (No Nested Boxes) */
 section {
   background-color: var(--dm-surface);
   border: 1px solid var(--dm-border);
   border-radius: var(--dm-radius-lg);
-  padding: clamp(1rem, 2.5vw, 1.75rem);
+  padding: clamp(0.95rem, 2vw, 1.35rem);
   box-shadow: var(--dm-shadow-xs);
   min-width: 0;
 }
 
 section > section {
-  margin-top: 1.25rem;
-  background-color: var(--dm-surface-subtle);
-  border-radius: var(--dm-radius-md);
+  margin-top: 1.15rem;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  border-radius: 0;
   box-shadow: none;
+}
+
+.subh {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--dm-text-muted);
+  font-weight: 700;
+  margin: 1.1rem 0 0.65rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed var(--dm-border);
+}
+
+.subh:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .page-back-link {
@@ -30,7 +49,8 @@ section > section {
 
 .page-back-link:hover {
   background-color: var(--dm-primary-soft);
-  border-color: var(--dm-primary-border);
+  border-color: var(--dm-primary);
+  color: var(--dm-teal-900);
 }
 
 .page-header-row {
@@ -121,12 +141,53 @@ section > section {
   margin-top: 0.15rem;
 }
 
+.quick-actions--compact {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0.6rem;
+  margin: 0.65rem 0 0.9rem;
+}
+
+.quick-actions--compact .quick-action-card {
+  padding: 0.65rem 0.85rem;
+  align-items: center;
+}
+
+.quick-actions--compact .quick-action-desc {
+  display: none;
+}
+
+.create-disclosure {
+  margin: 0.65rem 0 1rem;
+  border: 1px solid var(--dm-border);
+  border-radius: var(--dm-radius-md);
+  background: var(--dm-surface);
+  padding: 0.5rem 0.9rem;
+}
+
+.create-disclosure > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--dm-primary);
+  list-style: none;
+  padding: 0.25rem 0;
+}
+
+.create-disclosure > summary:hover {
+  color: var(--dm-primary-hover);
+}
+
+.create-disclosure[open] > summary {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px dashed var(--dm-border);
+}
+
 /* Patient Care Portal Bento Cards */
 .portal-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
-  gap: 1rem;
-  margin: 1.35rem 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 0.85rem;
+  margin: 1rem 0 1.25rem;
 }
 
 .portal-cards > a {
@@ -270,6 +331,11 @@ fieldset > button[type="button"] {
   align-items: end;
 }
 
+.history-pair > label,
+.picker-controls > label {
+  margin: 0;
+}
+
 @media (max-width: 680px) {
   .history-pair {
     grid-template-columns: minmax(0, 1fr);
@@ -325,6 +391,7 @@ details > summary {
 
 details > summary:hover {
   background-color: var(--dm-primary-soft);
+  color: var(--dm-teal-900);
 }
 
 details[open] > summary {
@@ -403,8 +470,15 @@ th,
 td {
   text-align: left;
   border-bottom: 1px solid var(--dm-border);
-  padding: 0.75rem 0.85rem;
-  vertical-align: top;
+  padding: 0.55rem 0.7rem;
+  vertical-align: middle;
+}
+
+td input:not([type="checkbox"]):not([type="radio"]),
+td select,
+td textarea {
+  min-height: var(--dm-table-control-h);
+  padding: 0.4rem 0.6rem;
 }
 
 tbody tr:last-child td {
@@ -423,7 +497,7 @@ th {
 }
 
 tbody tr:hover {
-  background-color: #f2faf8;
+  background-color: #f5f8fb;
 }
 
 td a {
@@ -884,4 +958,8 @@ ul[aria-label="Xem trước ảnh đã chọn"] .private-image {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.button-row button + button {
+  margin-left: 0;
 }

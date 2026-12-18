@@ -141,6 +141,21 @@ function createAdministrationWriteRepository(client) {
       for (const id of ids) await client.query('INSERT INTO public.vaitroquyenhan (ma_vai_tro, ma_quyen_han, ma_nguoi_gan) VALUES ($1, $2, $3)', [roleId, id, personId]);
       return { role_id: roleId };
     },
+    async updateRoleSessionPolicy(roleId, { refresh_ttl_days, absolute_ttl_days }) {
+      await client.query(
+        `UPDATE public.vaitro
+         SET thoi_han_refresh_token = make_interval(days => $2::int),
+             han_tuyet_doi_phien = make_interval(days => $3::int),
+             thoi_diem_cap_nhat = GREATEST(CURRENT_TIMESTAMP, thoi_diem_tao)
+         WHERE ma_vai_tro = $1`,
+        [roleId, refresh_ttl_days, absolute_ttl_days],
+      );
+      return {
+        role_id: roleId,
+        refresh_ttl_days,
+        absolute_ttl_days,
+      };
+    },
   };
 }
 module.exports = { createAdministrationWriteRepository };

@@ -1,44 +1,48 @@
 :root {
   color-scheme: light;
 
-  /* 1. Primitive Palette — Clinical Precision Teal & Neutral Slate */
-  --dm-teal-900: #0b3b38;
-  --dm-teal-800: #115e59;
-  --dm-teal-700: #0f766e;
-  --dm-teal-600: #0d9488;
-  --dm-teal-200: #99e2da;
-  --dm-teal-100: #d5f5f0;
-  --dm-teal-50: #eefaf8;
+  /* 1. Primitive Palette — Clinical Navy & Medical Teal */
+  --dm-teal-900: #133554;
+  --dm-teal-800: #183f63;
+  --dm-teal-700: #1f4e79;
+  --dm-teal-600: #2a66a0;
+  --dm-teal-200: #b9cde2;
+  --dm-teal-100: #d4e5f7;
+  --dm-teal-50: #eaf2fb;
 
-  --dm-sage-50: #f2f8f5;
-  --dm-sage-100: #eaf5f0;
-  --dm-sage-200: #cde4da;
+  --dm-accent: #0e7c72;
+  --dm-accent-soft: #e4f5f2;
+  --dm-portal-topbar: #0e6f66;
 
-  --dm-ink-900: #0f292e;
-  --dm-ink-700: #28464b;
-  --dm-ink-500: #466367;
-  --dm-ink-400: #6b8588;
+  --dm-sage-50: #f2f6f5;
+  --dm-sage-100: #e8f1ef;
+  --dm-sage-200: #cde0dc;
 
-  --dm-slate-50: #f8fbfa;
-  --dm-slate-100: #f3f7f7;
-  --dm-slate-200: #d5e4e2;
-  --dm-slate-300: #b8cfcc;
-  --dm-slate-500: #6e8f8c;
+  --dm-ink-900: #18212b;
+  --dm-ink-700: #3c4855;
+  --dm-ink-500: #5c6875;
+  --dm-ink-400: #788492;
+
+  --dm-slate-50: #f8fafc;
+  --dm-slate-100: #f2f4f7;
+  --dm-slate-200: #e1e6ed;
+  --dm-slate-300: #cfd6df;
+  --dm-slate-500: #9aa6b3;
 
   /* 2. Semantic Tokens */
-  --dm-primary: var(--dm-teal-700);
-  --dm-primary-hover: var(--dm-teal-800);
+  --dm-primary: #1f4e79;
+  --dm-primary-hover: #183f63;
   --dm-on-primary: #ffffff;
-  --dm-primary-soft: var(--dm-teal-50);
-  --dm-primary-soft-hover: var(--dm-teal-100);
-  --dm-primary-border: var(--dm-teal-200);
+  --dm-primary-soft: #eaf2fb;
+  --dm-primary-soft-hover: #d4e5f7;
+  --dm-primary-border: #b9cde2;
 
-  --dm-bg: var(--dm-slate-100);
-  --dm-portal-bg: var(--dm-sage-50);
+  --dm-bg: #f2f4f7;
+  --dm-portal-bg: #f2f6f5;
   --dm-surface: #ffffff;
-  --dm-surface-subtle: var(--dm-slate-50);
+  --dm-surface-subtle: #f8fafc;
   --dm-sidebar-bg: #ffffff;
-  --dm-portal-sidebar-bg: var(--dm-sage-100);
+  --dm-portal-sidebar-bg: #ffffff;
 
   --dm-text: var(--dm-ink-900);
   --dm-text-secondary: var(--dm-ink-700);
@@ -47,54 +51,63 @@
 
   --dm-border: var(--dm-slate-200);
   --dm-border-strong: var(--dm-slate-300);
-  --dm-input-border: var(--dm-slate-500);
-  --dm-input-disabled-bg: #f1f5f4;
-  --dm-input-disabled-fg: #526b6e;
+  --dm-input-border: #b8c2ce;
+  --dm-input-disabled-bg: #f4f6f8;
+  --dm-input-disabled-fg: #667382;
+
+  /* Data Provenance Tokens (HIS / Patient / Doctor Edited) */
+  --dm-his-bg: #e8efff;
+  --dm-his-fg: #2459c9;
+  --dm-bn-bg: #fff3e3;
+  --dm-bn-fg: #a14d06;
+  --dm-edited-bg: #efe7ff;
+  --dm-edited-fg: #5b35b5;
 
   /* Clinical & System Status */
-  --dm-info-bg: #e0f2fe;
-  --dm-info-fg: #075985;
-  --dm-info-border: #7dd3fc;
+  --dm-info-bg: #eaf2fb;
+  --dm-info-fg: #173f63;
+  --dm-info-border: #b9cde2;
 
-  --dm-ok-bg: #dcfce7;
-  --dm-ok-fg: #166534;
-  --dm-ok-border: #86efac;
+  --dm-ok-bg: #e5f6ec;
+  --dm-ok-fg: #147a3d;
+  --dm-ok-border: #bfe6cd;
 
-  --dm-warn-bg: #fffbeb;
-  --dm-warn-fg: #92400e;
-  --dm-warn-border: #f59e0b;
+  --dm-warn-bg: #fff4dc;
+  --dm-warn-fg: #8c4f00;
+  --dm-warn-border: #f3dca5;
 
-  --dm-danger: #b91c1c;
-  --dm-danger-hover: #991b1b;
-  --dm-danger-bg: #fef2f2;
-  --dm-danger-fg: #991b1b;
-  --dm-danger-border: #fca5a5;
+  --dm-danger: #b42318;
+  --dm-danger-hover: #911b12;
+  --dm-danger-bg: #fdecea;
+  --dm-danger-fg: #911b12;
+  --dm-danger-border: #f6c9c3;
 
   --dm-cap-bg: #ffedd5;
   --dm-cap-fg: #9a3412;
   --dm-cap-border: #fdba74;
 
   --dm-man-bg: #f3e8ff;
-  --dm-man-fg: #6b21a8;
+  --dm-man-fg: #5b21b6;
   --dm-man-border: #d8b4fe;
 
   --dm-focus-ring: #b45309;
-  --dm-focus-glow: rgba(15, 118, 110, 0.16);
+  --dm-focus-glow: rgba(31, 78, 121, 0.16);
 
-  /* 3. Typography, Sizing, Radius & Elevation */
+  /* 3. Typography, Sizing, Radius & Elevation (High-Density Clinical Scale) */
   --dm-font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --dm-font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
 
-  --dm-control-h: 2.75rem;
+  --dm-control-h: 2.375rem;
+  --dm-table-control-h: 2.125rem;
   --dm-radius-sm: 8px;
   --dm-radius-md: 10px;
-  --dm-radius-lg: 14px;
-  --dm-radius-xl: 18px;
+  --dm-radius-lg: 12px;
+  --dm-radius-xl: 16px;
   --dm-radius-pill: 999px;
 
-  --dm-shadow-xs: 0 1px 2px rgba(15, 41, 46, 0.05);
-  --dm-shadow-sm: 0 2px 6px rgba(15, 41, 46, 0.06), 0 1px 2px rgba(15, 41, 46, 0.04);
-  --dm-shadow-md: 0 8px 22px rgba(15, 41, 46, 0.08), 0 2px 6px rgba(15, 41, 46, 0.04);
+  --dm-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.05);
+  --dm-shadow-sm: 0 2px 6px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --dm-shadow-md: 0 10px 26px rgba(16, 24, 40, 0.1);
 
-  --dm-transition: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --dm-transition: 140ms cubic-bezier(0.2, 0, 0, 1);
 }

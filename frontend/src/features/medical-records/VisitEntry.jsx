@@ -3,6 +3,7 @@ import { FixedFields, MutationStatus } from './ClinicalEditor.jsx'
 import { changedFields } from './clinical-form.js'
 import { useMutation } from '../../shared/use-mutation.js'
 import { DrugPicker } from '../../shared/ui/CatalogPickers.jsx'
+import { EAACI_TREATMENT_STEPS } from '../../shared/ui/clinical-labels.js'
 import { editorFields } from './editor-fields.js'
 
 const STOP_PURPOSES = [
@@ -98,7 +99,13 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
     const form = new FormData(event.currentTarget)
     const get = (name) => String(form.get(name) || '').trim()
     mutation.save({ ngay_ke_don: get('date'), ghi_chu_dieu_tri: get('note') || null,
-      items: rows.map((row) => ({ ma_thuoc: get(`drug-${row}`) || null, ten_thuoc_bo_sung: get(`name-${row}`) || null, lieu_dung: get(`dose-${row}`), thoi_gian_dung: get(`duration-${row}`) })),
+      items: rows.map((row) => ({
+        ma_thuoc: get(`drug-${row}`) || null,
+        ten_thuoc_bo_sung: get(`name-${row}`) || null,
+        lieu_dung: get(`dose-${row}`),
+        thoi_gian_dung: get(`duration-${row}`),
+        ...(get(`step-${row}`) ? { ma_ke_hoach_dieu_tri: get(`step-${row}`) } : {}),
+      })),
       stop_instructions: stops.map((row) => ({ thuoc_can_ngung: get(`stop-drug-${row}`), ngung_tu_ngay: get(`stop-date-${row}`) || null,
         thoi_gian_ngung_ngay: get(`stop-days-${row}`) ? Number(get(`stop-days-${row}`)) : null, muc_dich: get(`purpose-${row}`) || null, muc_dich_khac_ghi_ro: get(`purpose-detail-${row}`) || null })),
     })
@@ -113,6 +120,15 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
         <label htmlFor={`${id}-name-${row}`}>Tên thuốc bổ sung (khi không chọn mã)<input id={`${id}-name-${row}`} name={`name-${row}`} maxLength={255} /></label>
         <label htmlFor={`${id}-dose-${row}`}>Liều dùng<input id={`${id}-dose-${row}`} name={`dose-${row}`} required maxLength={100} /></label>
         <label htmlFor={`${id}-duration-${row}`}>Thời gian dùng<input id={`${id}-duration-${row}`} name={`duration-${row}`} required maxLength={100} /></label>
+        <label htmlFor={`${id}-step-${row}`}>
+          Bậc phác đồ EAACI (tùy chọn)
+          <select id={`${id}-step-${row}`} name={`step-${row}`} defaultValue="">
+            <option value="">-- Chưa gắn bậc phác đồ --</option>
+            {EAACI_TREATMENT_STEPS.map((st) => (
+              <option key={st.code} value={st.code}>{st.label}</option>
+            ))}
+          </select>
+        </label>
         <button type="button" disabled={rows.length === 1} onClick={() => setRows((items) => items.filter((item) => item !== row))}>Bỏ dòng thuốc {index + 1}</button>
       </fieldset>)}
       <button type="button" disabled={rows.length >= 50} onClick={() => add(setRows)}>Thêm dòng thuốc</button>

@@ -97,7 +97,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
         <UserAvatarBadge fullName={fullName} hasAvatar={hasAvatar} token={session?.token || ''} revision={revision} size="lg" />
         <div>
           <h2>Ảnh đại diện</h2>
-          <p className="field-hint">Định dạng JPEG, PNG hoặc WebP (tối đa 5 MB). Ảnh được bảo vệ theo phiên đăng nhập.</p>
+          <p className="field-hint">Định dạng JPEG, PNG hoặc WebP (tối đa 5 MB).</p>
         </div>
       </div>
       <form onSubmit={handleUpload} className="profile-avatar-actions" aria-busy={Boolean(pending)}>
@@ -268,7 +268,7 @@ export function ProfilePage() {
     const form = new FormData(event.currentTarget)
     const oldPassword = String(form.get('old_password'))
     const newPassword = String(form.get('new_password'))
-    if (!isValidClientPassword(newPassword)) { setError('Mật khẩu mới cần dài từ 6 đến 72 byte và có ký tự khác khoảng trắng.'); return }
+    if (!isValidClientPassword(newPassword)) { setError('Mật khẩu mới cần từ 6 ký tự trở lên và không chỉ gồm khoảng trắng.'); return }
     if (newPassword !== form.get('confirm_password')) { setError('Xác nhận mật khẩu chưa khớp.'); return }
     const controller = new AbortController()
     activeControllerRef.current = controller
@@ -294,7 +294,7 @@ export function ProfilePage() {
   return <section><h1>Hồ sơ tài khoản</h1><ResourceState {...state} />
     {!state.loading && !state.error && user && <>
       <div className="clinical-detail" style={{ marginBottom: '1rem' }}>
-        Tên đăng nhập: <strong>{user.username}</strong> · Mã tài khoản: <strong className="tabular-nums">#{user.account_id}</strong>
+        Tên đăng nhập: <strong>{user.username}</strong>
       </div>
       <ProfileAvatarCard
         fullName={user.full_name}
@@ -322,7 +322,6 @@ export function ProfilePage() {
       <form onSubmit={changePassword} className="intake-form" aria-busy={pending === 'password'}>
         <fieldset disabled={Boolean(pending)}>
           <legend>Đổi mật khẩu</legend>
-          <p>Sau khi đổi mật khẩu thành công, bạn sẽ cần đăng nhập lại bằng mật khẩu mới.</p>
           <label htmlFor="old-password">Mật khẩu hiện tại<input id="old-password" name="old_password" type="password" autoComplete="current-password" required /></label>
           <label htmlFor="new-password">Mật khẩu mới<input id="new-password" name="new_password" type="password" autoComplete="new-password" required aria-describedby="password-help" /></label>
           <label htmlFor="confirm-password">Nhập lại mật khẩu mới<input id="confirm-password" name="confirm_password" type="password" autoComplete="new-password" required /></label>

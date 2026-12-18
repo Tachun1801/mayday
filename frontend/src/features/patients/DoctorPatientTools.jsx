@@ -86,7 +86,7 @@ export function DoctorPatientSearchPanel() {
 export function DoctorCreatePatientForm({ onCreated }) {
   const { session } = useSession()
   const id = useId()
-  const canWrite = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'patients.write'))
+  const canWrite = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'accounts.write'))
   const [validationError, setValidationError] = useState('')
   const [createdNotice, setCreatedNotice] = useState('')
   const mutation = useMutation('/doctor/patients', 'POST', (data) => {

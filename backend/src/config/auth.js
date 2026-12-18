@@ -15,7 +15,7 @@ const DEFAULT_ACTION_PERMISSIONS = Object.freeze({
   'prescriptions.read': ['manage_medical_records'],
   'labs.read': ['manage_medical_records'],
   'facilities.read': ['manage_clinical'],
-  'facilities.write': ['manage_clinical'],
+  'facilities.write': ['manage_users_v2'],
   'catalogs.read': ['manage_clinical'],
   'catalogs.write': ['manage_clinical'],
   'media.read': ['manage_medical_records'],

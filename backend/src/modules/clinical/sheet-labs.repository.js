@@ -110,9 +110,11 @@ async function listLabRequestsByRecord(db, recordId) {
     `SELECT v.ma_chi_dinh::text AS id, v.ma_phien_kham::text AS visit_id, v.ma_ho_so::text AS record_id,
       v.ma_bac_si::text AS doctor_id, v.muc_do_uu_tien AS priority, v.trang_thai AS status,
       v.thoi_diem_chi_dinh AS ordered_at, v.so_muc AS item_count, v.so_muc_co_ket_qua AS completed_count,
-      v.cac_muc_dang_cho AS pending_codes, c.ly_do_chi_dinh AS reason, c.ghi_chu AS note
+      v.cac_muc_dang_cho AS pending_codes, c.ly_do_chi_dinh AS reason, c.ghi_chu AS note,
+      c.thoi_diem_huy AS cancelled_at, cancel_n.ho_ten AS cancelled_by_name, c.ly_do_huy AS cancel_reason
      FROM public.v_chidinhcanlamsang_tong_quan v
      JOIN public.chidinhcanlamsang c ON c.ma_chi_dinh = v.ma_chi_dinh
+     LEFT JOIN public.nguoi cancel_n ON cancel_n.ma_nguoi = c.ma_nguoi_huy
      WHERE v.ma_ho_so = $1
      ORDER BY v.thoi_diem_chi_dinh DESC, v.ma_chi_dinh DESC`,
     [recordId],
@@ -145,6 +147,9 @@ async function listLabRequestsByRecord(db, recordId) {
     reason: header.reason ?? null,
     note: header.note ?? null,
     ordered_at: header.ordered_at,
+    cancelled_at: header.cancelled_at ?? null,
+    cancelled_by_name: header.cancelled_by_name ?? null,
+    cancel_reason: header.cancel_reason ?? null,
     item_count: Number(header.item_count || 0),
     completed_count: Number(header.completed_count || 0),
     pending_codes: header.pending_codes || [],

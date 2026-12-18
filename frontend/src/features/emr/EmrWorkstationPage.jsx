@@ -1,0 +1,858 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { requestApi } from '../../shared/api/business.js'
+import { useResource } from '../../shared/use-resource.js'
+import { dispatchCountersRefresh } from '../../shared/use-workspace-counters.js'
+import { ResourceState } from '../../shared/ui/DataView.jsx'
+import { RecordStatusBadge, RecordTypeBadge } from '../../shared/ui/StatusBadge.jsx'
+import { useToast } from '../../shared/ui/toast-context.js'
+import { useSession } from '../auth/context.js'
+import { canActAsTreatingDoctor, hasAllAllowedActions, hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
+import { todayInVietnam } from '../patient-portal/portal.js'
+import { MediaPanel } from '../media/MediaPanel.jsx'
+import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
+import {
+  buildWorkspacePatchPayload,
+  computeEmrProgress,
+  computeProvenanceDiff,
+  getAdjacentEmrStep,
+  hasEmrUnsavedChanges,
+  hydrateEmrDraft,
+  loadSessionDraft,
+  removeSessionDraft,
+  saveSessionDraft,
+  validateBeforeComplete,
+} from './emr-state.js'
+import { EmrPatientBanner } from './EmrPatientBanner.jsx'
+import { EmrAdminTab } from './EmrAdminTab.jsx'
+import { EmrPrintSheet } from './EmrPrintSheet.jsx'
+import { EmrManSteps } from './EmrManSteps.jsx'
+import { EmrCapSteps } from './EmrCapSteps.jsx'
+import { EmrCustomSteps } from './EmrCustomSteps.jsx'
+import { EmrFollowUpTab } from './EmrFollowUpTab.jsx'
+import { EmrClassificationCard } from './EmrClassificationCard.jsx'
+import { EmrLesionProgressionPanel } from './EmrLesionProgressionPanel.jsx'
+
+const WORKLIST_FILTERS = [
+  ['all', 'Tất cả'],
+  ['pending', 'Chờ nhận'],
+  ['in_progress', 'Đang khám'],
+  ['completed', 'Hoàn tất'],
+]
+
+export function EmrActionBar({
+  recordWritable = false,
+  recordStatus = '',
+  activeTab = 'B',
+  stepShowAll = false,
+  recordType = 'MAN',
+  activeStep = '1',
+  draft = null,
+  hasUnsavedChanges = false,
+  saving = false,
+  onStepChange = null,
+  onSaveDraft = null,
+  onStartExam = null,
+  onOpenComplete = null,
+}) {
+  const showStepNav = activeTab === 'B' && !stepShowAll && (recordType === 'MAN' || recordType === 'CAP')
+  const { prev, next } = showStepNav ? getAdjacentEmrStep(recordType, activeStep, draft) : { prev: null, next: null }
+
+  return (
+    <footer className="emr-actionbar emr-screen-only">
+      <div className="emr-actionbar__left">
+        {showStepNav && (
+          <div className="emr-actionbar__group">
+            <button
+              type="button"
+              className="secondary emr-actionbar__step-btn"
+              disabled={!prev}
+              onClick={() => prev && onStepChange?.(prev.key)}
+            >
+              ‹ Bước trước
+            </button>
+            <button
+              type="button"
+              className="secondary emr-actionbar__step-btn"
+              disabled={!next}
+              onClick={() => next && onStepChange?.(next.key)}
+            >
+              {next ? `Tiếp: ${next.label} ›` : 'Bước cuối'}
+            </button>
+          </div>
+        )}
+        <span className="emr-actionbar__hint">
+          {recordWritable ? 'Ctrl+S lưu · ' : ''}Alt+←/→ bước
+        </span>
+      </div>
+
+      <div className="emr-actionbar__group">
+        {!recordWritable ? (
+          <span className="emr-save-pill emr-save-pill--ro">Chế độ chỉ đọc</span>
+        ) : hasUnsavedChanges ? (
+          <span className="emr-save-pill emr-save-pill--dirty">Có thay đổi chưa lưu</span>
+        ) : (
+          <span className="emr-save-pill">Đã đồng bộ</span>
+        )}
+
+        {recordWritable && (
+          <>
+            <button type="button" className="secondary" disabled={saving} onClick={() => onSaveDraft?.()}>
+              {saving ? 'Đang lưu…' : 'Lưu nháp'}
+            </button>
+            {recordStatus === 'draft' && (
+              <button type="button" disabled={saving} onClick={() => onStartExam?.()}>
+                Bắt đầu khám
+              </button>
+            )}
+            {recordStatus === 'in_progress' && (
+              <button type="button" disabled={saving} onClick={() => onOpenComplete?.()}>
+                Hoàn tất bệnh án
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </footer>
+  )
+}
+
+export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer = null }) {
+  const { id: activeRecordId } = useParams()
+  const navigate = useNavigate()
+  const { session, signOut } = useSession()
+  const { notify } = useToast()
+
+  const user = session?.user
+  const sessionToken = session?.token || ''
+  const sessionId = session?.id || null
+  const accountId = user?.account_id ? String(user.account_id) : ''
+  const staffId = user?.staff_id ? String(user.staff_id) : ''
+  const blockedFromEmr = isAdminRole(user) || isNurseRole(user) || (Array.isArray(user?.allowed_actions) && !hasAllowedAction(user, 'records.read'))
+  const canRecordsWrite = Boolean(!blockedFromEmr && canActAsTreatingDoctor(user))
+  const canPatientsWrite = Boolean(!blockedFromEmr && staffId && hasAllowedAction(user, 'patients.write'))
+  const canAcceptQueue = Boolean(!blockedFromEmr && canActAsTreatingDoctor(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
+  const canMediaWrite = Boolean(!blockedFromEmr && staffId && hasAllowedAction(user, 'media.write'))
+
+  const [filter, setFilter] = useState('all')
+  const [searchText, setSearchText] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
+  const [worklistRev, setWorklistRev] = useState(0)
+  const [focusMode, setFocusMode] = useState(false)
+  const [activeTab, setActiveTab] = useState('B')
+  const [stepNavState, setStepNavState] = useState({ recordId: '', step: '1', showAll: false })
+  const activeStep = stepNavState.recordId === String(activeRecordId || '') ? stepNavState.step : '1'
+  const stepShowAll = stepNavState.recordId === String(activeRecordId || '') ? stepNavState.showAll : false
+
+  const setActiveStep = useCallback((nextOrFn) => {
+    const rid = String(activeRecordId || '')
+    setStepNavState((prev) => {
+      const curStep = prev.recordId === rid ? prev.step : '1'
+      const curShowAll = prev.recordId === rid ? prev.showAll : false
+      const nextStep = typeof nextOrFn === 'function' ? nextOrFn(curStep) : nextOrFn
+      return { recordId: rid, step: nextStep, showAll: curShowAll }
+    })
+  }, [activeRecordId])
+
+  const setStepShowAll = useCallback((nextOrFn) => {
+    const rid = String(activeRecordId || '')
+    setStepNavState((prev) => {
+      const curStep = prev.recordId === rid ? prev.step : '1'
+      const curShowAll = prev.recordId === rid ? prev.showAll : false
+      const nextShowAll = typeof nextOrFn === 'function' ? nextOrFn(curShowAll) : nextOrFn
+      return { recordId: rid, step: curStep, showAll: nextShowAll }
+    })
+  }, [activeRecordId])
+
+  const [snapshotState, setSnapshotState] = useState({ recordId: '', error: '', data: null })
+  const [draft, setDraft] = useState(null)
+  const [restorableSessionDraft, setRestorableSessionDraft] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [acceptingId, setAcceptingId] = useState('')
+  const [remindingDiary, setRemindingDiary] = useState(false)
+  const [creatingVisit, setCreatingVisit] = useState(false)
+  const [completeModal, setCompleteModal] = useState(null)
+
+  const worklistPath = `/doctor/worklist?status=${encodeURIComponent(filter)}&limit=40${appliedSearch ? `&keyword=${encodeURIComponent(appliedSearch)}` : ''}`
+  const worklist = useResource(worklistPath, { refreshKey: worklistRev, enabled: Boolean(staffId && !blockedFromEmr) })
+
+  const loadWorkspace = useCallback((targetRecordId, preferredVisitId = null) => {
+    if (!targetRecordId || !sessionToken) return undefined
+    const controller = new AbortController()
+    requestApi(`/medical-records/${encodeURIComponent(targetRecordId)}/workspace`, {
+      token: sessionToken,
+      signal: controller.signal,
+    })
+      .then((data) => {
+        if (controller.signal.aborted) return
+        const hydrated = hydrateEmrDraft(data, preferredVisitId)
+        const cached = loadSessionDraft(accountId, targetRecordId)
+        setSnapshotState({ recordId: String(targetRecordId), error: '', data })
+        setDraft(hydrated)
+        setRestorableSessionDraft(
+          cached && String(cached.visitId || '') === String(hydrated.visitId || '') ? cached : null,
+        )
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || err?.aborted) return
+        if (err?.status === 401) {
+          signOut(sessionId)
+          return
+        }
+        setSnapshotState({ recordId: String(targetRecordId), error: err?.message || 'Không tải được hồ sơ EMR.', data: null })
+        setDraft(null)
+      })
+    return () => controller.abort()
+  }, [sessionToken, sessionId, accountId, signOut])
+
+  useEffect(() => {
+    if (!activeRecordId) return undefined
+    return loadWorkspace(activeRecordId)
+  }, [activeRecordId, loadWorkspace])
+
+  const activeDraft = draft && String(draft.record?.id) === String(activeRecordId) ? draft : null
+  const activeSnapshot = snapshotState.recordId === String(activeRecordId) ? snapshotState.data : null
+  const activeError = snapshotState.recordId === String(activeRecordId) ? snapshotState.error : ''
+  const isWorkspaceLoading = Boolean(activeRecordId && !activeDraft && !activeError)
+
+  const recordWritable = Boolean(
+    canRecordsWrite
+    && activeDraft?.record?.assigned
+    && ['draft', 'in_progress'].includes(activeDraft?.record?.status),
+  )
+  const visitOwnedByCurrentDoctor = Boolean(
+    activeDraft?.visitId
+    && activeDraft?.visit?.doctor_id
+    && String(activeDraft.visit.doctor_id) === staffId,
+  )
+  const canEditVisit = Boolean(recordWritable && visitOwnedByCurrentDoctor)
+
+  const updateDraft = useCallback((updater) => {
+    setDraft((prev) => {
+      if (!prev) return prev
+      const next = typeof updater === 'function' ? updater(prev) : updater
+      if (accountId && activeRecordId) {
+        saveSessionDraft(accountId, activeRecordId, next)
+      }
+      return next
+    })
+  }, [accountId, activeRecordId])
+
+  const handleSaveDraft = useCallback(async ({ silentIfUnchanged = false } = {}) => {
+    if (!activeDraft || !activeRecordId || !recordWritable || saving) return true
+    const payload = buildWorkspacePatchPayload(activeDraft, activeDraft.baseline, {
+      canPatientsWrite,
+      canEditVisit,
+    })
+    if (!Object.keys(payload).length) {
+      if (!silentIfUnchanged) notify('Chưa có thay đổi mới cần lưu.', 'info')
+      return true
+    }
+    setSaving(true)
+    try {
+      const savedResult = await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/workspace`, {
+        method: 'PATCH',
+        token: sessionToken,
+        data: payload,
+      })
+      removeSessionDraft(accountId, activeRecordId)
+      setRestorableSessionDraft(null)
+      const fulfilledCount = Number(savedResult?.fulfilled_lab_items || 0)
+      notify(
+        fulfilledCount > 0
+          ? `Đã lưu nháp bệnh án và tự động khớp hoàn tất ${fulfilledCount} mục chỉ định CLS.`
+          : 'Đã lưu nháp bệnh án thành công.',
+        'ok',
+      )
+      setWorklistRev((v) => v + 1)
+      dispatchCountersRefresh()
+      loadWorkspace(activeRecordId, activeDraft.visitId)
+      return true
+    } catch (err) {
+      if (err?.status === 401) signOut(sessionId)
+      notify(err?.message || 'Lưu nháp thất bại.', 'error')
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }, [activeDraft, activeRecordId, recordWritable, saving, canPatientsWrite, canEditVisit, sessionToken, sessionId, accountId, notify, signOut, loadWorkspace])
+
+  useEffect(() => {
+    if (!completeModal) return undefined
+    const onEscape = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setCompleteModal(null)
+      }
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [completeModal])
+
+  useEffect(() => {
+    if (!activeRecordId || !recordWritable) return undefined
+    const onKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        handleSaveDraft()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeRecordId, recordWritable, handleSaveDraft])
+
+  async function handleAcceptQueueItem(item) {
+    if (!canAcceptQueue || acceptingId) return
+    setAcceptingId(String(item.record_id))
+    try {
+      const accepted = await requestApi(`/patient-consultations/${encodeURIComponent(item.record_id)}/accept`, {
+        method: 'POST',
+        token: session?.token,
+        data: { visit: { ngay_kham: todayInVietnam(), ma_phong_kham: null } },
+      })
+      notify(`Đã tiếp nhận hồ sơ #${accepted.record_id}.`, 'ok')
+      setWorklistRev((v) => v + 1)
+      dispatchCountersRefresh()
+      navigate(`/emr/${encodeURIComponent(accepted.record_id)}`)
+    } catch (err) {
+      if (err?.status === 401) signOut(session?.id)
+      notify(err?.message || 'Không thể nhận ca khám.', 'error')
+    } finally {
+      setAcceptingId('')
+    }
+  }
+
+  async function handleTransitionStatus(nextStatus) {
+    if (!activeRecordId || !recordWritable) return
+    const savedOk = await handleSaveDraft({ silentIfUnchanged: true })
+    if (!savedOk) return
+    setSaving(true)
+    try {
+      await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/status`, {
+        method: 'PATCH',
+        token: session?.token,
+        data: { status: nextStatus },
+      })
+      removeSessionDraft(accountId, activeRecordId)
+      setCompleteModal(null)
+      notify(nextStatus === 'completed' ? 'Đã hoàn tất và khóa bệnh án.' : 'Đã bắt đầu phiên khám bệnh án.', 'ok')
+      setWorklistRev((v) => v + 1)
+      dispatchCountersRefresh()
+      loadWorkspace(activeRecordId, draft?.visitId)
+    } catch (err) {
+      if (err?.status === 401) signOut(session?.id)
+      notify(err?.message || 'Không thể chuyển trạng thái hồ sơ.', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleCreateFollowUpVisit() {
+    if (!activeRecordId || !recordWritable || creatingVisit) return
+    setCreatingVisit(true)
+    try {
+      const created = await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/visits`, {
+        method: 'POST',
+        token: session?.token,
+        data: { ngay_kham: todayInVietnam(), ma_phong_kham: null },
+      })
+      notify(`Đã tạo phiên tái khám #${created.visit_id}.`, 'ok')
+      loadWorkspace(activeRecordId, created.visit_id)
+    } catch (err) {
+      if (err?.status === 401) signOut(session?.id)
+      notify(err?.message || 'Không thể tạo phiên tái khám.', 'error')
+    } finally {
+      setCreatingVisit(false)
+    }
+  }
+
+  async function handleRemindDiary() {
+    if (!activeRecordId || remindingDiary) return
+    setRemindingDiary(true)
+    try {
+      await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/remind-diary`, {
+        method: 'POST',
+        token: session?.token,
+        data: { kind: 'UAS7' },
+      })
+      notify('Đã gửi thông báo nhắc bệnh nhân ghi nhật ký UAS7 hôm nay.', 'ok')
+    } catch (err) {
+      if (err?.status === 401) signOut(session?.id)
+      notify(err?.message || 'Không thể gửi nhắc nhật ký lúc này.', 'warn')
+    } finally {
+      setRemindingDiary(false)
+    }
+  }
+
+  function openCompletionCheck() {
+    if (!activeDraft) return
+    const check = validateBeforeComplete(activeDraft, activeDraft.record.type)
+    setCompleteModal(check)
+  }
+
+  const worklistItems = Array.isArray(worklist.data?.items) ? worklist.data.items : []
+  const todayStr = todayInVietnam()
+  const visitsList = Array.isArray(activeSnapshot?.visits) ? activeSnapshot.visits : []
+
+  if (blockedFromEmr) {
+    return (
+      <section className="emr-card">
+        <h1 style={{ marginTop: 0 }}>Bàn khám lâm sàng EMR</h1>
+        <p role="alert">
+          {isAdminRole(user)
+            ? 'Bàn khám lâm sàng EMR chỉ dành cho Bác sĩ điều trị. Tài khoản Quản trị viên vui lòng quản lý tài khoản tại mục Quản trị hoặc tra cứu / hủy hồ sơ tạo nhầm tại mục Hồ sơ bệnh án.'
+            : isNurseRole(user)
+              ? 'Bàn khám kê đơn và chốt chẩn đoán EMR dành cho Bác sĩ điều trị. Điều dưỡng vui lòng hỗ trợ tra cứu bệnh nhân, theo dõi hàng đợi chờ khám và xem hồ sơ tại mục Bệnh nhân / Hồ sơ bệnh án.'
+              : 'Tài khoản không có quyền truy cập Bàn khám lâm sàng EMR.'}
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <div className={`emr-shell ${focusMode ? 'emr-shell--focus' : ''}`}>
+      {!focusMode && (
+        <aside className="emr-worklist" aria-label="Danh sách ca khám của bác sĩ">
+          <div className="emr-worklist__header">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+              <strong style={{ fontSize: '0.92rem' }}>Danh sách ca khám</strong>
+              <button
+                type="button"
+                className="secondary"
+                style={{ minHeight: '1.85rem', padding: '0.15rem 0.55rem', fontSize: '0.76rem' }}
+                onClick={() => setWorklistRev((v) => v + 1)}
+              >
+                Làm mới
+              </button>
+            </div>
+            <Link className="button-link emr-worklist__new-btn" to="/patients/new">
+              + Tiếp nhận bệnh nhân mới
+            </Link>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              setAppliedSearch(searchText.trim())
+            }}
+            style={{ display: 'flex', gap: '0.35rem' }}
+          >
+            <input
+              type="search"
+              value={searchText}
+              onChange={(e) => {
+                setSearchText(e.target.value)
+                if (!e.target.value.trim()) setAppliedSearch('')
+              }}
+              placeholder="Tên, SĐT, #Mã HS, HIS…"
+              aria-label="Lọc nhanh danh sách ca khám"
+            />
+          </form>
+
+          <div className="emr-worklist__filters" role="tablist" aria-label="Lọc trạng thái ca khám">
+            {WORKLIST_FILTERS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`emr-filter-pill ${filter === key ? 'emr-filter-pill--active' : ''}`}
+                onClick={() => setFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {worklist.loading && <p role="status" style={{ fontSize: '0.82rem' }}>Đang tải danh sách ca…</p>}
+          {worklist.error && <p role="alert" style={{ fontSize: '0.82rem' }}>{worklist.error}</p>}
+
+          <ul className="emr-worklist__items">
+            {!worklist.loading && worklistItems.length === 0 && (
+              <li style={{ fontSize: '0.82rem', color: 'var(--dm-text-muted)', padding: '0.4rem 0' }}>
+                Chưa có ca khám khớp với bộ lọc hiện tại.
+              </li>
+            )}
+            {worklistItems.map((item) => {
+              const isSelected = String(item.record_id) === String(activeRecordId)
+              const isPendingQueue = item.worklist_state === 'pending'
+                || item.has_visit === false
+                || item.bucket === 'pending_queue'
+              const itemStatus = item.trang_thai ?? item.status
+              return (
+                <li
+                  key={`${item.worklist_state || item.bucket || 'row'}-${item.record_id}`}
+                  className={`emr-patient-item ${isSelected ? 'emr-patient-item--active' : ''}`}
+                >
+                  <div className="emr-patient-item__head">
+                    {isPendingQueue ? (
+                      <span className="emr-patient-item__name">{item.full_name}</span>
+                    ) : (
+                      <Link className="emr-patient-item__name" to={`/emr/${encodeURIComponent(item.record_id)}`}>
+                        {item.full_name}
+                      </Link>
+                    )}
+                    <span className="tabular-nums" style={{ fontSize: '0.75rem', color: 'var(--dm-text-muted)' }}>
+                      #{item.record_id}
+                    </span>
+                  </div>
+                  <div className="emr-patient-item__meta tabular-nums">
+                    BN #{item.patient_id}
+                    {item.phone ? ` · ${item.phone}` : ''}
+                    {item.latest_visit_number ? ` · Lần ${item.latest_visit_number}` : ''}
+                  </div>
+                  <div className="emr-patient-item__tags">
+                    <RecordTypeBadge type={item.loai_benh_an} />
+                    <RecordStatusBadge status={itemStatus} />
+                    {item.latest_uas7 != null && (
+                      <span className="badge badge-neutral tabular-nums">UAS7 {item.latest_uas7}</span>
+                    )}
+                  </div>
+                  {isPendingQueue && canAcceptQueue && (
+                    <div style={{ marginTop: '0.45rem' }}>
+                      <button
+                        type="button"
+                        style={{ width: '100%', minHeight: '2rem', fontSize: '0.79rem' }}
+                        disabled={acceptingId === String(item.record_id)}
+                        onClick={() => handleAcceptQueueItem(item)}
+                      >
+                        {acceptingId === String(item.record_id) ? 'Đang nhận ca…' : 'Nhận ca & Mở Bàn khám'}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </aside>
+      )}
+
+      <div className="emr-stage">
+        {!activeRecordId && (
+          <div className="emr-stage__body">
+            <section className="emr-card">
+              <h1 style={{ marginTop: 0 }}>Bàn khám lâm sàng EMR</h1>
+              <p>
+                Chọn bệnh nhân ở danh sách bên trái để bắt đầu làm việc.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginTop: '0.85rem' }}>
+                <Link className="button-link" to="/patients/new">+ Tiếp nhận bệnh nhân mới</Link>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeRecordId && isWorkspaceLoading && (
+          <div className="emr-stage__body">
+            <ResourceState loading error="" retry={() => loadWorkspace(activeRecordId)} />
+          </div>
+        )}
+        {activeRecordId && activeError && !activeDraft && (
+          <div className="emr-stage__body">
+            <ResourceState loading={false} error={activeError} retry={() => loadWorkspace(activeRecordId)} />
+          </div>
+        )}
+
+        {activeRecordId && activeDraft && (() => {
+          const progress = computeEmrProgress(activeDraft, activeSnapshot?.active_template_structure || null)
+          const unsavedChanges = hasEmrUnsavedChanges(activeDraft, { canPatientsWrite, canEditVisit })
+          const hasPatientSelfReport = Boolean(
+            activeSnapshot?.history?.personal_history
+            || activeDraft?.baseline?.record?.common?.thoi_gian_khoi_phat_tuan,
+          )
+          const provenance = computeProvenanceDiff(activeDraft, activeDraft?.baseline, hasPatientSelfReport)
+          const editedCount = provenance?.editedFields?.length || 0
+          const provenanceSummary = editedCount > 0
+            ? (
+              <span className="emr-prov-badge emr-prov-badge--edited">
+                {editedCount} mục đã sửa
+              </span>
+            )
+            : (hasPatientSelfReport ? <span className="emr-prov-badge emr-prov-badge--patient">Có khai từ BN</span> : null)
+          const rxLabCount = (activeSnapshot?.prescriptions?.length || 0) + (activeSnapshot?.lab_requests?.length || 0)
+          const attCount = activeSnapshot?.attachments?.length || 0
+          const tabsMeta = [
+            { key: 'A', label: 'Hành chính & BHYT', badge: `${progress.admin.filled}/${progress.admin.total}` },
+            {
+              key: 'B',
+              label: 'Bệnh án & Khám lâm sàng',
+              badge: activeDraft.record.type === 'TUY_CHINH' && !activeSnapshot?.active_template_structure
+                ? 'Mẫu'
+                : `${progress.clinical.percent}%`,
+            },
+            { key: 'C', label: 'Đơn thuốc · CLS · Tái khám', badge: String(rxLabCount) },
+            { key: 'D', label: 'Ảnh tổn thương & Biểu mẫu', badge: String(attCount) },
+          ]
+
+          return (
+          <>
+            <EmrPatientBanner
+              draft={activeDraft}
+              snapshot={activeSnapshot}
+              todayDate={todayStr}
+              focusMode={focusMode}
+              onToggleFocus={() => setFocusMode((v) => !v)}
+              onPrint={() => window.print()}
+              onRemindDiary={recordWritable ? handleRemindDiary : null}
+              remindingDiary={remindingDiary}
+              activeTab={activeTab}
+              onSelectTab={setActiveTab}
+              tabsMeta={tabsMeta}
+              visitsList={visitsList}
+              selectedVisitId={activeDraft.visitId || ''}
+              onSelectVisit={(chosenId) => setDraft(hydrateEmrDraft(activeSnapshot, chosenId))}
+              recordWritable={recordWritable}
+              onCreateVisit={handleCreateFollowUpVisit}
+              creatingVisit={creatingVisit}
+              staffId={staffId}
+              provenanceSummary={provenanceSummary}
+              inlineClassification={(
+                <EmrClassificationCard
+                  recordId={activeRecordId}
+                  recordType={activeDraft.record.type}
+                  classifications={activeSnapshot?.forms?.classifications}
+                  pendingClassifications={activeSnapshot?.forms?.pending_classifications}
+                  writable={recordWritable}
+                  compact
+                  onConfirmed={() => loadWorkspace(activeRecordId, activeDraft.visitId)}
+                />
+              )}
+            />
+
+            <div className="emr-stage__body">
+            {restorableSessionDraft && (
+              <div className="emr-alert emr-alert--info emr-screen-only" role="status">
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span>Phát hiện bản nháp chưa lưu trên phiên trình duyệt này cho Hồ sơ #{activeRecordId}.</span>
+                  <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const restoredBaseline = hydrateEmrDraft(activeSnapshot, restorableSessionDraft.visitId).baseline
+                        setDraft({ ...restorableSessionDraft, baseline: restoredBaseline })
+                        setRestorableSessionDraft(null)
+                        notify('Đã khôi phục bản nháp phiên làm việc.', 'ok')
+                      }}
+                    >
+                      Khôi phục bản nháp
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        removeSessionDraft(accountId, activeRecordId)
+                        setRestorableSessionDraft(null)
+                      }}
+                    >
+                      Bỏ qua
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!recordWritable && activeDraft.record.status !== 'cancelled' && (
+              <div className="emr-alert emr-alert--warn emr-screen-only" role="status">
+                {activeDraft.record.status === 'completed'
+                  ? 'Hồ sơ đã hoàn tất và khóa chỉnh sửa (chế độ chỉ đọc & in A4).'
+                  : 'Hồ sơ đang ở chế độ chỉ đọc đối với tài khoản hiện tại.'}
+              </div>
+            )}
+            {recordWritable && !visitOwnedByCurrentDoctor && (
+              <div className="emr-alert emr-alert--warn emr-screen-only" role="status">
+                Phiên khám #{activeDraft.visitId} do bác sĩ khác thực hiện nên dữ liệu cấp phiên khám được khóa chỉ đọc. Bạn có thể chuyển về phiên khám của mình hoặc tạo phiên tái khám mới.
+              </div>
+            )}
+
+            <div className="emr-screen-only">
+              {activeTab === 'A' && (
+                <EmrAdminTab
+                  draft={activeDraft}
+                  canEditPatient={Boolean(recordWritable && canPatientsWrite)}
+                  canEditRecord={recordWritable}
+                  todayDate={todayStr}
+                  onChange={updateDraft}
+                />
+              )}
+
+              {activeTab === 'B' && (
+                clinicalRenderer
+                  ? clinicalRenderer({
+                      draft: activeDraft,
+                      snapshot: activeSnapshot,
+                      canEditRecord: recordWritable,
+                      canEditVisit,
+                      onChange: updateDraft,
+                    })
+                  : activeDraft.record.type === 'MAN'
+                    ? (
+                      <EmrManSteps
+                        draft={activeDraft}
+                        snapshot={activeSnapshot}
+                        canEditRecord={recordWritable}
+                        canEditVisit={canEditVisit}
+                        activeStep={activeStep}
+                        onStepChange={setActiveStep}
+                        showAllSteps={stepShowAll}
+                        onShowAllChange={setStepShowAll}
+                        hideInlineStepNav
+                        progress={progress}
+                        onChange={updateDraft}
+                      />
+                    )
+                    : activeDraft.record.type === 'CAP'
+                      ? (
+                        <EmrCapSteps
+                          draft={activeDraft}
+                          snapshot={activeSnapshot}
+                          canEditRecord={recordWritable}
+                          canEditVisit={canEditVisit}
+                          activeStep={activeStep}
+                          onStepChange={setActiveStep}
+                          showAllSteps={stepShowAll}
+                          onShowAllChange={setStepShowAll}
+                          hideInlineStepNav
+                          progress={progress}
+                          onChange={updateDraft}
+                        />
+                      )
+                      : (
+                        <EmrCustomSteps
+                          key={activeRecordId}
+                          templateStructure={activeSnapshot?.active_template_structure}
+                          answers={activeDraft.formAnswers?.answers || {}}
+                          writable={Boolean(canEditVisit && activeDraft.formAnswers?.status === 'DANG_TRA_LOI')}
+                          onChangeAnswer={(code, val) => updateDraft((prev) => ({
+                            ...prev,
+                            formAnswers: {
+                              ...prev.formAnswers,
+                              answers: { ...(prev.formAnswers?.answers || {}), [code]: val },
+                            },
+                          }))}
+                        />
+                      )
+              )}
+
+              {activeTab === 'C' && (
+                followUpRenderer
+                  ? followUpRenderer({
+                      draft: activeDraft,
+                      snapshot: activeSnapshot,
+                      canEditVisit,
+                      onChange: updateDraft,
+                      onReloadWorkspace: () => loadWorkspace(activeRecordId, activeDraft.visitId),
+                    })
+                  : (
+                    <EmrFollowUpTab
+                      draft={activeDraft}
+                      snapshot={activeSnapshot}
+                      canEditVisit={canEditVisit}
+                      onChange={updateDraft}
+                      onReloadWorkspace={() => loadWorkspace(activeRecordId, activeDraft.visitId)}
+                    />
+                  )
+              )}
+
+              {activeTab === 'D' && (
+                <div style={{ display: 'grid', gap: '0.85rem' }}>
+                  {activeDraft.record.type === 'MAN' && (
+                    <EmrLesionProgressionPanel
+                      recordId={activeRecordId}
+                      episodes={activeSnapshot?.chronic?.lesion_episodes}
+                      writable={Boolean(recordWritable && hasAllowedAction(user, 'lesions.write'))}
+                    />
+                  )}
+                  <MediaPanel
+                    key={`emr-media-${activeRecordId}`}
+                    recordPath={`/medical-records/${encodeURIComponent(activeRecordId)}`}
+                    writable={Boolean(recordWritable && canMediaWrite)}
+                    onAttachmentsChanged={() => loadWorkspace(activeRecordId, activeDraft.visitId)}
+                  />
+                  <RecordAnswersPanel
+                    recordId={activeRecordId}
+                    recordType={activeDraft.record.type}
+                    initialTemplateId={activeDraft.record.initial_template_id}
+                    writable={recordWritable}
+                  />
+                </div>
+              )}
+            </div>
+
+            {(recordWritable || (activeTab === 'B' && !stepShowAll && activeDraft.record.type !== 'TUY_CHINH')) && (
+              <EmrActionBar
+                recordWritable={recordWritable}
+                recordStatus={activeDraft.record.status}
+                activeTab={activeTab}
+                stepShowAll={stepShowAll}
+                recordType={activeDraft.record.type}
+                activeStep={activeStep}
+                draft={activeDraft}
+                hasUnsavedChanges={unsavedChanges}
+                saving={saving}
+                onStepChange={setActiveStep}
+                onSaveDraft={() => handleSaveDraft()}
+                onStartExam={() => handleTransitionStatus('in_progress')}
+                onOpenComplete={openCompletionCheck}
+              />
+            )}
+            </div>
+
+            {completeModal && (
+              <div
+                className="dm-modal-backdrop"
+                onMouseDown={(e) => { if (e.target === e.currentTarget) setCompleteModal(null) }}
+              >
+                <div className="dm-modal-card" role="dialog" aria-modal="true" aria-label="Kiểm tra trước khi hoàn tất bệnh án">
+                  <div className="dm-modal-header">
+                    <strong>Kiểm tra chất lượng hồ sơ trước khi hoàn tất (#{activeRecordId})</strong>
+                    <button type="button" className="secondary" onClick={() => setCompleteModal(null)}>Đóng</button>
+                  </div>
+
+                  {completeModal.hardErrors.length > 0 && (
+                    <div className="emr-alert emr-alert--danger" role="alert">
+                      <strong>Bắt buộc bổ sung trước khi khóa hồ sơ ({completeModal.hardErrors.length}):</strong>
+                      <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1.2rem' }}>
+                        {completeModal.hardErrors.map((msg, i) => <li key={i}>{msg}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {completeModal.softWarnings.length > 0 && (
+                    <div className="emr-alert emr-alert--warn" role="status">
+                      <strong>Khuyến nghị lâm sàng ({completeModal.softWarnings.length} mục còn trống — vẫn cho phép chốt nếu bác sĩ xác nhận):</strong>
+                      <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1.2rem' }}>
+                        {completeModal.softWarnings.map((msg, i) => <li key={i}>{msg}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {completeModal.hardErrors.length === 0 && completeModal.softWarnings.length === 0 && (
+                    <div className="emr-alert emr-alert--ok" role="status">
+                      Đầy đủ các mục chẩn đoán, tóm tắt lâm sàng và lịch hẹn tái khám. Hồ sơ sau khi hoàn tất sẽ chuyển sang chỉ đọc.
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.9rem' }}>
+                    <button type="button" className="secondary" onClick={() => setCompleteModal(null)}>
+                      Quay lại chỉnh sửa
+                    </button>
+                    {completeModal.hardErrors.length === 0 && (
+                      <button type="button" disabled={saving} onClick={() => handleTransitionStatus('completed')}>
+                        {saving ? 'Đang hoàn tất…' : 'Xác nhận hoàn tất & khóa hồ sơ'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <EmrPrintSheet
+              draft={activeDraft}
+              snapshot={activeSnapshot}
+              doctorName={user?.full_name || ''}
+            />
+          </>
+          )
+        })()}
+      </div>
+    </div>
+  )
+}

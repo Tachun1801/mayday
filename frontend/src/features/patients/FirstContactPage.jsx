@@ -5,10 +5,24 @@ import { FieldDetails } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
+import { useSession } from '../auth/context.js'
+import { hasAllAllowedActions, isAdminRole, isNurseRole } from '../auth/session.js'
 
 export function FirstContactPage() {
+  const { session } = useSession()
   const [version, setVersion] = useState(0)
   const recovery = useMutationRecovery('first-contact')
+  const user = session?.user
+  const lacksExplicitAction = Array.isArray(user?.allowed_actions) && !hasAllAllowedActions(user, ['patients.write', 'records.write'])
+  if (isAdminRole(user) || isNurseRole(user) || lacksExplicitAction) {
+    return (
+      <section>
+        <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>
+        <h1>Tiếp nhận tài khoản bệnh nhân lần đầu</h1>
+        <p role="alert">Chức năng tiếp nhận khám lần đầu và đứng tên bác sĩ điều trị chỉ dành cho vai trò Bác sĩ.</p>
+      </section>
+    )
+  }
   return <FirstContact key={version} recovery={recovery} reset={() => setVersion((value) => value + 1)} />
 }
 function FirstContact({ reset, recovery }) {
@@ -42,7 +56,6 @@ function FirstContact({ reset, recovery }) {
     reset()
   }
   return <section><Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link><h1>Tiếp nhận tài khoản bệnh nhân lần đầu</h1>
-    <p>Chỉ tra cứu khi khớp chính xác tên đăng nhập và số điện thoại bệnh nhân cung cấp. Không hiển thị danh sách toàn bộ bệnh nhân hoặc hồ sơ của bác sĩ khác.</p>
     {unresolved.length > 1 && (
       <div role="status">
         <p>Có {unresolved.length} ca tiếp nhận lần đầu đang chờ đối soát:</p>
@@ -69,7 +82,6 @@ function FirstContact({ reset, recovery }) {
         <button type="submit">Tra cứu tài khoản chưa có hồ sơ</button>
       </fieldset><MutationStatus mutation={mutation} reload={handleFullReset} />
     </form>}
-    <p>Nếu vừa tiếp nhận nhưng phản hồi bị lỗi, kiểm tra <Link to="/medical-records">danh sách hồ sơ được phân công</Link> trước khi thao tác tiếp. Không tự tạo danh tính mới khi tra cứu không khớp.</p>
   </section>
 }
 function FirstIntake({ candidate, contact, reset, recovery }) {

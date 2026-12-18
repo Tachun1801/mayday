@@ -97,15 +97,48 @@ async function historyRow(client, table, key, recordId) {
   return rows[0] || null;
 }
 async function insertPrescription(client, recordId, visitId, input) {
-  const { rows } = await client.query(`INSERT INTO public.donthuoc (ma_ho_so, ma_phien_kham, ngay_ke_don, ghi_chu_dieu_tri)
-    VALUES ($1, $2, $3, $4) RETURNING ma_don_thuoc::text AS id`, [recordId, visitId, input.ngay_ke_don, input.ghi_chu_dieu_tri]);
-  for (const item of input.items) await client.query(`INSERT INTO public.chitietdonthuoc
-    (ma_don_thuoc, ma_thuoc, ten_thuoc_bo_sung, lieu_dung, thoi_gian_dung) VALUES ($1, $2, $3, $4, $5)`,
-  [rows[0].id, item.ma_thuoc, item.ten_thuoc_bo_sung, item.lieu_dung, item.thoi_gian_dung]);
-  for (const item of input.stop_instructions) await client.query(`INSERT INTO public.chidanngungthuoc
-    (ma_don_thuoc, thuoc_can_ngung, ngung_tu_ngay, thoi_gian_ngung_ngay, muc_dich, muc_dich_khac_ghi_ro)
-    VALUES ($1, $2, $3, $4, $5, $6)`,
-  [rows[0].id, item.thuoc_can_ngung, item.ngung_tu_ngay, item.thoi_gian_ngung_ngay, item.muc_dich, item.muc_dich_khac_ghi_ro]);
+  const stopList = Array.isArray(input.stop_instructions) ? input.stop_instructions : [];
+  const hasStop = stopList.length > 0;
+  const stopSummary = hasStop
+    ? stopList.map((s) => String(s.thuoc_can_ngung || '').trim()).filter(Boolean).join('; ')
+    : null;
+  const { rows } = hasStop
+    ? await client.query(
+      `INSERT INTO public.donthuoc (ma_ho_so, ma_phien_kham, ngay_ke_don, ghi_chu_dieu_tri, ngung_thuoc_lan_sau, thuoc_can_ngung_truoc_tai_kham)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING ma_don_thuoc::text AS id`,
+      [recordId, visitId, input.ngay_ke_don, input.ghi_chu_dieu_tri, true, stopSummary],
+    )
+    : await client.query(
+      `INSERT INTO public.donthuoc (ma_ho_so, ma_phien_kham, ngay_ke_don, ghi_chu_dieu_tri)
+       VALUES ($1, $2, $3, $4) RETURNING ma_don_thuoc::text AS id`,
+      [recordId, visitId, input.ngay_ke_don, input.ghi_chu_dieu_tri],
+    );
+  for (const item of input.items) {
+    const planStep = item.ma_ke_hoach_dieu_tri ?? null;
+    if (planStep !== null) {
+      await client.query(
+        `INSERT INTO public.chitietdonthuoc
+         (ma_don_thuoc, ma_thuoc, ten_thuoc_bo_sung, lieu_dung, thoi_gian_dung, ma_ke_hoach_dieu_tri)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [rows[0].id, item.ma_thuoc, item.ten_thuoc_bo_sung, item.lieu_dung, item.thoi_gian_dung, planStep],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO public.chitietdonthuoc
+         (ma_don_thuoc, ma_thuoc, ten_thuoc_bo_sung, lieu_dung, thoi_gian_dung)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [rows[0].id, item.ma_thuoc, item.ten_thuoc_bo_sung, item.lieu_dung, item.thoi_gian_dung],
+      );
+    }
+  }
+  for (const item of stopList) {
+    await client.query(
+      `INSERT INTO public.chidanngungthuoc
+       (ma_don_thuoc, thuoc_can_ngung, ngung_tu_ngay, thoi_gian_ngung_ngay, muc_dich, muc_dich_khac_ghi_ro)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [rows[0].id, item.thuoc_can_ngung, item.ngung_tu_ngay, item.thoi_gian_ngung_ngay, item.muc_dich, item.muc_dich_khac_ghi_ro],
+    );
+  }
   return rows[0].id;
 }
 async function lockPrescription(client, recordId, visitId, prescriptionId) {

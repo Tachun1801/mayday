@@ -93,4 +93,22 @@ function grantInput(body) {
   if (new Set(ids).size !== ids.length) throw invalid();
   return { role_id: identifier(body.role_id), permission_ids: ids };
 }
-module.exports = { invalid, object, text, identifier, staffInput, assignInput, accountPatch, permissionInput, roleInput, grantInput };
+function sessionPolicyInput(body) {
+  object(body, ['refresh_ttl_days', 'absolute_ttl_days']);
+  if (body.refresh_ttl_days == null || body.absolute_ttl_days == null) {
+    throw new HttpError(400, '2001', 'Missing required parameter');
+  }
+  const refreshDays = body.refresh_ttl_days;
+  const absoluteDays = body.absolute_ttl_days;
+  if (
+    !Number.isInteger(refreshDays)
+    || !Number.isInteger(absoluteDays)
+    || refreshDays < 1
+    || absoluteDays < refreshDays
+    || absoluteDays > 365
+  ) {
+    throw invalid();
+  }
+  return { refresh_ttl_days: refreshDays, absolute_ttl_days: absoluteDays };
+}
+module.exports = { invalid, object, text, identifier, staffInput, assignInput, accountPatch, permissionInput, roleInput, grantInput, sessionPolicyInput };

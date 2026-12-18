@@ -6,43 +6,70 @@ import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { ContentEditor, VisitCreateForm } from '../medical-records/ClinicalEditor.jsx'
 import { UasWeeklySeverityCard } from '../medical-records/UasSummary.jsx'
 import { UasTrendChart } from '../medical-records/ScoreTrendChart.jsx'
-import { DoctorCreatePatientForm, DoctorPatientSearchPanel } from './DoctorPatientTools.jsx'
+import { DoctorPatientSearchPanel } from './DoctorPatientTools.jsx'
 import { useSession } from '../auth/context.js'
-import { hasAllAllowedActions, hasAllowedAction } from '../auth/session.js'
+import { canActAsTreatingDoctor, hasAllAllowedActions, hasAllowedAction, isAdminRole, isDoctorRole, isNurseRole } from '../auth/session.js'
 import { useState } from 'react'
 
 const columns = [['ma_benh_nhan', 'Mã bệnh nhân'], ['ho_ten', 'Họ tên'], ['so_dien_thoai', 'Số điện thoại'], ['ngay_sinh', 'Ngày sinh'], ['gioi_tinh', 'Giới tính']]
 export function PatientsPage() {
-  const [revision, setRevision] = useState(0)
+  const { session } = useSession()
+  const user = session?.user
+  const canRead = Boolean(user?.staff_id && hasAllowedAction(user, 'patients.read'))
+  const doctorRole = isDoctorRole(user)
+  const canDoctorIntake = Boolean(canActAsTreatingDoctor(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
+  const canNurseViewQueue = Boolean(isNurseRole(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
+  if (!canRead) {
+    return (
+      <section>
+        <h1>Bệnh nhân</h1>
+        <p role="alert">Bạn không có quyền xem danh sách bệnh nhân.</p>
+      </section>
+    )
+  }
   return (
     <section>
       <h1>Bệnh nhân</h1>
-      <div className="quick-actions">
-        <div className="quick-action-card primary-tile">
-          <span className="quick-action-icon"><AppIcon name="queue" /></span>
-          <div>
-            <Link to="/consultations/queue">Hàng đợi bệnh nhân chờ tiếp nhận</Link>
-            <span className="quick-action-desc">Tiếp nhận hồ sơ tự khai từ người bệnh</span>
+      {canDoctorIntake && (
+        <div className="quick-actions quick-actions--compact">
+          {!doctorRole && (
+            <div className="quick-action-card primary-tile">
+              <span className="quick-action-icon"><AppIcon name="queue" /></span>
+              <div>
+                <Link to="/consultations/queue">Hàng đợi bệnh nhân chờ tiếp nhận</Link>
+                <span className="quick-action-desc">Tiếp nhận hồ sơ tự khai từ người bệnh</span>
+              </div>
+            </div>
+          )}
+          <div className="quick-action-card">
+            <span className="quick-action-icon"><AppIcon name="plus" /></span>
+            <div>
+              <Link to="/patients/new">Tiếp nhận bệnh nhân mới</Link>
+              <span className="quick-action-desc">Mở hồ sơ khám mới trực tiếp tại phòng khám</span>
+            </div>
+          </div>
+          <div className="quick-action-card">
+            <span className="quick-action-icon"><AppIcon name="search" /></span>
+            <div>
+              <Link to="/patients/first-contact">Tiếp nhận tài khoản bệnh nhân lần đầu</Link>
+              <span className="quick-action-desc">Tra cứu khớp tên đăng nhập và số điện thoại</span>
+            </div>
           </div>
         </div>
-        <div className="quick-action-card">
-          <span className="quick-action-icon"><AppIcon name="plus" /></span>
-          <div>
-            <Link to="/patients/new">Tiếp nhận bệnh nhân mới</Link>
-            <span className="quick-action-desc">Tạo hồ sơ nháp và phiên khám đầu tiên</span>
+      )}
+      {canNurseViewQueue && (
+        <div className="quick-actions quick-actions--compact">
+          <div className="quick-action-card primary-tile">
+            <span className="quick-action-icon"><AppIcon name="queue" /></span>
+            <div>
+              <Link to="/consultations/queue">Theo dõi hàng đợi bệnh nhân chờ khám</Link>
+              <span className="quick-action-desc">Xem danh sách hồ sơ tự khai đang chờ bác sĩ tiếp nhận</span>
+            </div>
           </div>
         </div>
-        <div className="quick-action-card">
-          <span className="quick-action-icon"><AppIcon name="search" /></span>
-          <div>
-            <Link to="/patients/first-contact">Tiếp nhận tài khoản bệnh nhân lần đầu</Link>
-            <span className="quick-action-desc">Tra cứu khớp tên đăng nhập và số điện thoại</span>
-          </div>
-        </div>
-      </div>
+      )}
       <DoctorPatientSearchPanel />
-      <DoctorCreatePatientForm onCreated={() => setRevision((v) => v + 1)} />
-      <RemoteTable path="/patients" refreshKey={revision} columns={columns} idField="ma_benh_nhan" detailBase="/patients" search />
+      <RemoteTable path="/patients" columns={columns} idField="ma_benh_nhan" detailBase="/patients" search />
     </section>
   )
 }
@@ -54,8 +81,8 @@ export function PatientPage() {
   const patientPath = `/patients/${encodeURIComponent(id)}`
   const recovery = useMutationRecovery(patientPath)
   const intakeLatch = recovery.forKey('patient:existing-intake')
-  const canEditPatient = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'patients.write'))
-  const canCreateIntake = Boolean(session?.user?.staff_id && hasAllAllowedActions(session?.user, ['patients.write', 'records.write']))
+  const canEditPatient = Boolean(session?.user?.staff_id && !isAdminRole(session?.user) && hasAllowedAction(session?.user, 'patients.write'))
+  const canCreateIntake = Boolean(canActAsTreatingDoctor(session?.user) && hasAllAllowedActions(session?.user, ['patients.write', 'records.write']))
   const canReadRecords = hasAllowedAction(session?.user, 'records.read')
   return <section><Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link><h1>Thông tin bệnh nhân</h1>
     <DetailView key={id} path={patientPath} fields={[...columns, ['ma_his', 'Mã HIS'], ['nghe_nghiep', 'Nghề nghiệp'], ['dan_toc', 'Dân tộc'], ['dia_chi_tinh_tp', 'Tỉnh/thành phố'], ['dia_chi_xa_phuong', 'Xã/phường']]}>

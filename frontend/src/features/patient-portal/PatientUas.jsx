@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 import { RemoteTable } from '../../shared/ui/DataView.jsx'
@@ -73,8 +74,14 @@ function useVietnamDay() {
 
 export function PatientUasPage() {
   const { session } = useSession(), patientId = session.user.patient_id
+  const [searchParams] = useSearchParams()
+  const requestedRecordId = searchParams.get('record')
   const canWrite = hasAllowedAction(session.user, 'uas.write')
-  const [record, setRecord] = useState(null), [saved, setSaved] = useState(null)
+  const [record, setRecord] = useState(() => (
+    requestedRecordId && /^[1-9]\d*$/.test(requestedRecordId)
+      ? { ma_ho_so: requestedRecordId, ma_benh_nhan: String(patientId), loai_benh_an: 'MAN', trang_thai: 'in_progress' }
+      : null
+  )), [saved, setSaved] = useState(null)
   const [createdCycle, setCreatedCycle] = useState(null)
   const [cyclePage, setCyclePage] = useState(1)
   const [historyRevision, setHistoryRevision] = useState(0)
@@ -103,7 +110,7 @@ export function PatientUasPage() {
   const activeCreatedCycle = createdCycle && createdCycle.ngay_bat_dau <= activeToday && activeToday <= createdCycle.ngay_ket_thuc ? createdCycle : null
   const preferredCycleId = activeCreatedCycle?.cycle_id || ''
   const eligibility = eligibilityState.data && typeof eligibilityState.data === 'object' ? eligibilityState.data : null
-  return <section><h1>Nhật ký UAS</h1><p>Ghi điểm hôm nay theo giờ Việt Nam. Mỗi ngày chỉ gửi một lần cho bệnh nhân; các giá trị cần được ghi theo hướng dẫn của cơ sở y tế.</p>
+  return <section><h1>Nhật ký UAS</h1><p>Chấm điểm triệu chứng trong ngày (mỗi ngày ghi nhận 1 lần).</p>
     <SectionJumpBar
       allowToggleAll={false}
       badges={<span className="badge badge-in-progress tabular-nums">Ngày {activeToday}</span>}
@@ -158,7 +165,7 @@ export function PatientUasPage() {
         />
       : <><p>Chọn hồ sơ mề đay mạn đang theo dõi để ghi điểm hoặc tạo chu kỳ 7 ngày. Nếu chưa có hồ sơ phù hợp, liên hệ cơ sở y tế.</p>
         <RemoteTable title="Chọn hồ sơ để ghi UAS" path={`/patients/${encodeURIComponent(patientId)}/medical-records`} idField="ma_ho_so" columns={[
-          ['ma_ho_so', 'Hồ sơ'], ['loai_benh_an', 'CAP: cấp / MAN: mạn'], ['trang_thai', 'Trạng thái'],
+          ['ma_ho_so', 'Hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'],
         ]} renderDetails={(item) => ownRecord(item, patientId) && item.loai_benh_an === 'MAN' && activeRecord(item)
           ? <button type="button" onClick={() => setRecord(item)}>Chọn hồ sơ này để ghi UAS</button>
           : <p>Chỉ ghi điểm trên hồ sơ mề đay mạn còn đang theo dõi của bạn.</p>} /></>}
@@ -185,6 +192,7 @@ export function PatientUasPage() {
     </>}
     </div>
     <div id="puas-history" className="jump-section">
+      <UasTrendChart path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} />
       <RemoteTable title="Lịch sử điểm đã lưu" path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} idField="ma_nhat_ky_uas" columns={[
         ['ngay_cham_diem', 'Ngày'], ['diem_san_phu_hss', 'HSS · Sẩn phù'], ['diem_ngua_iss', 'ISS · Ngứa'], ['diem_uas_ngay', 'UAS ngày'], ['trang_thai_ngay', 'Trạng thái ngày'], ['trang_thai_dung_thuoc', 'Dùng thuốc'],
       ]} />
@@ -196,7 +204,6 @@ export function PatientUasPage() {
       </div>
       <UasCyclesTable path={`/patients/${encodeURIComponent(patientId)}/uas-cycles`} refreshKey={historyRevision} />
     </div>
-    <p>Nếu điểm hôm nay đã có trong lịch sử, không gửi lại. Sau lỗi kết nối, kiểm tra lịch sử trước khi tiếp tục. Hiện chưa hỗ trợ nhập bù, sửa điểm hoặc tổng hợp/lưu đánh giá tuần tự động.</p>
   </section>
 }
 export function UasCycleCreateForm({ record, patientId, activeDay = null, hasEligibleCycle = false, createdCycle = null, onCreated, reload, recovery }) {
@@ -411,6 +418,25 @@ export function DailyUasForm({
       >
         <option value="" disabled>Chọn điểm từ 0 đến 3</option>{[0, 1, 2, 3].map((score) => <option key={score} value={score}>{score}</option>)}
       </select></label>
+      <div className="uas-severity-cards" role="group" aria-label="Chọn nhanh mức độ sẩn phù HSS">
+        {[
+          ['0', '0 · Không có', 'Không có nốt sẩn phù'],
+          ['1', '1 · Nhẹ', 'Dưới 20 nốt / 24h'],
+          ['2', '2 · Trung bình', '20 – 50 nốt / 24h'],
+          ['3', '3 · Nhiều', 'Trên 50 nốt hoặc mảng lớn'],
+        ].map(([val, title, desc]) => (
+          <button
+            key={`hss-card-${val}`}
+            type="button"
+            aria-pressed={currentHss === val}
+            className={`uas-severity-card ${currentHss === val ? 'uas-severity-card--active' : ''}`}
+            onClick={() => setDraftScores({ hss: val, iss: currentIss, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
+          >
+            <strong>{title}</strong>
+            <small style={{ fontSize: '0.73rem', color: 'var(--dm-text-muted)' }}>{desc}</small>
+          </button>
+        ))}
+      </div>
       <label htmlFor={`${id}-iss`}>Điểm ngứa (ISS)<select
         id={`${id}-iss`}
         name="iss"
@@ -420,6 +446,25 @@ export function DailyUasForm({
       >
         <option value="" disabled>Chọn điểm từ 0 đến 3</option>{[0, 1, 2, 3].map((score) => <option key={score} value={score}>{score}</option>)}
       </select></label>
+      <div className="uas-severity-cards" role="group" aria-label="Chọn nhanh mức độ ngứa ISS">
+        {[
+          ['0', '0 · Không ngứa', 'Sinh hoạt hoàn toàn bình thường'],
+          ['1', '1 · Ngứa nhẹ', 'Có ngứa nhưng không gây khó chịu'],
+          ['2', '2 · Ngứa vừa', 'Khó chịu nhưng chưa mất ngủ'],
+          ['3', '3 · Ngứa nặng', 'Ảnh hưởng sinh hoạt và giấc ngủ'],
+        ].map(([val, title, desc]) => (
+          <button
+            key={`iss-card-${val}`}
+            type="button"
+            aria-pressed={currentIss === val}
+            className={`uas-severity-card ${currentIss === val ? 'uas-severity-card--active' : ''}`}
+            onClick={() => setDraftScores({ hss: currentHss, iss: val, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
+          >
+            <strong>{title}</strong>
+            <small style={{ fontSize: '0.73rem', color: 'var(--dm-text-muted)' }}>{desc}</small>
+          </button>
+        ))}
+      </div>
       <label htmlFor={`${id}-medication-status`}>Trạng thái dùng thuốc hôm nay (tùy chọn)<select
         id={`${id}-medication-status`}
         name="medication_status"

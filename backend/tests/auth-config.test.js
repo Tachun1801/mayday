@@ -16,7 +16,20 @@ test('authentication configuration requires a long secret and validates permissi
 
 test('patient signup role is opt-in and admin action names match the verified catalogue', () => {
   const config = readAuthConfig({ PATIENT_SIGNUP_ROLE_ID: '4' }, absent);
-  assert.equal(config.patientSignupRoleId, '4'); assert.deepEqual(config.actionPermissions['accounts.write'], ['manage_users_v2']);
+  assert.equal(config.patientSignupRoleId, '4');
+  assert.deepEqual(config.actionPermissions['accounts.write'], ['manage_users_v2']);
+  assert.deepEqual(config.actionPermissions['facilities.write'], ['manage_users_v2']);
+  assert.deepEqual(config.actionPermissions['facilities.read'], ['manage_clinical']);
+  const doctorActions = resolveAllowedActions(['manage_clinical', 'manage_medical_records'], config.actionPermissions);
+  assert.equal(doctorActions.includes('facilities.read'), true);
+  assert.equal(doctorActions.includes('facilities.write'), false);
+  assert.equal(doctorActions.includes('accounts.write'), false);
+  assert.equal(doctorActions.includes('permissions.write'), false);
+  const nurseActions = resolveAllowedActions(['manage_medical_records'], config.actionPermissions);
+  assert.equal(nurseActions.includes('patients.read'), true);
+  assert.equal(nurseActions.includes('records.read'), true);
+  assert.equal(nurseActions.includes('catalogs.write'), false);
+  assert.equal(nurseActions.includes('accounts.read'), false);
   assert.equal(readAuthConfig({}, absent).patientSignupRoleId, undefined);
   for (const value of ['0', '4;DROP', '9223372036854775808']) assert.throws(() => readAuthConfig({ PATIENT_SIGNUP_ROLE_ID: value }, absent), /PATIENT_SIGNUP_ROLE_ID/);
 });

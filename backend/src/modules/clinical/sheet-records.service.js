@@ -12,6 +12,7 @@ const { invalid, object, patientSearchFilters, listStatus, closeInput, removeInp
 const { genderOut } = require('./sheet-records.mapper');
 const { createFormsRepository, setActorContext } = require('../forms/forms.repository');
 const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { assertTreatingDoctorRole } = require('./record-access');
 
 const fail = (status, code, message) => new HttpError(status, code, message);
 const notFound = () => fail(404, '4001', 'Medical record not found');
@@ -98,6 +99,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       const isStaff = Boolean(auth?.staff_id);
       let patientId = input.patientId;
       if (isStaff) {
+        assertTreatingDoctorRole(auth);
         if (!patientId) throw fail(400, '2001', 'Missing patient_id');
       } else {
         const ownPatientId = auth?.patient_id ? String(auth.patient_id) : null;
@@ -192,6 +194,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
     },
 
     async accept(auth, rawId) {
+      assertTreatingDoctorRole(auth);
       const id = identifier(rawId), staffId = String(auth.staff_id);
       return tx(async (client) => {
         const record = await repository.lockRecord(client, id);
@@ -224,6 +227,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       const patientId = auth.patient_id ? String(auth.patient_id) : null;
       const actorPersonId = String(auth.person_id || auth.staff_id || auth.patient_id);
       const { status, instructions, reason } = closeInput(body, rules);
+      if (staffId) assertTreatingDoctorRole(auth);
       return tx(async (client) => {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();

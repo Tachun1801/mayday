@@ -7,6 +7,8 @@ function createNotificationsController(service) {
     async markAllRead(req, res) { ok(res, await service.markAllRead(req.auth, req.body)); },
     async markRead(req, res) { ok(res, await service.markRead(req.auth, req.params.id)); },
     async remove(req, res) { ok(res, await service.remove(req.auth, req.params.id)); },
+    async listDevices(req, res) { ok(res, await service.listDevices(req.auth)); },
+    async deactivateDevice(req, res) { ok(res, await service.deactivateDevice(req.auth, req.params.deviceId)); },
   };
 }
 

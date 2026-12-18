@@ -3,6 +3,7 @@ const { withTransaction } = require('../../database/transaction');
 const repository = require('./sheet-labs.repository');
 const { idValue, labCode, createLabRequestInput, catalogScope, cancelLabInput, linkResultInput } = require('./sheet-labs.validation');
 const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { assertTreatingDoctorRole } = require('./record-access');
 
 function mapDbError(error) {
   if (['40001', '40P01'].includes(error.code)) return new HttpError(409, '2003', 'Conflicting laboratory request data');
@@ -41,6 +42,7 @@ function createSheetLabService(pool) {
 
     async create(auth, body) {
       if (!auth?.staff_id) throw new HttpError(403, '3103', 'Doctor role required');
+      assertTreatingDoctorRole(auth);
       const staffId = String(auth.staff_id);
       const input = createLabRequestInput(body);
       if (!await repository.findRecord(db(), input.recordId)) throw new HttpError(404, '4001', 'Medical record not found');
@@ -89,6 +91,7 @@ function createSheetLabService(pool) {
 
     async cancelRequest(auth, rawId, body) {
       if (!auth?.staff_id) throw new HttpError(403, '3103', 'Doctor role required');
+      assertTreatingDoctorRole(auth);
       const staffId = String(auth.staff_id);
       const actorPersonId = String(auth.person_id || auth.staff_id);
       const { reason } = cancelLabInput(body);
@@ -106,6 +109,7 @@ function createSheetLabService(pool) {
 
     async cancelItem(auth, rawId, rawCode) {
       if (!auth?.staff_id) throw new HttpError(403, '3103', 'Doctor role required');
+      assertTreatingDoctorRole(auth);
       const staffId = String(auth.staff_id);
       const code = labCode(rawCode);
       try {
@@ -122,6 +126,7 @@ function createSheetLabService(pool) {
 
     async linkResult(auth, rawId, body) {
       if (!auth?.staff_id) throw new HttpError(403, '3103', 'Doctor role required');
+      assertTreatingDoctorRole(auth);
       const staffId = String(auth.staff_id);
       const { resultId, codes } = linkResultInput(body);
       try {

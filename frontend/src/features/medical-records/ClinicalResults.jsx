@@ -3,6 +3,7 @@ import { DataTable, FieldDetails, RemoteTable } from '../../shared/ui/DataView.j
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useSession } from '../auth/context.js'
+import { formatTreatmentStepLabel } from '../../shared/ui/clinical-labels.js'
 import { labFields, medicationColumns, prescriptionFields } from './clinical-details.js'
 
 export function PrescriptionCancelAction({ recordPath, item, onCancelled = null, recovery = null }) {
@@ -73,6 +74,15 @@ export function PrescriptionDetails({ item, recordPath = '', canCancel = false, 
       />
     )}
     <h3>Thuốc trong đơn {item.ma_don_thuoc}</h3>
+    {Array.isArray(item.items) && item.items.some((m) => m?.ma_ke_hoach_dieu_tri) && (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.45rem' }}>
+        {[...new Set(item.items.map((m) => m?.ma_ke_hoach_dieu_tri).filter(Boolean))].map((code) => (
+          <span key={code} className="emr-metric-pill emr-metric-pill--info">
+            {formatTreatmentStepLabel(code)}
+          </span>
+        ))}
+      </div>
+    )}
     {!Array.isArray(item.items) ? <p role="alert">Phản hồi thiếu danh sách thuốc của đơn.</p>
       : item.items.length === 0 ? <p>Đơn chưa có chi tiết thuốc.</p>
         : <DataTable items={item.items} columns={medicationColumns} idField="ma_chi_tiet_don_thuoc" title={`Thuốc trong đơn ${item.ma_don_thuoc}`} />}

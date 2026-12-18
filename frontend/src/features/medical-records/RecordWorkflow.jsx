@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { requestApi } from '../../shared/api/business.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useSession } from '../auth/context.js'
-import { hasAllowedAction } from '../auth/session.js'
+import { canActAsTreatingDoctor } from '../auth/session.js'
 import { nextRecordAction, validateStatusResponse } from './record-workflow.js'
 
 const VALID_RECORD_STATUSES = new Set(['draft', 'in_progress', 'completed', 'cancelled'])
@@ -43,7 +43,7 @@ export function RecordWorkflow({ record, onChanged }) {
   const action = nextRecordAction(record.trang_thai)
   if (record.trang_thai === 'completed') return <p role="status">Hồ sơ đã hoàn tất.</p>
   if (record.trang_thai === 'cancelled') return <p role="status">Hồ sơ đã hủy.</p>
-  if (!action || !session?.user.staff_id || !hasAllowedAction(session.user, 'records.write') || record.assigned_to_current_doctor === false) return null
+  if (!action || !canActAsTreatingDoctor(session?.user) || record.assigned_to_current_doctor === false) return null
   const isBusy = pending || latch.inFlight
   const requiresReload = latch.locked
 
@@ -137,7 +137,6 @@ export function RecordWorkflow({ record, onChanged }) {
 
   return <form className="record-workflow" onSubmit={submit} aria-busy={isBusy}>
     <h2>Xử lý hồ sơ</h2>
-    <p>Chỉ bác sĩ được phân công được chuyển trạng thái. Hồ sơ hoàn tất không thể chuyển ngược bằng thao tác này.</p>
     {error && <p role="alert" className="error">{error}</p>}
     {requiresReload && !error && (
       <p role="status">

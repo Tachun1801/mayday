@@ -70,6 +70,47 @@ function createNotificationsRepository(pool) {
       );
       return rows[0]?.deleted === true;
     },
+
+    async listActiveDevices(accountId) {
+      const { rows } = await pool.query(
+        `SELECT ma_thiet_bi::text AS device_id,
+           ma_ung_dung AS app_code,
+           nha_cung_cap AS provider,
+           nen_tang AS platform,
+           ma_phien_dang_nhap::text AS session_id,
+           token,
+           du_lieu_bo_sung AS metadata
+         FROM public.v_thietbinhanthongbao_hieu_luc
+         WHERE ma_tai_khoan = $1::bigint
+         ORDER BY ma_thiet_bi DESC`,
+        [accountId],
+      );
+      return rows;
+    },
+
+    async findActiveDeviceOwner(deviceId) {
+      const { rows } = await pool.query(
+        `SELECT ma_tai_khoan::text AS account_id
+         FROM public.thietbinhanthongbao
+         WHERE ma_thiet_bi = $1::bigint AND thoi_diem_vo_hieu IS NULL`,
+        [deviceId],
+      );
+      return rows[0] || null;
+    },
+
+    async deactivateDevice(deviceId, accountId) {
+      const { rowCount } = await pool.query(
+        `UPDATE public.thietbinhanthongbao
+         SET thoi_diem_vo_hieu = GREATEST(CURRENT_TIMESTAMP, thoi_diem_tao),
+             ly_do_vo_hieu = 'NGUOI_DUNG_TAT',
+             thoi_diem_cap_nhat = GREATEST(CURRENT_TIMESTAMP, thoi_diem_tao)
+         WHERE ma_thiet_bi = $1::bigint
+           AND ma_tai_khoan = $2::bigint
+           AND thoi_diem_vo_hieu IS NULL`,
+        [deviceId, accountId],
+      );
+      return rowCount > 0;
+    },
   };
 }
 

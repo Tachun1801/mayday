@@ -5,6 +5,7 @@ import { useId, useState } from 'react'
 import { useResource } from '../../shared/use-resource.js'
 import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
+import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
 import { editorFields } from './editor-fields.js'
 
 export function FixedFields({ table, initial = {}, prefix = '' }) {
@@ -14,7 +15,7 @@ export function FixedFields({ table, initial = {}, prefix = '' }) {
     return <label key={field} htmlFor={inputId}>{rule.label}
       {rule.options || rule.type === 'boolean'
         ? <select id={inputId} name={name} defaultValue={value}><option value="">Chưa ghi nhận</option>
-          {(rule.options || ['true', 'false']).map((option) => <option key={option} value={option}>{rule.type === 'boolean' ? option === 'true' ? 'Có' : 'Không' : option}</option>)}
+          {(rule.options || ['true', 'false']).map((option) => <option key={option} value={option}>{rule.type === 'boolean' ? option === 'true' ? 'Có' : 'Không' : formatEnumDisplay(field, option)}</option>)}
         </select>
         : rule.type === 'text'
           ? <textarea id={inputId} name={name} defaultValue={value} maxLength={rule.maxLength || 8000} rows={2} />

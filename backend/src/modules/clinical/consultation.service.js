@@ -12,6 +12,7 @@ const {
   validateCreateConsultation,
   validatePatchConsultation,
 } = require('./consultation.validation');
+const { assertTreatingDoctorRole } = require('./record-access');
 
 function requirePatientId(principal) {
   if (!principal?.patient_id) throw new HttpError(403, '3101', 'Permission denied');
@@ -74,6 +75,7 @@ function createConsultationService(ports) {
 
     async accept(principal, id, body) {
       const staffId = requireStaffId(principal);
+      assertTreatingDoctorRole(principal);
       const recordId = identifier(id);
       const { visit } = validateAcceptConsultation(body);
       return uow.run(async ({ records, staff, visits }) => {

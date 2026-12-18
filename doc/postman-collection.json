@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "DrMayDay API Collection",
-    "description": "Live /health and /api/v1/* collection aligned with PostgreSQL 62-table / 671-column baseline, Slide 1–11 Google Sheet contracts, and backend/src/app/app.js (updated 2026-12-16).",
+    "description": "Live /health and /api/v1/* collection aligned with PostgreSQL 62-table / 671-column / 6-view baseline, Slide 1–11 Google Sheet contracts, Doctor EMR Workstation, Clinical & Branch Analytics, Live OpenAPI Explorer, Self-Service Sessions/Devices, Role Session Policy & Smart Portal (updated 2026-12-18).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -56,6 +56,22 @@
     {
       "key": "form_id",
       "value": "1"
+    },
+    {
+      "key": "attachment_id",
+      "value": "1"
+    },
+    {
+      "key": "session_id",
+      "value": "1"
+    },
+    {
+      "key": "device_id",
+      "value": "1"
+    },
+    {
+      "key": "role_id",
+      "value": "4"
     }
   ],
   "item": [
@@ -77,6 +93,30 @@
               ]
             },
             "description": "Liveness check"
+          }
+        },
+        {
+          "name": "GET /api/v1/openapi.json",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/openapi.json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "openapi.json"
+              ]
+            },
+            "description": "Staff-authenticated OpenAPI 3.0 live summary and paths map"
           }
         }
       ]
@@ -581,6 +621,57 @@
               ]
             },
             "description": "Stream user avatar image bytes by person ID"
+          }
+        },
+        {
+          "name": "GET /api/v1/auth/sessions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "sessions"
+              ]
+            },
+            "description": "List own active login sessions with is_current badge"
+          }
+        },
+        {
+          "name": "DELETE /api/v1/auth/sessions/{{session_id}}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/sessions/{{session_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "sessions",
+                "{{session_id}}"
+              ]
+            },
+            "description": "Self-service revoke own login session (MAT_THIET_BI)"
           }
         }
       ]
@@ -1371,6 +1462,41 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"branch_id\": \"1\",\n  \"department_id\": \"2\",\n  \"room_id\": \"5\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/roles/{{role_id}}/session-policy",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/roles/{{role_id}}/session-policy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "roles",
+                "{{role_id}}",
+                "session-policy"
+              ]
+            },
+            "description": "Update role refresh_ttl_days and absolute_ttl_days (1..365)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_ttl_days\": 14,\n  \"absolute_ttl_days\": 30\n}"
             }
           }
         }
@@ -5541,6 +5667,57 @@
             },
             "description": "Slide 10: delete own notification"
           }
+        },
+        {
+          "name": "GET /api/v1/notifications/devices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "devices"
+              ]
+            },
+            "description": "List active push notification devices with masked token_preview"
+          }
+        },
+        {
+          "name": "DELETE /api/v1/notifications/devices/{{device_id}}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/devices/{{device_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "devices",
+                "{{device_id}}"
+              ]
+            },
+            "description": "Deactivate own push notification device (NGUOI_DUNG_TAT)"
+          }
         }
       ]
     },
@@ -6044,6 +6221,286 @@
                 }
               ]
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Doctor EMR Workstation & Smart Portal",
+      "item": [
+        {
+          "name": "GET /api/v1/doctor/worklist",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/doctor/worklist?status=all&page=1&limit=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "doctor",
+                "worklist"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "all"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "30"
+                }
+              ]
+            },
+            "description": "Doctor EMR worklist rail (all | pending | draft | in_progress | completed)"
+          }
+        },
+        {
+          "name": "GET /api/v1/workspace/counters",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/workspace/counters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workspace",
+                "counters"
+              ]
+            },
+            "description": "Live navigation badge counters and staff assignment"
+          }
+        },
+        {
+          "name": "GET /api/v1/workspace/search",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/workspace/search?q=Nguyen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workspace",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Nguyen"
+                }
+              ]
+            },
+            "description": "Ctrl+K omnisearch across doctor-assigned patients and accessible records"
+          }
+        },
+        {
+          "name": "GET /api/v1/medical-records/{{record_id}}/workspace",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/{{record_id}}/workspace",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                "{{record_id}}",
+                "workspace"
+              ]
+            },
+            "description": "Aggregated READ ONLY clinical workspace snapshot with sub-capability gating and timeline"
+          }
+        },
+        {
+          "name": "PATCH /api/v1/medical-records/{{record_id}}/workspace",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/{{record_id}}/workspace",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                "{{record_id}}",
+                "workspace"
+              ]
+            },
+            "description": "Atomic multi-section clinical EMR save on an open assigned medical record",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visit_id\": \"{{visit_id}}\",\n  \"record\": {\n    \"detail\": {\n      \"chan_doan_chinh\": \"CSU\"\n    }\n  },\n  \"visit\": {\n    \"visit\": {\n      \"tom_tat_buoi_kham\": \"Mày đay mạn tính tự phát đáp ứng tốt với kháng Histamin H1 thế hệ 2 liều chuẩn.\",\n      \"dan_do\": \"Uống thuốc đều hằng ngày và ghi nhật ký UAS7 trước tái khám.\"\n    }\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{{record_id}}/remind-diary",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/{{record_id}}/remind-diary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                "{{record_id}}",
+                "remind-diary"
+              ]
+            },
+            "description": "Send NHAC_NHAT_KY diary reminder notification to patient",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"UAS7\",\n  \"note\": \"Vui lòng ghi nhật ký UAS7 hằng ngày trước lịch tái khám.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/medical-records/{{record_id}}/attachments/{{attachment_id}}/ai-analyze",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medical-records/{{record_id}}/attachments/{{attachment_id}}/ai-analyze",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medical-records",
+                "{{record_id}}",
+                "attachments",
+                "{{attachment_id}}",
+                "ai-analyze"
+              ]
+            },
+            "description": "1-click server-side AI lesion analysis on an existing private record attachment",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itch_severity\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/patient-portal/dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patient-portal/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patient-portal",
+                "dashboard"
+              ]
+            },
+            "description": "Patient Today Dashboard summary (today UAS7/AAS status, cycle, follow-ups & stop-medication warnings)"
+          }
+        },
+        {
+          "name": "GET /api/v1/analytics/overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "analytics",
+                "overview"
+              ]
+            },
+            "description": "Strictly READ ONLY clinical cohort & branch operational analytics overview"
           }
         }
       ]

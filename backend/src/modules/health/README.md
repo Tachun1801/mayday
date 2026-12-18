@@ -1,3 +1,4 @@
-# Health
+# Health & Live OpenAPI Metadata
 
-`health.routes.js` khai báo GET; `health.controller.js` trả status ok. App mount tại `/health`. Đây là liveness HTTP công khai, không có bảng DB, quyền y tế hoặc dependency dịch vụ ngoài. Không cần service/repository vì chưa có nghiệp vụ. Kiểm thử ở backend/tests/foundation.test.js; không biểu thị readiness DB.
+- `health.routes.js` & `health.controller.js`: khai báo `GET /health` trả `{ status: 'ok' }` công khai cho liveness HTTP (không truy vấn DB, không biểu thị readiness DB; kiểm thử ở `backend/tests/foundation.test.js`).
+- `openapi.routes.js`: khai báo `GET /api/v1/openapi.json` (Bearer, chỉ nhân viên `req.auth.staff_id`) đọc và cache theo `mtimeMs` tài liệu hợp đồng `doc/openapi.json`, trả `{ info, total_paths, tags_summary, paths }` phục vụ trình tra cứu trực tiếp trên trang `/system`.

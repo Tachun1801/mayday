@@ -1,6 +1,7 @@
 const express = require('express');
 const { HttpError } = require('../../shared/errors');
 const { createMediaService } = require('./media.service');
+const { createAttachmentAiService } = require('../integrations/attachment-ai.service');
 const { createCapacity } = require('./capacity');
 const { MAX_IMAGE_BYTES, types } = require('./media.validation');
 function paging(query) {
@@ -16,8 +17,9 @@ function decodeHeaderValue(raw) {
     return raw;
   }
 }
-function createMediaRouter({ pool, mediaStorage, authenticate, authorize, capacity }) {
+function createMediaRouter({ pool, mediaStorage, aiConfig = null, authenticate, authorize, capacity }) {
   const router = express.Router({ mergeParams: true }), service = createMediaService(pool, mediaStorage);
+  const aiService = createAttachmentAiService({ pool, mediaStorage, aiConfig });
   const raw = express.raw({ type: Object.keys(types), limit: MAX_IMAGE_BYTES, inflate: false });
   const limiter = capacity ?? createCapacity(), leaseKey = limiter.leaseKey;
   const capacityGuard = limiter.middleware;
@@ -36,6 +38,7 @@ function createMediaRouter({ pool, mediaStorage, authenticate, authorize, capaci
       const meta = {
         category: decodeHeaderValue(req.get('x-file-category')),
         description: decodeHeaderValue(req.get('x-file-description')),
+        blurScore: req.get('x-file-blur-score'),
       };
       const data = await service.upload(req.auth, req.params.id, req.body, req.get('content-type').split(';')[0].trim(), req.get('x-file-name'), meta);
       res.status(201).json({ code: '1000', message: 'OK', data });
@@ -52,6 +55,27 @@ function createMediaRouter({ pool, mediaStorage, authenticate, authorize, capaci
       res.set('Content-Disposition', 'inline');
       res.send(result.buffer);
     } finally { lease.running = false; if (lease.finished) lease.release(); }
+  });
+  router.post('/:attachmentId/ai-analyze', authorize('records.read'), authorize('media.read'), capacityGuard, async (req, res, next) => {
+    const lease = req[leaseKey]; lease.running = true;
+    try {
+      const result = await aiService.analyzeAttachment(req.auth, req.params.id, req.params.attachmentId, req.body);
+      if (result.kind === 'image') {
+        res.set('Content-Type', result.mime);
+        res.set('Cache-Control', 'private, no-store');
+        res.set('X-Content-Type-Options', 'nosniff');
+        res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+        res.set('Content-Disposition', 'inline');
+        res.send(result.buffer);
+        return;
+      }
+      res.json({ code: '1000', message: 'OK', data: result.data });
+    } catch (error) {
+      next(error);
+    } finally {
+      lease.running = false;
+      if (lease.finished) lease.release();
+    }
   });
   return router;
 }

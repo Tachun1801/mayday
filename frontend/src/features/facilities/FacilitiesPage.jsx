@@ -381,11 +381,13 @@ function AdminRoomsSection({ refreshKey, departmentsRefreshKey = 0, reload, reco
 
 export function FacilitiesPage() {
   const { session } = useSession()
-  const isAdmin = hasAllowedAction(session?.user, 'accounts.read')
+  const isAdmin = hasAllowedAction(session?.user, 'accounts.read') || hasAllowedAction(session?.user, 'accounts.write')
+  const canFacilityRead = hasAllowedAction(session?.user, 'facilities.read')
   const canFacilityWrite = hasAllowedAction(session?.user, 'facilities.write')
   const [branchesRevision, setBranchesRevision] = useState(0)
   const [departmentsRevision, setDepartmentsRevision] = useState(0)
   const [roomsRevision, setRoomsRevision] = useState(0)
+  const [activeSection, setActiveSection] = useState('fac-branches')
   const recovery = useMutationRecovery('facilities')
   const branchLatch = recovery.forKey('facility:create-branch')
   const deptLatch = recovery.forKey('facility:create-department')
@@ -393,37 +395,57 @@ export function FacilitiesPage() {
   const reloadBranches = () => setBranchesRevision((value) => value + 1)
   const reloadDepartments = () => setDepartmentsRevision((value) => value + 1)
   const reloadRooms = () => setRoomsRevision((value) => value + 1)
+  if (!isAdmin && !canFacilityRead) {
+    return (
+      <section>
+        <h1>Cơ sở y tế</h1>
+        <p role="alert">Bạn không có quyền xem danh mục cơ sở y tế.</p>
+      </section>
+    )
+  }
+  const hasBranchRowActions = Boolean(canFacilityWrite || hasAllowedAction(session?.user, 'accounts.write'))
+  const hideTab = (id) => activeSection !== '__all__' && activeSection !== id
   return <section><h1>Cơ sở y tế</h1>
+    {!isAdmin && !canFacilityWrite && (
+      <p role="status">Chế độ tra cứu danh bạ cơ sở y tế.</p>
+    )}
     <SectionJumpBar
-      allowToggleAll={Boolean(hasAllowedAction(session?.user, 'accounts.write') || canFacilityWrite)}
+      tabbed
+      defaultSectionId="fac-branches"
+      activeId={activeSection}
+      onSelect={setActiveSection}
+      allowToggleAll={hasBranchRowActions}
       sections={[
         { id: 'fac-branches', label: 'Chi nhánh' },
         { id: 'fac-depts', label: 'Khoa/phòng' },
         { id: 'fac-rooms', label: 'Phòng khám' },
       ]}
     />
-    <BranchCreateForm reload={reloadBranches} recovery={branchLatch} />
     {isAdmin ? <>
-      <div id="fac-branches" className="jump-section"><AdminBranchesSection refreshKey={branchesRevision} reload={reloadBranches} /></div>
-      <div id="fac-depts" className="jump-section"><AdminDepartmentsSection refreshKey={departmentsRevision} reload={reloadDepartments} recovery={deptLatch} /></div>
-      <div id="fac-rooms" className="jump-section"><AdminRoomsSection refreshKey={roomsRevision} departmentsRefreshKey={departmentsRevision} reload={reloadRooms} recovery={roomLatch} /></div>
+      <div id="fac-branches" className="jump-section" hidden={hideTab('fac-branches')}>
+        <BranchCreateForm reload={reloadBranches} recovery={branchLatch} />
+        <AdminBranchesSection refreshKey={branchesRevision} reload={reloadBranches} />
+      </div>
+      <div id="fac-depts" className="jump-section" hidden={hideTab('fac-depts')}><AdminDepartmentsSection refreshKey={departmentsRevision} reload={reloadDepartments} recovery={deptLatch} /></div>
+      <div id="fac-rooms" className="jump-section" hidden={hideTab('fac-rooms')}><AdminRoomsSection refreshKey={roomsRevision} departmentsRefreshKey={departmentsRevision} reload={reloadRooms} recovery={roomLatch} /></div>
     </> : <>
-      <div id="fac-branches" className="jump-section">
+      <div id="fac-branches" className="jump-section" hidden={hideTab('fac-branches')}>
+        <BranchCreateForm reload={reloadBranches} recovery={branchLatch} />
         <RemoteTable title="Chi nhánh" path="/facilities/branches" refreshKey={branchesRevision} idField="ma_chi_nhanh" columns={[
           ['ma_chi_nhanh', 'Mã'], ['ten_chi_nhanh', 'Chi nhánh'], ['dia_chi', 'Địa chỉ'], ['so_dien_thoai', 'Điện thoại'],
-        ]} renderDetails={(initial) => <>{canFacilityWrite && <CatalogForm kind="branches" id={initial.ma_chi_nhanh} initial={initial} reload={reloadBranches} />}<FacilityDeleteAction kind="branches" id={initial.ma_chi_nhanh} label="chi nhánh" onDeleted={reloadBranches} /></>} />
+        ]} renderDetails={hasBranchRowActions ? ((initial) => <>{canFacilityWrite && <CatalogForm kind="branches" id={initial.ma_chi_nhanh} initial={initial} reload={reloadBranches} />}<FacilityDeleteAction kind="branches" id={initial.ma_chi_nhanh} label="chi nhánh" onDeleted={reloadBranches} /></>) : undefined} />
       </div>
-      <div id="fac-depts" className="jump-section">
+      <div id="fac-depts" className="jump-section" hidden={hideTab('fac-depts')}>
         {canFacilityWrite && <CatalogForm kind="departments" reload={reloadDepartments} recovery={deptLatch} />}
         <RemoteTable title="Khoa/phòng" path="/facilities/departments" refreshKey={departmentsRevision} idField="ma_khoa_phong" columns={[
           ['ma_khoa_phong', 'Mã'], ['ten_khoa_phong', 'Khoa/phòng'], ['loai_khoa', 'Loại'], ['ma_chi_nhanh', 'Mã chi nhánh'],
-        ]} renderDetails={(initial) => <>{canFacilityWrite && <CatalogForm kind="departments" id={initial.ma_khoa_phong} initial={initial} reload={reloadDepartments} />}<FacilityDeleteAction kind="departments" id={initial.ma_khoa_phong} label="khoa/phòng" onDeleted={reloadDepartments} /></>} />
+        ]} renderDetails={hasBranchRowActions ? ((initial) => <>{canFacilityWrite && <CatalogForm kind="departments" id={initial.ma_khoa_phong} initial={initial} reload={reloadDepartments} />}<FacilityDeleteAction kind="departments" id={initial.ma_khoa_phong} label="khoa/phòng" onDeleted={reloadDepartments} /></>) : undefined} />
       </div>
-      <div id="fac-rooms" className="jump-section">
+      <div id="fac-rooms" className="jump-section" hidden={hideTab('fac-rooms')}>
         {canFacilityWrite && <CatalogForm kind="rooms" reload={reloadRooms} recovery={roomLatch} />}
         <RemoteTable title="Phòng khám" path="/facilities/rooms" refreshKey={roomsRevision} idField="ma_phong_kham" columns={[
           ['ma_phong_kham', 'Mã'], ['ten_phong_kham', 'Phòng khám'], ['ten_khoa_phong', 'Khoa trực thuộc'], ['ma_khoa_phong', 'Mã khoa'], ['ma_chi_nhanh', 'Mã chi nhánh'],
-        ]} renderDetails={(initial) => <>{canFacilityWrite && <CatalogForm kind="rooms" id={initial.ma_phong_kham} initial={initial} reload={reloadRooms} />}<FacilityDeleteAction kind="rooms" id={initial.ma_phong_kham} label="phòng khám" onDeleted={reloadRooms} /></>} />
+        ]} renderDetails={hasBranchRowActions ? ((initial) => <>{canFacilityWrite && <CatalogForm kind="rooms" id={initial.ma_phong_kham} initial={initial} reload={reloadRooms} />}<FacilityDeleteAction kind="rooms" id={initial.ma_phong_kham} label="phòng khám" onDeleted={reloadRooms} /></>) : undefined} />
       </div>
     </>}
   </section>

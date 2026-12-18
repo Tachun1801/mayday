@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
 import { useSession } from '../auth/context.js'
 import { isSessionActive, hasAllowedAction, sessionHome } from '../auth/session.js'
 import { useResource } from '../../shared/use-resource.js'
+import { useWorkspaceCounters } from '../../shared/use-workspace-counters.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { FieldDetails, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
 import { AppIcon } from '../../shared/ui/icons.jsx'
@@ -18,39 +19,33 @@ import { MediaPanel } from '../media/MediaPanel.jsx'
 import { PatientConsultationPage, PatientSelfReportSection } from './PatientConsultationPage.jsx'
 import { PatientLesions } from './PatientLesions.jsx'
 import { PatientScreeningPage } from './PatientScreeningPage.jsx'
+import { PatientCarePrintSheet } from './PatientCarePrintSheet.jsx'
 import { activeRecord, ownRecord, recordStatus } from './portal.js'
 
-export function PatientWorkspace() {
+export function PatientWorkspace({ countersOverride = null }) {
   const { session, signOut } = useSession()
   const [menuOpen, setMenuOpen] = useState(false)
+  const activePatient = isSessionActive(session) && Boolean(session?.user?.patient_id)
+  const counters = useWorkspaceCounters(countersOverride, { enabled: activePatient })
   if (!isSessionActive(session)) return <Navigate to="/login" replace />
   if (!session.user.patient_id) return <Navigate to={sessionHome(session.user)} replace />
   return (
     <div className="workspace patient-workspace">
-      <aside>
-        <div className="sidebar-top">
-          <div className="brand-row">
-            <Link className="brand" to="/portal" onClick={() => setMenuOpen(false)}>
-              <span className="brand-mark"><AppIcon name="brand" size={18} /></span>
-              <span>DrMayDay</span>
-            </Link>
-            <button
-              type="button"
-              className="secondary mobile-menu-toggle"
-              aria-expanded={menuOpen}
-              aria-controls="patient-sidebar-drawer"
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              {menuOpen ? 'Đóng menu' : 'Menu'}
-            </button>
-          </div>
-          <div className="user-badge-card user-badge-with-avatar">
-            <UserAvatarBadge fullName={session.user.full_name} hasAvatar={Boolean(session.user.has_avatar)} token={session.token} revision={session.user.avatar_revision || 0} />
-            <div>
-              <p className="eyebrow">Góc sức khỏe của bạn</p>
-              <p className="user-badge-name">{session.user.full_name}</p>
-            </div>
-          </div>
+      <aside className="workspace-topbar">
+        <div className="brand-row">
+          <Link className="brand" to="/portal" onClick={() => setMenuOpen(false)}>
+            <span className="brand-mark"><AppIcon name="brand" size={18} /></span>
+            <span>DrMayDay</span>
+          </Link>
+          <button
+            type="button"
+            className="secondary mobile-menu-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="patient-sidebar-drawer"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? 'Đóng menu' : 'Menu'}
+          </button>
         </div>
         <div id="patient-sidebar-drawer" className={`sidebar-drawer ${menuOpen ? 'is-open' : ''}`} onClick={(event) => { if (event.target.closest('a')) setMenuOpen(false) }}>
           <nav aria-label="Điều hướng bệnh nhân">
@@ -61,14 +56,30 @@ export function PatientWorkspace() {
             <NavLink to="/portal/uas"><AppIcon name="uas" />Nhật ký UAS</NavLink>
             <NavLink to="/portal/screening"><AppIcon name="alert" />Sàng lọc báo động đỏ</NavLink>
             <span className="nav-group-title">Cá nhân</span>
-            <NavLink to="/portal/notifications"><AppIcon name="notifications" />Thông báo</NavLink>
+            <NavLink to="/portal/notifications">
+              <AppIcon name="notifications" />
+              Thông báo
+              {counters.unread_notifications > 0 && (
+                <span className="nav-count-badge">{counters.unread_notifications}</span>
+              )}
+            </NavLink>
             <NavLink to="/portal/profile"><AppIcon name="profile" />Tài khoản của tôi</NavLink>
           </nav>
           <div className="sidebar-footer">
+            <div className="user-badge-card user-badge-with-avatar">
+              <UserAvatarBadge fullName={session.user.full_name} hasAvatar={Boolean(session.user.has_avatar)} token={session.token} revision={session.user.avatar_revision || 0} />
+              <div className="user-badge-meta">
+                <p className="eyebrow">Góc sức khỏe của bạn</p>
+                <p className="user-badge-name">{session.user.full_name}</p>
+              </div>
+            </div>
             {session.user.staff_id && (
-              <p><Link className="workspace-switch-link" to="/patients"><AppIcon name="switch" size={16} />Chuyển sang khu vực nhân viên</Link></p>
+              <Link className="workspace-switch-link" to="/patients" title="Chuyển sang khu vực nhân viên">
+                <AppIcon name="switch" size={16} />
+                <span>Chuyển sang khu vực nhân viên</span>
+              </Link>
             )}
-            <button type="button" className="secondary" onClick={signOut}>Đăng xuất</button>
+            <button type="button" className="secondary topbar-logout-btn" onClick={signOut}>Đăng xuất</button>
           </div>
         </div>
       </aside>
@@ -77,10 +88,99 @@ export function PatientWorkspace() {
   )
 }
 
+export function PatientTodayDashboard({ dashboard }) {
+  if (!dashboard || typeof dashboard.today !== 'string') return null
+  const uas = dashboard.uas_today || {}
+  const cycle = uas.active_cycle || null
+  const nextFollowUp = Array.isArray(dashboard.upcoming_follow_ups) ? dashboard.upcoming_follow_ups[0] : null
+  const uasHref = dashboard.active_man_record_id
+    ? `/portal/uas?record=${encodeURIComponent(dashboard.active_man_record_id)}`
+    : '/portal/uas'
+
+  return (
+    <div className="portal-today-grid" aria-label="Bảng theo dõi sức khỏe hôm nay">
+      <article className="emr-card" style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+          <strong>Nhật ký mề đay hôm nay ({dashboard.today})</strong>
+          <span className={`emr-metric-pill ${uas.scored_today ? 'emr-metric-pill--ok' : 'emr-metric-pill--warn'}`}>
+            {uas.scored_today ? `Đã ghi (${uas.entry?.diem_uas_ngay ?? 0}/6)` : 'Chưa chấm điểm'}
+          </span>
+        </div>
+        {cycle ? (
+          <div>
+            <small style={{ color: 'var(--dm-text-muted)' }}>
+              Chu kỳ 7 ngày #{cycle.cycle_id} ({cycle.ngay_bat_dau} → {cycle.ngay_ket_thuc}) · Đã ghi {cycle.days_recorded}/7 ngày
+            </small>
+            <div className="uas-cycle-dots" aria-label={`Tiến độ chu kỳ ${cycle.days_recorded} trên 7 ngày`}>
+              {Array.from({ length: 7 }, (_, i) => (
+                <span
+                  key={i}
+                  className={`uas-cycle-dot ${i < cycle.days_recorded ? 'uas-cycle-dot--filled' : ''}`}
+                >
+                  {i + 1}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p style={{ fontSize: '0.83rem', margin: '0.3rem 0 0' }}>
+            {dashboard.active_man_record_id
+              ? `Hồ sơ mề đay mạn đang theo dõi: #${dashboard.active_man_record_id}.`
+              : 'Ghi nhận triệu chứng hằng ngày khi bạn có hồ sơ mề đay mạn.'}
+          </p>
+        )}
+        {!uas.scored_today && (
+          <div style={{ marginTop: '0.65rem' }}>
+            <Link className="button-link" to={uasHref}>Ghi điểm UAS hôm nay →</Link>
+          </div>
+        )}
+      </article>
+
+      <article className="emr-card" style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+          <strong>Lịch hẹn tái khám sắp tới</strong>
+          {nextFollowUp && nextFollowUp.days_until != null && (
+            <span className="emr-metric-pill emr-metric-pill--info">
+              {nextFollowUp.days_until === 0 ? 'Hôm nay' : `Còn ${nextFollowUp.days_until} ngày`}
+            </span>
+          )}
+        </div>
+        {nextFollowUp ? (
+          <div style={{ fontSize: '0.85rem' }}>
+            <div>
+              Ngày hẹn: <strong className="tabular-nums">{nextFollowUp.ngay_hen_tai_kham}</strong>
+              {nextFollowUp.doctor_name ? ` · ${nextFollowUp.doctor_name}` : ''} (Hồ sơ #{nextFollowUp.record_id})
+            </div>
+            {Array.isArray(nextFollowUp.stop_instructions) && nextFollowUp.stop_instructions.length > 0 && (
+              <div className="emr-alert emr-alert--warn" style={{ marginTop: '0.5rem', marginBottom: 0, padding: '0.5rem 0.7rem' }} role="status">
+                <strong>⚠ Lưu ý ngừng thuốc trước tái khám / xét nghiệm:</strong>
+                <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1.1rem' }}>
+                  {nextFollowUp.stop_instructions.map((s, idx) => (
+                    <li key={idx}>
+                      <strong>{s.thuoc_can_ngung}</strong>
+                      {s.thoi_gian_ngung_ngay != null ? ` — ngừng trước ${s.thoi_gian_ngung_ngay} ngày` : ''}
+                      {s.ngung_tu_ngay ? ` (từ ${s.ngung_tu_ngay})` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p style={{ fontSize: '0.83rem', margin: '0.3rem 0 0', color: 'var(--dm-text-muted)' }}>
+            Hiện chưa có lịch hẹn tái khám mới được đặt trên hồ sơ của bạn.
+          </p>
+        )}
+      </article>
+    </div>
+  )
+}
+
 export function PatientHome() {
   const { session } = useSession()
+  const dashState = useResource('/patient-portal/dashboard', { enabled: Boolean(session?.user?.patient_id) })
   return <section className="patient-home"><p className="eyebrow">DrMayDay · Chăm sóc cùng bạn</p><h1>Xin chào, {session.user.full_name}</h1>
-    <p>Theo dõi hồ sơ và ghi nhận triệu chứng hằng ngày để chuẩn bị tốt nhất cho lần trao đổi tiếp theo với bác sĩ.</p>
+    <PatientTodayDashboard dashboard={dashState.data} />
     <div className="portal-cards">
       <Link to="/portal/consultations/new">
         <div>
@@ -131,7 +231,6 @@ export function PatientHome() {
         <span className="portal-cta">Mở tài khoản →</span>
       </Link>
     </div>
-    <p>Bạn có thể gửi khai báo trực tuyến để vào hàng đợi bác sĩ tiếp nhận, hoặc cung cấp tên đăng nhập cùng số điện thoại khi đến cơ sở y tế.</p>
   </section>
 }
 
@@ -148,16 +247,19 @@ export function PatientRecords() {
       </div>
     </div>
     <h1>Hồ sơ của tôi</h1>
-    <p>Chỉ hiển thị hồ sơ thuộc tài khoản bệnh nhân của bạn. Thông tin khám và đơn thuốc do cơ sở y tế ghi nhận.</p>
     <RemoteTable path={`/patients/${encodeURIComponent(session.user.patient_id)}/medical-records`} idField="ma_ho_so" detailBase="/portal/records" title="Danh sách hồ sơ" columns={[
-      ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại CAP: cấp / MAN: mạn'], ['trang_thai', 'Trạng thái'], ['has_visit', 'Đã có bác sĩ nhận'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
+      ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['has_visit', 'Đã có bác sĩ nhận'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
     ]} />
   </section>
 }
 
 export function PatientRecordPage() {
   const { id } = useParams()
-  return <section><Link className="page-back-link" to="/portal/records">← Hồ sơ của tôi</Link><h1>Chi tiết hồ sơ</h1>
+  return <section>
+    <div className="emr-screen-only">
+      <Link className="page-back-link" to="/portal/records">← Hồ sơ của tôi</Link>
+      <h1>Chi tiết hồ sơ</h1>
+    </div>
     {/^[1-9]\d{0,18}$/.test(id) ? <PatientRecord key={id} id={id} /> : <p role="alert">Không tìm thấy hồ sơ yêu cầu.</p>}
   </section>
 }
@@ -170,6 +272,36 @@ function PatientRecord({ id }) {
   if (!ownRecord(state.data, session.user.patient_id)) return <p role="alert">Không tìm thấy hồ sơ của bạn.</p>
   return <PatientRecordContent record={state.data} recordPath={recordPath} reloadRecord={state.refetch} />
 }
+function PatientCarePrintRegion({ record, recordPath, triggerPrint, onPrinted }) {
+  const { session } = useSession()
+  const visitsState = useResource(`${recordPath}/visits`, { enabled: Boolean(session?.token) })
+  const rxState = useResource(`${recordPath}/prescriptions`, { enabled: Boolean(session?.token) })
+  const ready = !visitsState.loading && !rxState.loading
+
+  useEffect(() => {
+    if (!triggerPrint || !ready) return undefined
+    const timer = setTimeout(() => {
+      if (typeof window !== 'undefined' && typeof window.print === 'function') {
+        window.print()
+      }
+      onPrinted?.()
+    }, 30)
+    return () => clearTimeout(timer)
+  }, [triggerPrint, ready, onPrinted])
+
+  const visits = Array.isArray(visitsState.data?.items) ? visitsState.data.items : []
+  const prescriptions = Array.isArray(rxState.data?.items) ? rxState.data.items : []
+  return (
+    <PatientCarePrintSheet
+      record={record}
+      patientName={session?.user?.full_name || ''}
+      patientPhone={session?.user?.phone || ''}
+      patientBirthDate={session?.user?.birth_date || ''}
+      visits={visits}
+      prescriptions={prescriptions}
+    />
+  )
+}
 export function PatientRecordContent({ record, recordPath, reloadRecord = null }) {
   const { session } = useSession()
   const active = activeRecord(record)
@@ -177,59 +309,91 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
   const mediaWritable = active && (!hasActions || hasAllowedAction(session.user, 'media.write'))
   const lesionsWritable = active && (!hasActions || hasAllowedAction(session.user, 'lesions.write'))
   const [attachmentRevision, setAttachmentRevision] = useState(0)
+  const [printMounted, setPrintMounted] = useState(false)
+  const [triggerPrint, setTriggerPrint] = useState(false)
   const recovery = useMutationRecovery(recordPath)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const onBeforePrint = () => setPrintMounted(true)
+    window.addEventListener('beforeprint', onBeforePrint)
+    return () => window.removeEventListener('beforeprint', onBeforePrint)
+  }, [])
+
   return <>
-    <SectionJumpBar
-      allowToggleAll={Boolean(record.loai_benh_an === 'MAN' || (record.trang_thai === 'draft' && record.has_visit === false))}
-      badges={<>
-        <span className="badge badge-neutral tabular-nums">Hồ sơ #{record.ma_ho_so}</span>
-        <RecordTypeBadge type={record.loai_benh_an} />
-        <RecordStatusBadge status={record.trang_thai} />
-      </>}
-      sections={[
-        { id: 'prec-info', label: 'Thông tin & Khai báo' },
-        { id: 'prec-visits', label: 'Lần khám & Lời dặn' },
-        { id: 'prec-rx-labs', label: 'Đơn thuốc & Xét nghiệm' },
-        { id: 'prec-media', label: 'Biểu mẫu & Ảnh' },
-        record.loai_benh_an === 'MAN' && { id: 'prec-uas-lesions', label: 'UAS7 & Tổn thương' },
-      ]}
-    />
-    <div id="prec-info" className="jump-section">
-      <p role="status">{recordStatus(record.trang_thai, record.has_visit)}{record.trang_thai === 'completed' ? '. Hồ sơ chỉ được xem.' : ''}</p>
-      <RecordCancelAction record={record} onCancelled={reloadRecord} />
-      <FieldDetails record={record} fields={[
-        ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại CAP: cấp / MAN: mạn'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
-        ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'],
-      ]} />
-      {record.loai_benh_an !== 'TUY_CHINH' && (
-        <PatientSelfReportSection record={record} recordPath={recordPath} reloadRecord={reloadRecord} />
-      )}
-    </div>
-    <div id="prec-visits" className="jump-section">
-      <RemoteTable title="Các lần khám và lời dặn" path={`${recordPath}/visits`} idField="ma_phien_kham" columns={[
-        ['lan_kham_thu', 'Lần khám'], ['ngay_kham', 'Ngày khám'], ['ngay_hen_tai_kham', 'Ngày hẹn tái khám'],
-      ]} renderDetails={(visit) => <FieldDetails record={visit} fields={[
-        ['tom_tat_buoi_kham', 'Tóm tắt buổi khám'], ['dan_do', 'Lời dặn của bác sĩ'], ['huong_xu_tri_lan_sau', 'Hướng xử trí lần sau đã ghi nhận'],
-      ]} />} />
-    </div>
-    <div id="prec-rx-labs" className="jump-section">
-      <Prescriptions recordPath={recordPath} />
-      <LabRequestsPanel recordId={record.ma_ho_so} recordType={record.loai_benh_an} writable={false} />
-      <LabResults recordPath={recordPath} />
-    </div>
-    <div id="prec-media" className="jump-section">
-      <RecordAnswersPanel
-        recordId={record.ma_ho_so}
-        recordType={record.loai_benh_an}
-        initialTemplateId={record.ma_mau_ban_dau}
-        writable={Boolean(active && record.loai_benh_an !== 'TUY_CHINH' && (!hasActions || hasAllowedAction(session.user, 'records.write')))}
+    <div className="emr-screen-only">
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            setPrintMounted(true)
+            setTriggerPrint(true)
+          }}
+        >
+          In phiếu hướng dẫn điều trị (A4)
+        </button>
+      </div>
+      <SectionJumpBar
+        allowToggleAll={Boolean(record.loai_benh_an === 'MAN' || (record.trang_thai === 'draft' && record.has_visit === false))}
+        badges={<>
+          <span className="badge badge-neutral tabular-nums">Hồ sơ #{record.ma_ho_so}</span>
+          <RecordTypeBadge type={record.loai_benh_an} />
+          <RecordStatusBadge status={record.trang_thai} />
+        </>}
+        sections={[
+          { id: 'prec-info', label: 'Thông tin & Khai báo' },
+          { id: 'prec-visits', label: 'Lần khám & Lời dặn' },
+          { id: 'prec-rx-labs', label: 'Đơn thuốc & Xét nghiệm' },
+          { id: 'prec-media', label: 'Biểu mẫu & Ảnh' },
+          record.loai_benh_an === 'MAN' && { id: 'prec-uas-lesions', label: 'UAS7 & Tổn thương' },
+        ]}
       />
-      <MediaPanel key={recordPath} recordPath={recordPath} writable={mediaWritable} recovery={recovery.forKey('media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
+      <div id="prec-info" className="jump-section">
+        <p role="status">{recordStatus(record.trang_thai, record.has_visit)}{record.trang_thai === 'completed' ? '. Hồ sơ chỉ được xem.' : ''}</p>
+        <RecordCancelAction record={record} onCancelled={reloadRecord} />
+        <FieldDetails record={record} fields={[
+          ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
+          ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'],
+        ]} />
+        {record.loai_benh_an !== 'TUY_CHINH' && (
+          <PatientSelfReportSection record={record} recordPath={recordPath} reloadRecord={reloadRecord} />
+        )}
+      </div>
+      <div id="prec-visits" className="jump-section">
+        <RemoteTable title="Các lần khám và lời dặn" path={`${recordPath}/visits`} idField="ma_phien_kham" columns={[
+          ['lan_kham_thu', 'Lần khám'], ['ngay_kham', 'Ngày khám'], ['ngay_hen_tai_kham', 'Ngày hẹn tái khám'],
+        ]} renderDetails={(visit) => <FieldDetails record={visit} fields={[
+          ['tom_tat_buoi_kham', 'Tóm tắt buổi khám'], ['dan_do', 'Lời dặn của bác sĩ'], ['huong_xu_tri_lan_sau', 'Hướng xử trí lần sau đã ghi nhận'],
+        ]} />} />
+      </div>
+      <div id="prec-rx-labs" className="jump-section">
+        <Prescriptions recordPath={recordPath} />
+        <LabRequestsPanel recordId={record.ma_ho_so} recordType={record.loai_benh_an} writable={false} />
+        <LabResults recordPath={recordPath} />
+      </div>
+      <div id="prec-media" className="jump-section">
+        <RecordAnswersPanel
+          recordId={record.ma_ho_so}
+          recordType={record.loai_benh_an}
+          initialTemplateId={record.ma_mau_ban_dau}
+          writable={Boolean(active && record.loai_benh_an !== 'TUY_CHINH' && (!hasActions || hasAllowedAction(session.user, 'records.write')))}
+        />
+        <MediaPanel key={recordPath} recordPath={recordPath} writable={mediaWritable} recovery={recovery.forKey('media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />
+      </div>
+      {record.loai_benh_an === 'MAN' && <div id="prec-uas-lesions" className="jump-section">
+        <UasRecordSummary recordPath={recordPath} />
+        <PatientLesions recordPath={recordPath} writable={lesionsWritable} attachmentRevision={attachmentRevision} recovery={recovery} />
+      </div>}
     </div>
-    {record.loai_benh_an === 'MAN' && <div id="prec-uas-lesions" className="jump-section">
-      <UasRecordSummary recordPath={recordPath} />
-      <PatientLesions recordPath={recordPath} writable={lesionsWritable} attachmentRevision={attachmentRevision} recovery={recovery} />
-    </div>}
+    {printMounted && (
+      <PatientCarePrintRegion
+        record={record}
+        recordPath={recordPath}
+        triggerPrint={triggerPrint}
+        onPrinted={() => setTriggerPrint(false)}
+      />
+    )}
   </>
 }
 

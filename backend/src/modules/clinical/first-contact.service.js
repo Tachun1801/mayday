@@ -4,6 +4,7 @@ const { identifier } = require('./clinical.validation');
 const validate = require('./first-contact.validation');
 const repository = require('./first-contact.repository');
 const writes = require('./clinical-write.repository');
+const { assertTreatingDoctorRole } = require('./record-access');
 function createFirstContactService(pool, patientRoleId) {
   identifier(patientRoleId);
   function staff(principal) { if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied'); return identifier(String(principal.staff_id)); }
@@ -16,7 +17,9 @@ function createFirstContactService(pool, patientRoleId) {
       return result;
     },
     async intake(principal, patientId, body) {
-      const staffId = staff(principal), id = identifier(patientId), input = validate.intake(body); available();
+      const staffId = staff(principal);
+      assertTreatingDoctorRole(principal);
+      const id = identifier(patientId), input = validate.intake(body); available();
       try {
         return await withTransaction(pool, async (client) => {
           if (!await repository.lockCandidate(client, id, input, patientRoleId)) throw new HttpError(404, null, 'No matching first-contact patient');

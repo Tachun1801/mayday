@@ -18,6 +18,26 @@ function SelfReportFields({ id, includeType = false, initialRecord = {}, initial
     if (snapshot && snapshot[key] !== undefined) return String(snapshot[key] ?? '')
     return fallback == null ? '' : String(fallback)
   }
+  const [familyChoice, setFamilyChoice] = useState(() => val('tien_su_gia_dinh', initialRecord?.tien_su_gia_dinh))
+  const [familyDetail, setFamilyDetail] = useState(() => val('tien_su_gia_dinh_ghi_ro', initialRecord?.tien_su_gia_dinh_ghi_ro))
+  const [historyFlags, setHistoryFlags] = useState(() => {
+    const init = {}
+    for (const [suffix] of PERSONAL_HISTORY_GROUPS) {
+      const flagKey = `tien_su_${suffix}`
+      const initialFlag = initialHistory?.[flagKey]
+      init[flagKey] = val(flagKey, initialFlag === true ? 'true' : initialFlag === false ? 'false' : '')
+    }
+    return init
+  })
+  const [historyDetails, setHistoryDetails] = useState(() => {
+    const init = {}
+    for (const [suffix] of PERSONAL_HISTORY_GROUPS) {
+      const detailKey = `tien_su_${suffix}_ghi_ro`
+      init[detailKey] = val(detailKey, initialHistory?.[detailKey])
+    }
+    return init
+  })
+
   return <>
     {includeType && (
       <label htmlFor={`${id}-type`}>Mẫu khai báo ban đầu (bác sĩ sẽ kết luận chính thức khi khám)
@@ -39,20 +59,30 @@ function SelfReportFields({ id, includeType = false, initialRecord = {}, initial
       />
     </label>
     <label htmlFor={`${id}-family`}>Tiền sử gia đình
-      <select id={`${id}-family`} name="tien_su_gia_dinh" defaultValue={val('tien_su_gia_dinh', initialRecord?.tien_su_gia_dinh)}>
+      <select
+        id={`${id}-family`}
+        name="tien_su_gia_dinh"
+        value={familyChoice}
+        onChange={(e) => {
+          const next = e.target.value
+          setFamilyChoice(next)
+          if (next !== 'Co') setFamilyDetail('')
+        }}
+      >
         <option value="">Chưa ghi nhận</option>
         <option value="Co">Có</option>
         <option value="Khong">Không</option>
         <option value="Khong ro">Không rõ</option>
       </select>
     </label>
-    <label htmlFor={`${id}-family-detail`}>Chi tiết tiền sử gia đình (bắt buộc khi chọn Có; để trống khi chọn Không/Không rõ)
+    <label htmlFor={`${id}-family-detail`} hidden={familyChoice !== 'Co'}>Chi tiết tiền sử gia đình
       <textarea
         id={`${id}-family-detail`}
         name="tien_su_gia_dinh_ghi_ro"
         rows={2}
         maxLength={8000}
-        defaultValue={val('tien_su_gia_dinh_ghi_ro', initialRecord?.tien_su_gia_dinh_ghi_ro)}
+        value={familyDetail}
+        onChange={(e) => setFamilyDetail(e.target.value)}
       />
     </label>
     <label htmlFor={`${id}-treated`}>Đã điều trị trước lần khám này
@@ -74,30 +104,37 @@ function SelfReportFields({ id, includeType = false, initialRecord = {}, initial
       </select>
     </label>
     <fieldset>
-      <legend>Tiền sử bản thân (chọn Có cần ghi rõ chi tiết; chọn Không hoặc Chưa ghi nhận hãy để trống chi tiết)</legend>
+      <legend>Tiền sử bản thân</legend>
       {PERSONAL_HISTORY_GROUPS.map(([suffix, label]) => {
         const flagKey = `tien_su_${suffix}`
         const detailKey = `tien_su_${suffix}_ghi_ro`
-        const initialFlag = initialHistory?.[flagKey]
-        const defaultFlag = val(
-          flagKey,
-          initialFlag === true ? 'true' : initialFlag === false ? 'false' : '',
-        )
-        const defaultDetail = val(detailKey, initialHistory?.[detailKey])
+        const currentFlag = historyFlags[flagKey] ?? ''
         return <div key={suffix} className="history-pair">
           <label htmlFor={`${id}-${flagKey}`}>{label}
-            <select id={`${id}-${flagKey}`} name={flagKey} defaultValue={defaultFlag}>
+            <select
+              id={`${id}-${flagKey}`}
+              name={flagKey}
+              value={currentFlag}
+              onChange={(e) => {
+                const next = e.target.value
+                setHistoryFlags((prev) => ({ ...prev, [flagKey]: next }))
+                if (next !== 'true') {
+                  setHistoryDetails((prev) => ({ ...prev, [detailKey]: '' }))
+                }
+              }}
+            >
               <option value="">Chưa ghi nhận</option>
               <option value="true">Có</option>
               <option value="false">Không</option>
             </select>
           </label>
-          <label htmlFor={`${id}-${detailKey}`}>Chi tiết {label.toLowerCase()}
+          <label htmlFor={`${id}-${detailKey}`} hidden={currentFlag !== 'true'}>Chi tiết {label.toLowerCase()}
             <input
               id={`${id}-${detailKey}`}
               name={detailKey}
               maxLength={2000}
-              defaultValue={defaultDetail}
+              value={historyDetails[detailKey] ?? ''}
+              onChange={(e) => setHistoryDetails((prev) => ({ ...prev, [detailKey]: e.target.value }))}
             />
           </label>
         </div>
@@ -153,8 +190,6 @@ export function PatientConsultationPage() {
   return <section>
     <Link className="page-back-link" to="/portal/records">← Hồ sơ của tôi</Link>
     <h1>Gửi khai báo ban đầu cho bác sĩ</h1>
-    <p>Tạo hồ sơ chờ bác sĩ tiếp nhận. Sau khi lưu khai báo, bạn sẽ được chuyển ngay tới trang chi tiết hồ sơ để tải ảnh vết thương (tổn thương da) lên hệ thống.</p>
-    <p role="note" className="clinical-detail">Sau khi tiếp nhận hồ sơ, bác sĩ sẽ thăm khám và ghi nhận triệu chứng chuyên môn chi tiết; với hồ sơ mề đay mạn (MAN), bạn có thể bổ sung thêm đợt/vị trí tổn thương và thuốc dùng gần thời điểm xuất hiện ở bước tiếp theo.</p>
     <ClassificationAssistant onSuggested={(res) => { if (res?.suggested_type) setSuggestedType(res.suggested_type) }} />
     <form key={`${recovery.generation}-${suggestedType}`} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>

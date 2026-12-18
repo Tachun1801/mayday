@@ -54,14 +54,31 @@ export function sessionHome(user) {
   if (user?.staff_id) {
     if (!Array.isArray(user.allowed_actions)) return '/patients'
     const allowed = allowedActions(user)
+    if (allowed.includes('accounts.read') || allowed.includes('permissions.read')) return '/admin'
+    if (isDoctorRole(user) && allowed.includes('records.read')) return '/emr'
     if (allowed.includes('patients.read')) return '/patients'
     if (allowed.includes('records.read')) return '/medical-records'
-    if (allowed.includes('accounts.read') || allowed.includes('permissions.read')) return '/admin'
     if (allowed.includes('facilities.read')) return '/facilities'
     if (allowed.includes('catalogs.read')) return '/drugs'
     return '/profile'
   }
   return user?.patient_id ? '/portal' : '/login'
+}
+
+export function isDoctorRole(user) {
+  return user?.role_name === 'bac_si'
+}
+
+export function isAdminRole(user) {
+  return user?.role_name === 'admin'
+}
+
+export function isNurseRole(user) {
+  return user?.role_name === 'dieu_duong'
+}
+
+export function canActAsTreatingDoctor(user) {
+  return Boolean(user?.staff_id && !isAdminRole(user) && !isNurseRole(user) && hasAllowedAction(user, 'records.write'))
 }
 
 export function isSessionActive(session, now = Date.now()) {

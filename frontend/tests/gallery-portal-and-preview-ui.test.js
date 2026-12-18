@@ -1,0 +1,192 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'vite'
+import react from '@vitejs/plugin-react'
+
+let ui
+let temporary
+
+before(async () => {
+  const result = await build({
+    configFile: false,
+    plugins: [react()],
+    logLevel: 'silent',
+    define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/') },
+    ssr: { noExternal: true },
+    build: {
+      ssr: fileURLToPath(new URL('./render-fixture.js', import.meta.url)),
+      write: false,
+      rollupOptions: { output: { codeSplitting: false } },
+    },
+  })
+  const chunk = result.output.find((item) => item.type === 'chunk' && item.isEntry)
+  temporary = await mkdtemp(join(tmpdir(), 'mayday-gallery-portal-'))
+  const modulePath = join(temporary, 'fixture.mjs')
+  await writeFile(modulePath, chunk.code)
+  ui = await import(pathToFileURL(modulePath).href)
+})
+
+after(async () => {
+  if (temporary) await rm(temporary, { recursive: true, force: true })
+})
+
+function render(component, props, session = {
+  token: 'synthetic',
+  user: { account_id: '20', staff_id: '7', patient_id: '11', full_name: 'Test User', allowed_actions: ['records.read', 'media.read', 'uas.write'] },
+}) {
+  const h = ui.createElement
+  const store = ui.createRecoveryStore({ accountId: '20' })
+  return ui.renderToStaticMarkup(
+    h(
+      ui.MemoryRouter,
+      null,
+      h(
+        ui.SessionContext.Provider,
+        { value: { session, signOut() {} } },
+        h(ui.RecoveryContext.Provider, { value: store }, h(ui[component], props)),
+      ),
+    ),
+  )
+}
+
+test('MediaGalleryView renders category filters, BN tải / BS chụp badges, 2-image comparison tray & AI analysis action, and revokes tracked blob URLs cleanly', async () => {
+  assert.equal(typeof ui.MediaGalleryView, 'function')
+  const { revokeTrackedObjectUrls } = await import('../src/features/media/media-gallery-urls.js')
+
+  const revoked = []
+  const tracked = new Map([
+    ['31', 'blob:http://127.0.0.1/uuid-31'],
+    ['32', 'blob:http://127.0.0.1/uuid-32'],
+  ])
+  revokeTrackedObjectUrls(tracked, (url) => revoked.push(url))
+  assert.deepEqual(revoked, ['blob:http://127.0.0.1/uuid-31', 'blob:http://127.0.0.1/uuid-32'])
+  assert.equal(tracked.size, 0)
+
+  const html = render('MediaGalleryView', {
+    attachmentsPath: '/medical-records/21/attachments',
+    initialCompareIds: ['31', '32'],
+    items: [
+      {
+        id: '31',
+        ten_tep_goc: 'vet-san-ngay-1.png',
+        dinh_dang_tep: 'png',
+        dung_luong_byte: '204800',
+        phan_loai_muc_dich: 'ANH_TON_THUONG',
+        mo_ta_tep: 'Cẳng tay ngày 1',
+        uploaded_by_role: 'patient',
+        thoi_diem_tao: '2026-12-15T08:00:00Z',
+      },
+      {
+        id: '32',
+        ten_tep_goc: 'vet-san-tai-kham.png',
+        dinh_dang_tep: 'png',
+        dung_luong_byte: '184320',
+        phan_loai_muc_dich: 'ANH_TON_THUONG',
+        mo_ta_tep: 'Cẳng tay tái khám',
+        uploaded_by_role: 'staff',
+        thoi_diem_tao: '2026-12-18T08:00:00Z',
+      },
+    ],
+  })
+
+  assert.match(html, /BN tải/)
+  assert.match(html, /BS chụp/)
+  assert.match(html, /Khay đối chiếu 2 ảnh tiến triển/)
+  assert.match(html, /Phân tích AI/)
+  assert.match(html, /tham khảo/i)
+})
+
+test('PatientTodayDashboard renders UAS7 cycle dots & prominent stop-medication follow-up alert, and DailyUasForm renders visual 0..3 severity cards alongside select[name=hss/iss]', () => {
+  assert.equal(typeof ui.PatientTodayDashboard, 'function')
+  const dashHtml = render('PatientTodayDashboard', {
+    dashboard: {
+      today: '2026-12-18',
+      active_man_record_id: '21',
+      records_summary: [{ ma_ho_so: '21', loai_benh_an: 'MAN', trang_thai: 'in_progress' }],
+      uas_today: {
+        scored_today: false,
+        entry: null,
+        active_cycle: {
+          cycle_id: '44',
+          ngay_bat_dau: '2026-12-15',
+          ngay_ket_thuc: '2026-12-21',
+          trang_thai_chu_ky: 'DANG_THEO_DOI',
+          days_recorded: 3,
+        },
+      },
+      aas_today: { scored_today: false, entry: null },
+      upcoming_follow_ups: [
+        {
+          record_id: '21',
+          visit_id: '55',
+          loai_benh_an: 'MAN',
+          ngay_hen_tai_kham: '2026-12-25',
+          days_until: 7,
+          doctor_name: 'BS. Lê Văn B',
+          stop_instructions: [
+            { thuoc_can_ngung: 'Bilastine 20mg', thoi_gian_ngung_ngay: 5, muc_dich: 'Test huyet thanh tu than' },
+          ],
+        },
+      ],
+      unread_notifications_count: 2,
+    },
+  })
+
+  assert.match(dashHtml, /2026-12-25/)
+  assert.match(dashHtml, /Bilastine 20mg/)
+  assert.match(dashHtml, /5 ngày/)
+  assert.match(dashHtml, /href="\/portal\/uas\?record=21"/)
+
+  const uasHtml = render('DailyUasForm', {
+    record: { ma_ho_so: '21' },
+    activeDay: '2026-12-18',
+    cycles: [],
+    onSaved() {},
+    reload() {},
+    changeRecord() {},
+  })
+  assert.match(uasHtml, /name="hss"/)
+  assert.match(uasHtml, /name="iss"/)
+  assert.match(uasHtml, /uas-severity-card/)
+})
+
+test('TemplateLivePreview dynamically hides and reveals conditional child questions based on preview answers', () => {
+  assert.equal(typeof ui.TemplateLivePreview, 'function')
+  const template = {
+    ten_mau: 'Mẫu sàng lọc mề đay',
+    phan: [
+      {
+        ma_phan: '1',
+        tieu_de: 'Phần 1',
+        cau_hoi: [
+          { ma_cau_hoi: '1', ma_code: 'CO_PHU_MACH', noi_dung: 'Bệnh nhân có phù mạch không?', loai: 'CO_KHONG', bat_buoc: true },
+          {
+            ma_cau_hoi: '2',
+            ma_code: 'VI_TRI_PHU_MACH',
+            noi_dung: 'Vị trí phù mạch thường gặp',
+            loai: 'CHU',
+            ma_code_cau_hoi_cha: 'CO_PHU_MACH',
+            dieu_kien_hien_thi: { equals: true },
+          },
+        ],
+      },
+    ],
+  }
+
+  const hiddenHtml = render('TemplateLivePreview', {
+    template,
+    initialAnswers: { CO_PHU_MACH: false },
+  })
+  assert.match(hiddenHtml, /Bệnh nhân có phù mạch không\?/)
+  assert.doesNotMatch(hiddenHtml, /Vị trí phù mạch thường gặp/)
+
+  const shownHtml = render('TemplateLivePreview', {
+    template,
+    initialAnswers: { CO_PHU_MACH: true },
+  })
+  assert.match(shownHtml, /Vị trí phù mạch thường gặp/)
+})

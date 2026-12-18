@@ -70,10 +70,22 @@ function prescription(input) {
   object(input, ['ngay_ke_don', 'ghi_chu_dieu_tri', 'items', 'stop_instructions']);
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 50) throw invalid();
   const items = input.items.map((item) => {
-    object(item, ['ma_thuoc', 'ten_thuoc_bo_sung', 'lieu_dung', 'thoi_gian_dung']);
+    object(item, ['ma_thuoc', 'ten_thuoc_bo_sung', 'lieu_dung', 'thoi_gian_dung', 'ma_ke_hoach_dieu_tri']);
     const drug = text(item.ma_thuoc, 50), name = text(item.ten_thuoc_bo_sung, 255);
     if ((drug !== null) === (name !== null) || (drug !== null && !drug.trim()) || (name !== null && !name.trim())) throw invalid();
-    return { ma_thuoc: drug, ten_thuoc_bo_sung: name, lieu_dung: text(item.lieu_dung, 100, true), thoi_gian_dung: text(item.thoi_gian_dung, 100, true) };
+    let planStep = null;
+    if (item.ma_ke_hoach_dieu_tri !== undefined && item.ma_ke_hoach_dieu_tri !== null) {
+      const rawStep = text(item.ma_ke_hoach_dieu_tri, 50);
+      if (!rawStep || !rawStep.trim()) throw invalid();
+      planStep = rawStep.trim();
+    }
+    return {
+      ma_thuoc: drug,
+      ten_thuoc_bo_sung: name,
+      lieu_dung: text(item.lieu_dung, 100, true),
+      thoi_gian_dung: text(item.thoi_gian_dung, 100, true),
+      ma_ke_hoach_dieu_tri: planStep,
+    };
   });
   const stops = input.stop_instructions ?? [];
   if (!Array.isArray(stops) || stops.length > 50) throw invalid();

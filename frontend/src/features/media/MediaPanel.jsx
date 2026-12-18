@@ -6,6 +6,8 @@ import { DataTable, Pagination, ResourceState } from '../../shared/ui/DataView.j
 import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
 import { fetchImage, uploadImage, uploadImagesBatch, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../shared/api/media.js'
+import { MediaGalleryView } from './MediaGalleryView.jsx'
+import { SHARPNESS_LOW_THRESHOLD, classifySharpnessScore, estimateImageSharpnessScore } from './image-quality.js'
 
 export function AttachmentDeleteAction({ attachmentId, writable, onDeleted }) {
   if (!writable || !attachmentId) return null
@@ -42,12 +44,13 @@ export function PrivateImage({ path }) {
 }
 export function UploadForm({ path, latch, onFinished }) {
   const { session, signOut } = useSession()
-  const id = useId(), activeFlight = useRef(null), previewUrls = useRef([])
+  const id = useId(), activeFlight = useRef(null), previewUrls = useRef([]), blurScoresRef = useRef(new Map()), selectionSeqRef = useRef(0)
   const [pending, setPending] = useState(false), [error, setError] = useState(''), [previews, setPreviews] = useState([]), [batchChecked, setBatchChecked] = useState(false)
   const blocked = latch.locked
   function clearPreviews() {
     for (const url of previewUrls.current) URL.revokeObjectURL(url)
     previewUrls.current = []
+    blurScoresRef.current.clear()
     setPreviews([])
   }
   useEffect(() => () => {
@@ -69,12 +72,30 @@ export function UploadForm({ path, latch, onFinished }) {
       return
     }
     setError('')
+    const seq = selectionSeqRef.current + 1
+    selectionSeqRef.current = seq
     const items = files.map((file) => {
       const url = URL.createObjectURL(file)
       previewUrls.current.push(url)
-      return { name: file.name, size: file.size, url }
+      return { key: `${file.name}::${file.size}`, name: file.name, size: file.size, url, blurScore: null }
     })
     setPreviews(items)
+    Promise.all(files.map(async (file) => ({
+      key: `${file.name}::${file.size}`,
+      score: await estimateImageSharpnessScore(file),
+    }))).then((results) => {
+      if (selectionSeqRef.current !== seq) return
+      const scoreMap = new Map()
+      for (const entry of results) {
+        if (typeof entry.score === 'number' && Number.isFinite(entry.score)) {
+          scoreMap.set(entry.key, entry.score)
+          blurScoresRef.current.set(entry.key, entry.score)
+        }
+      }
+      if (scoreMap.size > 0) {
+        setPreviews((prev) => prev.map((it) => (scoreMap.has(it.key) ? { ...it, blurScore: scoreMap.get(it.key) } : it)))
+      }
+    }).catch(() => {})
   }
   async function submit(event) {
     event.preventDefault()
@@ -105,7 +126,14 @@ export function UploadForm({ path, latch, onFinished }) {
         for (const item of savedItems) confirmedIds.push(item.id)
       } else {
         for (const file of files) {
-          const saved = await uploadImage(path, file, { token: requestToken, signal: controller.signal, category, description })
+          const blurScore = blurScoresRef.current.get(`${file.name}::${file.size}`)
+          const saved = await uploadImage(path, file, {
+            token: requestToken,
+            signal: controller.signal,
+            category,
+            description,
+            ...(typeof blurScore === 'number' && Number.isFinite(blurScore) ? { blurScore } : {}),
+          })
           confirmedIds.push(saved.id)
         }
       }
@@ -149,9 +177,31 @@ export function UploadForm({ path, latch, onFinished }) {
       <label htmlFor={`${id}-desc`}>Ghi chú / mô tả ảnh (tùy chọn)
         <input id={`${id}-desc`} name="description" maxLength={2000} placeholder="VD: Sẩn phù vùng cổ tay trái sau 2 giờ" />
       </label>
-      <label htmlFor={`${id}-batch`}><input id={`${id}-batch`} name="batch_upload" type="checkbox" checked={batchChecked} onChange={(event) => setBatchChecked(event.currentTarget.checked)} /> Gửi gộp nhiều ảnh trong 1 yêu cầu (tối đa 10 ảnh, toàn bộ thành công hoặc không lưu ảnh nào)</label>
-      {previews.length > 0 && <ul aria-label="Xem trước ảnh đã chọn">{previews.map((item) => <li key={`${item.name}-${item.size}`}><img className="private-image" src={item.url} alt={`Xem trước ${item.name}`} /><span>{item.name} ({item.size} byte)</span></li>)}</ul>}
-      <p>{batchChecked ? 'Chế độ gửi gộp: tối đa 10 ảnh trong một yêu cầu, toàn bộ thành công hoặc không lưu ảnh nào.' : 'Chế độ tuần tự: mỗi ảnh lưu riêng. Nếu một ảnh lỗi, dừng lượt tải và kiểm tra danh sách trước khi gửi tiếp.'}</p><button type="submit">{pending ? 'Đang tải và lưu ảnh…' : 'Tải ảnh lên hồ sơ'}</button>
+      <label htmlFor={`${id}-batch`}><input id={`${id}-batch`} name="batch_upload" type="checkbox" checked={batchChecked} onChange={(event) => setBatchChecked(event.currentTarget.checked)} /> Gửi gộp nhiều ảnh trong một lần tải (tối đa 10 ảnh)</label>
+      {previews.length > 0 && (
+        <>
+          {previews.some((it) => typeof it.blurScore === 'number' && it.blurScore < SHARPNESS_LOW_THRESHOLD) && (
+            <p role="status" className="emr-alert emr-alert--warn" style={{ margin: '0.45rem 0' }}>
+              ⚠ Phát hiện ảnh có dấu hiệu mờ/rung — khuyến nghị chụp lại rõ nét hơn để bác sĩ và AI đánh giá chính xác (vẫn cho phép tải lên nếu cần).
+            </p>
+          )}
+          <ul aria-label="Xem trước ảnh đã chọn">
+            {previews.map((item) => {
+              const sharpInfo = item.blurScore != null ? classifySharpnessScore(item.blurScore) : null
+              return (
+                <li key={`${item.name}-${item.size}`}>
+                  <img className="private-image" src={item.url} alt={`Xem trước ${item.name}`} />
+                  <span>
+                    {item.name} ({item.size} byte)
+                    {sharpInfo ? ` · ${sharpInfo.label}` : ''}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      <button type="submit">{pending ? 'Đang tải và lưu ảnh…' : 'Tải ảnh lên hồ sơ'}</button>
     </fieldset>{error && <p role="alert">{error}</p>}
   </form>
 }
@@ -185,6 +235,7 @@ export function MediaPanel({ recordPath, writable = false, onAttachmentsChanged,
     {!state.loading && !state.error && <>
       {writable && <UploadForm key={latch.generation} path={path} latch={latch} onFinished={finished} />}
       {latch.locked && <ReadbackPanel recovery={latch} config={readbackConfig} />}
+      <MediaGalleryView key={`gallery-page-${page}`} items={state.data?.items} attachmentsPath={path} />
       <DataTable items={state.data?.items} idField="id" title="Ảnh đính kèm" columns={[
         ['id', 'Mã tệp'], ['ten_tep_goc', 'Tên tệp'], ['phan_loai_muc_dich', 'Phân loại'], ['dinh_dang_tep', 'Định dạng'], ['dung_luong_byte', 'Dung lượng (byte)'], ['thoi_diem_tao', 'Thời điểm lưu'],
       ]} renderDetails={(item) => <>
