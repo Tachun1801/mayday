@@ -10,7 +10,7 @@ const loginPayload = (login, password) => (/^\d{10}$/.test(login) ? { phone: log
 
 export function LoginPage() {
   const location = useLocation()
-  const { session, logoutNotice, signIn } = useSession()
+  const { session, logoutNotice, lastSignedOut, signIn } = useSession()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const attemptRef = useRef(0)
@@ -24,7 +24,13 @@ export function LoginPage() {
     controllerRef.current?.abort()
   }, [])
   if (isSessionActive(session)) {
-    const rawFrom = location.state?.from
+    const canReuseFrom = !logoutNotice && (
+      !lastSignedOut
+      || (!lastSignedOut.userInitiated
+        && Boolean(lastSignedOut.accountId)
+        && String(session.user?.account_id || '') === lastSignedOut.accountId)
+    )
+    const rawFrom = canReuseFrom ? location.state?.from : null
     const candidate = rawFrom?.pathname ? `${rawFrom.pathname}${rawFrom.search || ''}` : ''
     const isPatientOnly = Boolean(session.user?.patient_id && !session.user?.staff_id)
     const validFrom = Boolean(

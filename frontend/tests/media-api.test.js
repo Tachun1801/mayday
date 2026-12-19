@@ -58,3 +58,23 @@ test('uploadImagesBatch sends FormData to /image-attachments/upload-multiple and
   assert.equal(calls, 0)
   await assert.rejects(guardClient.uploadImagesBatch('21', [f1], { token: 't' }))
 })
+
+test('Task 6: resolveBusinessFetchUrl resolves root-relative and absolute URLs safely for nested browser routes', async () => {
+  const { resolveBusinessFetchUrl } = await import('../src/features/media/media-gallery-urls.js')
+  assert.equal(
+    resolveBusinessFetchUrl('/medical-records/21/attachments/31/ai-analyze', '/'),
+    '/api/v1/medical-records/21/attachments/31/ai-analyze',
+  )
+  assert.equal(
+    resolveBusinessFetchUrl('/medical-records/21/attachments/31/ai-analyze', '/sub/'),
+    '/sub/api/v1/medical-records/21/attachments/31/ai-analyze',
+  )
+  assert.equal(
+    resolveBusinessFetchUrl('/medical-records/21/attachments/31/ai-analyze', 'https://api.example.com'),
+    'https://api.example.com/api/v1/medical-records/21/attachments/31/ai-analyze',
+  )
+  assert.equal(
+    resolveBusinessFetchUrl('/medical-records/21/attachments/31/ai-analyze', 'https://api.example.com/api/v1'),
+    'https://api.example.com/api/v1/medical-records/21/attachments/31/ai-analyze',
+  )
+})

@@ -466,12 +466,67 @@ test('role boundaries block admin and dieu_duong from physician-only clinical wr
   assert.equal(nurseRemindAttempt.status, 403);
   assert.equal((await nurseRemindAttempt.json()).code, pc('3103'));
 
-  const nurseVitalsOk = await fetch(`${nurseBase}/api/v1/medical-records/21/workspace`, {
+  const nurseVitalsAttempt = await fetch(`${nurseBase}/api/v1/medical-records/21/workspace`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ visit_id: '55', vitals: { mach: '78', nhiet_do: '36.8' } }),
   });
-  assert.equal(nurseVitalsOk.status, 200);
+  assert.equal(nurseVitalsAttempt.status, 403);
+  assert.equal((await nurseVitalsAttempt.json()).code, pc('3103'));
+});
+
+test('Task 2: saveWorkspace locks benhnhan before hosobenhan when patient branch is present and maps P0001 errors', async (t) => {
+  const lockOrder = [];
+  const hLock = makeHarness({
+    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql) => {
+      if (sql.includes('SELECT ma_benh_nhan::text AS patient_id FROM public.hosobenhan')) {
+        return { rows: [{ patient_id: '11' }] };
+      }
+      if (sql.includes('FOR NO KEY UPDATE OF p')) {
+        lockOrder.push('benhnhan');
+        return { rows: [{ ma_benh_nhan: '11' }] };
+      }
+      if (sql.includes('FOR UPDATE OF h')) {
+        lockOrder.push('hosobenhan');
+        return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
+      }
+      return { rows: [{ id: '11' }] };
+    },
+  });
+  const baseLock = await serve(t, hLock.app);
+  const resLock = await fetch(`${baseLock}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ patient: { person: { ho_ten: 'Nguyen Van A' } } }),
+  });
+  assert.equal(resLock.status, 200);
+  assert.deepEqual(lockOrder, ['benhnhan', 'hosobenhan']);
+
+  // P0001 mapping inside saveWorkspace
+  const hP0001 = makeHarness({
+    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql) => {
+      if (sql.includes('FOR UPDATE OF h')) {
+        return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'TUY_CHINH', patient_id: '11' }] };
+      }
+      if (sql.includes('FROM public.phieutraloi')) {
+        return { rows: [{ id: '88', template_id: '10', type: 'BENH_AN', visit_id: null, status: 'DANG_TRA_LOI' }] };
+      }
+      if (sql.includes('fn_luu_cau_tra_loi')) {
+        throw Object.assign(new Error('Phiếu 88 đã nộp, không sửa câu trả lời được'), { code: 'P0001' });
+      }
+      return { rows: [] };
+    },
+  });
+  const baseP0001 = await serve(t, hP0001.app);
+  const resP0001 = await fetch(`${baseP0001}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ form_answers: { form_id: '88', answers: { Q1: 'val' } } }),
+  });
+  assert.equal(resP0001.status, 409);
+  assert.equal((await resP0001.json()).code, pc('4009'));
 });
 
 test('PATCH /api/v1/medical-records/:id/workspace enforces urticaria diagnosis consistency (clears stale CSU/CIndU companions and rejects conflicting CAP severities)', async (t) => {

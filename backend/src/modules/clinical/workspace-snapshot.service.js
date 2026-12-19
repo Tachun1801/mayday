@@ -1,4 +1,5 @@
 const { HttpError } = require('../../shared/errors');
+const { withReadOnlyTransaction } = require('../../database/transaction');
 const { DEFAULT_ACTION_PERMISSIONS } = require('../../config/auth');
 const { identifier } = require('./clinical.validation');
 const { serialize } = require('./clinical.service');
@@ -97,11 +98,7 @@ function createWorkspaceSnapshotService({ pool, actionPermissions = DEFAULT_ACTI
     async readWorkspace(principal, rawRecordId) {
       if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
       const recordId = identifier(rawRecordId);
-      const client = await pool.connect();
-      let txOpened = false;
-      try {
-        await client.query('BEGIN TRANSACTION READ ONLY');
-        txOpened = true;
+      return withReadOnlyTransaction(pool, async (client) => {
         const repo = createWorkspaceSnapshotRepository(client);
         const record = await repo.readRecord(principal, recordId);
         if (!record) {
@@ -160,12 +157,7 @@ function createWorkspaceSnapshotService({ pool, actionPermissions = DEFAULT_ACTI
           attachments,
           timeline,
         });
-      } finally {
-        if (txOpened) {
-          try { await client.query('ROLLBACK'); } catch { /* ignore rollback error on cleanup */ }
-        }
-        client.release();
-      }
+      });
     },
   };
 }

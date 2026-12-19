@@ -69,7 +69,8 @@ function createAvatarService({ pool, storage, warn = () => console.warn('Avatar 
         throw storageUnavailable();
       }
 
-      let previousKey;
+      let previousKey = null;
+      let updated = false;
       try {
         previousKey = await withTransaction(pool, async (client) => {
           const { rows } = await client.query(
@@ -78,13 +79,40 @@ function createAvatarService({ pool, storage, warn = () => console.warn('Avatar 
           );
           if (!rows[0]) throw new HttpError(404, '3007', 'User account not found');
           const oldPath = rows[0].avatar_path ?? null;
+          previousKey = oldPath;
           await client.query(
             'UPDATE public.nguoi SET duong_dan_anh_dai_dien = $1 WHERE ma_nguoi = $2',
             [avatarKey, personId],
           );
+          updated = true;
           return oldPath;
         });
       } catch (error) {
+        if (updated) {
+          let confirmed = false;
+          let readbackOk = false;
+          try {
+            const { rows } = await db().query(
+              'SELECT duong_dan_anh_dai_dien AS avatar_path FROM public.nguoi WHERE ma_nguoi = $1',
+              [personId],
+            );
+            readbackOk = true;
+            confirmed = rows[0]?.avatar_path === avatarKey;
+          } catch {
+            warn();
+          }
+          if (confirmed) {
+            if (previousKey && previousKey !== avatarKey) {
+              await destroyKeyBestEffort(previousKey);
+            }
+            return {
+              avatar_key: avatarKey,
+              has_avatar: true,
+              avatar_url: `/api/v1/users/${accountId}/avatar`,
+            };
+          }
+          if (!readbackOk) throw error;
+        }
         try { await storage.destroy(publicId); } catch { warn(); }
         throw error;
       }

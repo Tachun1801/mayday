@@ -1391,7 +1391,12 @@ const MAN_STEP_GROUPS = {
                         value={item.loai_nghiem_phap}
                         onChange={(e) => onChange((prev) => {
                           const nextItems = [...prev.provocation.items]
-                          nextItems[idx] = { ...nextItems[idx], loai_nghiem_phap: e.target.value }
+                          const nextType = provTypes.find((pt) => String(pt.ma_nghiem_phap) === String(e.target.value))
+                          nextItems[idx] = {
+                            ...nextItems[idx],
+                            loai_nghiem_phap: e.target.value,
+                            can_nguyen_khac_ten: nextType?.la_can_nguyen_khac ? nextItems[idx].can_nguyen_khac_ten : '',
+                          }
                           return { ...prev, provocation: { ...prev.provocation, items: nextItems } }
                         })}
                       >
@@ -1406,7 +1411,12 @@ const MAN_STEP_GROUPS = {
                         value={item.loai_nghiem_phap}
                         onChange={(e) => onChange((prev) => {
                           const nextItems = [...prev.provocation.items]
-                          nextItems[idx] = { ...nextItems[idx], loai_nghiem_phap: e.target.value }
+                          const nextType = provTypes.find((pt) => String(pt.ma_nghiem_phap) === String(e.target.value))
+                          nextItems[idx] = {
+                            ...nextItems[idx],
+                            loai_nghiem_phap: e.target.value,
+                            can_nguyen_khac_ten: nextType?.la_can_nguyen_khac ? nextItems[idx].can_nguyen_khac_ten : '',
+                          }
                           return { ...prev, provocation: { ...prev.provocation, items: nextItems } }
                         })}
                         placeholder="Mã loại nghiệm pháp"
@@ -1467,6 +1477,22 @@ const MAN_STEP_GROUPS = {
                     Xóa dòng
                   </button>
                 </div>
+
+                {selectedType?.la_can_nguyen_khac && (
+                  <label className="emr-field" style={{ marginTop: '0.55rem' }}>
+                    <span className="emr-field__label">Tên căn nguyên khác (bắt buộc)</span>
+                    <input
+                      required
+                      value={item.can_nguyen_khac_ten || ''}
+                      onChange={(e) => onChange((prev) => {
+                        const nextItems = [...prev.provocation.items]
+                        nextItems[idx] = { ...nextItems[idx], can_nguyen_khac_ten: e.target.value }
+                        return { ...prev, provocation: { ...prev.provocation, items: nextItems } }
+                      })}
+                      placeholder="Nhập cụ thể căn nguyên kích thích khác…"
+                    />
+                  </label>
+                )}
 
                 {(selectedType?.phuong_phap_thuc_hien || selectedType?.thoi_gian_chuan) && (
                   <div

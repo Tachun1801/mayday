@@ -124,3 +124,16 @@ test('mark read is idempotent on already-read items and register_token validates
     (err) => err.status === 400 && err.code === '2003',
   );
 });
+
+test('Task 4: notifications listInput rejects huge page numbers that would overflow PostgreSQL bigint offset', () => {
+  const { listInput } = require('../src/modules/notifications/notifications.validation');
+  assert.throws(
+    () => listInput({ page: '99999999999999999999', limit: '20' }),
+    (err) => err.status === 400 && err.code === '2003',
+  );
+  assert.throws(
+    () => listInput({ page: '1000001', limit: '20' }),
+    (err) => err.status === 400 && err.code === '2003',
+  );
+  assert.equal(listInput({ page: '1000000', limit: '20' }).page, 1000000);
+});

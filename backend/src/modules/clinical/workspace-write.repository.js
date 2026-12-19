@@ -7,6 +7,14 @@ const {
 } = require('./chronic-scales.repository');
 const { publishPatientNotification } = require('../notifications/notifications.publisher');
 
+async function findRecordPatientId(client, recordId) {
+  const { rows } = await client.query(
+    'SELECT ma_benh_nhan::text AS patient_id FROM public.hosobenhan WHERE ma_ho_so = $1',
+    [recordId],
+  );
+  return rows[0]?.patient_id || null;
+}
+
 async function lockPatientForWorkspace(client, patientId) {
   const { rows } = await client.query(
     'SELECT p.ma_benh_nhan FROM public.benhnhan p WHERE p.ma_benh_nhan = $1 FOR NO KEY UPDATE OF p',
@@ -351,6 +359,7 @@ async function hasDiaryReminderToday(client, patientId, recordId) {
 }
 
 module.exports = {
+  findRecordPatientId,
   lockPatientForWorkspace,
   upsertVitals,
   syncChronicWhealLesions,

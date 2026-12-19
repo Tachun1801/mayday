@@ -125,3 +125,27 @@ test('unexpected and 503 errors log only allowlisted metadata and never expose i
   });
   assert.doesNotMatch(JSON.stringify(appEntries), /private-user|private-password|client-supplied-id/);
 });
+
+test('Task 4: CORS preflight allows attachment metadata and blur-score headers', async (t) => {
+  const app = createApp({
+    pool: null,
+    corsOrigins: ['https://clinic.example.com'],
+    logger() {},
+  });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/medical-records/1/attachments`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://clinic.example.com',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'authorization, content-type, x-file-name, x-file-category, x-file-description, x-file-blur-score',
+    },
+  });
+  assert.equal(res.status, 204);
+  const allowedHeaders = (res.headers.get('access-control-allow-headers') || '').toLowerCase();
+  assert.match(allowedHeaders, /x-file-category/);
+  assert.match(allowedHeaders, /x-file-description/);
+  assert.match(allowedHeaders, /x-file-blur-score/);
+});

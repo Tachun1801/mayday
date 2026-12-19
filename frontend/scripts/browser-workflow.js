@@ -689,11 +689,13 @@ async function patientWorkflow(browser, origin, temporary) {
   assert.equal(await browser.evaluate("document.querySelector('[name=taken]')?.value"), '2026-11-07T10:00')
   assert.equal(await browser.evaluate("document.querySelector('[name=stage]')?.value"), 'start')
   stage = 'view private uploaded image'
-  await browser.clickText('summary', 'Xem chi tiết 31')
-  await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Xem ảnh được cấp quyền')")
-  await browser.clickText('button', 'Xem ảnh được cấp quyền')
-  await browser.wait("document.querySelector('img.private-image')?.naturalWidth===1")
-  await browser.clickText('button', 'Ẩn ảnh')
+  await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Xem thu nhỏ bảo mật')")
+  await browser.clickText('button', 'Xem thu nhỏ bảo mật')
+  await browser.wait("document.querySelector('img.media-gallery-thumb')?.naturalWidth===1")
+  await browser.clickText('button', 'Phóng to')
+  await browser.wait("document.querySelector('[role=dialog] img')?.naturalWidth===1")
+  await browser.clickText('button', 'Đóng')
+  await browser.wait("!document.querySelector('[role=dialog]')")
   stage = 'create lesion location and link uploaded photo'
   await browser.fillIn('Thêm vị trí trên cơ thể', '[name=name]', 'Synthetic body location')
   await browser.submitIn('Thêm vị trí trên cơ thể')
@@ -732,7 +734,7 @@ async function patientWorkflow(browser, origin, temporary) {
   await browser.wait("document.body.textContent.includes('Chọn hồ sơ này để ghi UAS')")
   await browser.clickText('button', 'Chọn hồ sơ này để ghi UAS')
   await browser.wait("document.querySelector('[name=hss]') && document.body.textContent.includes('Không tải được danh sách chu kỳ UAS7')")
-  await browser.fill('[name=hss]', '0'); await browser.fill('[name=iss]', '3')
+  await browser.evaluate("document.querySelector('[aria-label=\"Chọn mức độ sẩn phù HSS\"] button:nth-child(1)').click(); document.querySelector('[aria-label=\"Chọn mức độ ngứa ISS\"] button:nth-child(4)').click()")
   stage = 'patient UAS cycle fetch error blocks silent unlinked submit and preserves HSS/ISS draft on retry'
   await browser.evaluate("document.querySelector('[name=hss]').form.requestSubmit()")
   await browser.wait("document.body.textContent.includes('Hãy bấm \"Thử lại tải chu kỳ\"')")
@@ -803,7 +805,7 @@ async function patientWorkflow(browser, origin, temporary) {
   assert.equal(await browser.evaluate("document.querySelector('select[name=co_dot_sung_phu]').closest('fieldset').disabled"), true)
   assert.equal(await browser.evaluate("document.querySelector('select[name=co_dot_sung_phu]').closest('fieldset').hidden"), true)
   assert.equal(state.aasAttempts, 1)
-  await browser.fill('[name=hss]', '0'); await browser.fill('[name=iss]', '3')
+  await browser.evaluate("document.querySelector('[aria-label=\"Chọn mức độ sẩn phù HSS\"] button:nth-child(1)').click(); document.querySelector('[aria-label=\"Chọn mức độ ngứa ISS\"] button:nth-child(4)').click()")
   await browser.evaluate("document.querySelector('[name=hss]').form.requestSubmit()")
   await browser.wait("document.querySelector('[role=alert]') && document.body.textContent.includes('Điểm UAS hôm nay đã được ghi nhận') && document.querySelector('fieldset:disabled')")
   stage = 'patient UAS duplicate blocked and readback'
@@ -813,22 +815,22 @@ async function patientWorkflow(browser, origin, temporary) {
   await browser.wait(`document.body.textContent.includes(${JSON.stringify(state.daily[0].ngay_cham_diem)}) && document.body.textContent.includes('Đã lưu điểm ngày 2026-11-28')`)
   stage = 'patient UAS automatic midnight timer rollover and focus reset without re-submitting'
   await browser.evaluate("window.__setMockNow('2026-11-28T17:01:00.000Z')")
-  await browser.wait("document.body.textContent.includes('Điểm ngày 2026-11-29') && !document.body.textContent.includes('Đã lưu điểm ngày 2026-11-28') && document.querySelector('select[name=hss]')?.value==='' && document.querySelector('select[name=iss]')?.value===''")
+  await browser.wait("document.body.textContent.includes('Điểm ngày 2026-11-29') && !document.body.textContent.includes('Đã lưu điểm ngày 2026-11-28') && document.querySelector('input[name=hss]')?.value==='' && document.querySelector('input[name=iss]')?.value===''")
   assert.equal(state.dailyAttempts, 2)
-  await browser.fill('select[name=hss]', '1')
+  await browser.evaluate("document.querySelector('[aria-label=\"Chọn mức độ sẩn phù HSS\"] button:nth-child(2)').click()")
   await browser.evaluate("window.__setMockNow('2026-11-29T17:01:00.000Z'); window.dispatchEvent(new Event('focus'))")
-  await browser.wait("document.body.textContent.includes('Điểm ngày 2026-11-30') && document.querySelector('select[name=hss]')?.value===''")
+  await browser.wait("document.body.textContent.includes('Điểm ngày 2026-11-30') && document.querySelector('input[name=hss]')?.value===''")
   assert.equal(state.dailyAttempts, 2)
   await browser.evaluate("window.__restoreClock?.()")
   stage = 'patient own profile remains signed in and responsive layout'
-  await browser.clickText('a', 'Tài khoản của tôi')
+  await browser.clickText('a', 'Tài khoản')
   await browser.wait("document.querySelector('#full-name')")
   assert.equal(await browser.evaluate("[...document.querySelectorAll('input,select')].every(x=>x.labels.length>0)"), true)
   await browser.fill('#full-name', 'Synthetic updated patient')
   await browser.evaluate("document.querySelector('#full-name').form.requestSubmit()")
   await browser.wait("document.body.textContent.includes('Đã cập nhật thông tin cá nhân') && document.querySelector('aside').textContent.includes('Synthetic updated patient')")
   stage = 'N03d patient red-flag screening page checks danger confirmation and saves'
-  await browser.clickText('a', 'Sàng lọc báo động đỏ')
+  await browser.clickText('a', 'Sàng lọc')
   await browser.wait("document.querySelector('select[name=co_kho_tho_kho_khe_nghen_hong]')")
   await browser.evaluate("document.querySelector('select[name=co_kho_tho_kho_khe_nghen_hong]').form.requestSubmit()")
   assert.equal(state.screeningAttempts, 0)
@@ -851,7 +853,7 @@ async function patientWorkflow(browser, origin, temporary) {
   await browser.wait("document.querySelector('select[name=xac_nhan_muon_goi_cap_cuu]')")
   await browser.fill('select[name=xac_nhan_muon_goi_cap_cuu]', 'false')
   await browser.evaluate("document.querySelector('select[name=xac_nhan_muon_goi_cap_cuu]').form.requestSubmit()")
-  await browser.wait("document.body.textContent.includes('NGUY_CO_PHAN_VE') && document.body.textContent.includes('902')")
+  await browser.wait("document.body.textContent.includes('Nguy cơ phản vệ (Cấp cứu)') && document.body.textContent.includes('902')")
   assert.equal(state.redFlagList.length, 2)
   assert.notEqual(state.redFlagList[0].ma_phien_ung_dung, firstUuid)
   assert.equal(state.screeningAttempts, 2)
@@ -952,6 +954,8 @@ async function recoveryWorkflow(browser, origin) {
   await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Hoàn tất hồ sơ' && !x.disabled)")
   state.hangNextStatusPatch = true
   await browser.clickText('button', 'Hoàn tất hồ sơ')
+  await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Xác nhận hoàn tất & khóa hồ sơ')")
+  await browser.clickText('button', 'Xác nhận hoàn tất & khóa hồ sơ')
   await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.includes('Đang cập nhật'))")
   await spa('/patients')
   await browser.wait("location.pathname==='/patients'")
@@ -1042,7 +1046,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.fill('#username', 'synthetic-patient'); await browser.fill('#password', 'synthetic-patient-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
   await browser.wait("location.pathname==='/portal' && document.querySelector('aside')?.textContent.includes('Synthetic browser patient')")
-  await browser.clickText('a', 'Tài khoản của tôi')
+  await browser.clickText('a', 'Tài khoản')
   await browser.wait("Boolean(document.querySelector('#full-name'))")
   state.hangNextProfilePut = true
   await browser.fill('#full-name', 'Stale Session A Name')
@@ -1061,7 +1065,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.fill('#username', 'synthetic-patient'); await browser.fill('#password', 'synthetic-patient-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
   await browser.wait("location.pathname==='/portal'")
-  await browser.clickText('a', 'Gửi khai báo mới')
+  await browser.clickText('a', 'Khai báo')
   await browser.wait("location.pathname==='/portal/consultations/new' && document.querySelector('select[name=loai_benh_an]')")
   await browser.fill('select[name=loai_benh_an]', 'CAP')
   await browser.fill('input[name=thoi_gian_khoi_phat_tuan]', '2.5')
@@ -1103,7 +1107,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.clickText('summary', 'Tiền sử bản thân')
   await browser.wait("document.body.textContent.includes('Dị ứng hải sản và phấn hoa')")
   await browser.clickText('button', 'Bắt đầu khám')
-  await browser.wait("document.body.textContent.includes('2026-11-28T10:30:00Z') && document.body.textContent.includes('Hoàn tất hồ sơ')")
+  await browser.wait("document.body.textContent.includes('28/11/2026 17:30') && document.body.textContent.includes('Hoàn tất hồ sơ')")
   await browser.clickText('a', 'Xem 501')
   await browser.wait("location.pathname.endsWith('/visits/501') && document.querySelector('[name=\"visit.dan_do\"]')")
   state.updates = 1 // Next PATCH succeeds directly
@@ -1298,12 +1302,13 @@ try {
       await browser.wait("[...document.querySelectorAll('select[name=attachment] option')].some(x=>x.value==='31')")
       assert.equal(await browser.evaluate("document.querySelector('input[name=diem_ngua_nrs]')?.value"), '4')
     }
-    await browser.clickText('summary', 'Xem chi tiết 31')
-    await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Xem ảnh được cấp quyền')")
-    await browser.clickText('button', 'Xem ảnh được cấp quyền')
-    await browser.wait("document.querySelector('img.private-image')?.complete && document.querySelector('img.private-image')?.naturalWidth===1")
-    await browser.clickText('button', 'Ẩn ảnh')
-    assert.equal(await browser.evaluate("Boolean(document.querySelector('img.private-image'))"), false)
+    await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Xem thu nhỏ bảo mật')")
+    await browser.clickText('button', 'Xem thu nhỏ bảo mật')
+    await browser.wait("document.querySelector('img.media-gallery-thumb')?.complete && document.querySelector('img.media-gallery-thumb')?.naturalWidth===1")
+    await browser.clickText('button', 'Phóng to')
+    await browser.wait("document.querySelector('[role=dialog] img')?.complete && document.querySelector('[role=dialog] img')?.naturalWidth===1")
+    await browser.clickText('button', 'Đóng')
+    assert.equal(await browser.evaluate("Boolean(document.querySelector('[role=dialog]'))"), false)
     if (caseType === 'MAN') {
       stage = 'staff lesion selector preserves selection across pagination and submits with kept draft'
       for (let idx = 101; idx <= 120; idx++) {
@@ -1433,7 +1438,7 @@ try {
     await browser.clickText('button', 'Hủy đơn thuốc #77')
     await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Xác nhận hủy đơn #77')")
     await browser.clickText('button', 'Xác nhận hủy đơn #77')
-    await browser.wait("![...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Hủy đơn thuốc #77') && [...document.querySelectorAll('td')].some(x=>x.textContent.trim()==='HUY')")
+    await browser.wait("![...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Hủy đơn thuốc #77') && [...document.querySelectorAll('td')].some(x=>x.textContent.trim()==='Đã hủy')")
     assert.equal(state.prescriptions[0].trang_thai_don, 'HUY')
     if (caseType === 'MAN') {
       stage = 'N02 & N03 read-only UAS cycle summary and chronic scales on MAN record'
@@ -1445,6 +1450,8 @@ try {
       await browser.wait("document.body.textContent.includes('18.50') && document.body.textContent.includes('21.25') && document.body.textContent.includes('803') && document.body.textContent.includes('806')")
     }
     await browser.clickText('button', 'Hoàn tất hồ sơ')
+    await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Xác nhận hoàn tất & khóa hồ sơ')")
+    await browser.clickText('button', 'Xác nhận hoàn tất & khóa hồ sơ')
     await browser.wait("document.body.textContent.includes('Hồ sơ đã hoàn tất.') && document.querySelector('a[href=\"/medical-records/22/visits/66\"]')")
     assert.equal(await browser.evaluate("Boolean(document.querySelector('input[name=images]'))"), false)
     await browser.clickText('a', 'Xem 66')

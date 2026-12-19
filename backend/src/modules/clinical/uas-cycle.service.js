@@ -32,6 +32,7 @@ function createUasCycleService({ pool, today = scoreDate }) {
         });
       } catch (error) {
         if (error.code === '23505') throw new HttpError(409, '2003', 'Overlapping UAS7 cycle already exists');
+        if (['40001', '40P01'].includes(error.code)) throw new HttpError(409, '2003', 'UAS7 cycle data changed or conflicts');
         if (['23503', '23514', '23502', '22007', '22008'].includes(error.code)) throw invalid();
         throw error;
       }

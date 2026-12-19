@@ -20,12 +20,29 @@ function requireStaff(principal) {
   return identifier(String(principal.staff_id));
 }
 
+function mapWorkspaceP0001(error) {
+  const text = String(error?.message || '').toLowerCase();
+  if (text.includes('không tìm thấy') || text.includes('khong tim thay') || text.includes('không tồn tại') || text.includes('khong ton tai')) {
+    return new HttpError(404, '4001', 'Clinical resource not found');
+  }
+  if (text.includes('không có quyền') || text.includes('khong co quyen') || text.includes('chỉ bác sĩ') || text.includes('chi bac si')) {
+    return new HttpError(403, '3103', 'Doctor permission required');
+  }
+  if (text.includes('đã nộp') || text.includes('da nop') || text.includes('đã hủy') || text.includes('da huy')
+      || text.includes('đã hoàn tất') || text.includes('da hoan tat') || text.includes('đã có kết quả')
+      || text.includes('khóa') || text.includes('da khoa') || text.includes('bi khoa') || text.includes('locked')) {
+    return new HttpError(409, '4009', 'Clinical resource state conflict');
+  }
+  return validate.invalid();
+}
+
 async function runWorkspaceTx(pool, operation) {
   if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
   try {
     return serialize(await withTransaction(pool, operation));
   } catch (error) {
     if (error.code === '42501') throw new HttpError(403, '3103', 'Doctor permission required for this template');
+    if (error.code === 'P0001') throw mapWorkspaceP0001(error);
     if (['23505', '40001', '40P01'].includes(error.code)) throw new HttpError(409, '2003', 'Conflicting clinical data');
     if (['23503', '23514', '23502', '22001', '22003', '22007', '22008', '22P02', '22015'].includes(error.code)) {
       throw validate.invalid();
@@ -92,18 +109,9 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
   return {
     async saveWorkspace(principal, rawRecordId, body) {
       const staffId = requireStaff(principal);
-      if (principal?.role_name === 'admin') {
-        assertTreatingDoctorRole(principal);
-      }
+      assertTreatingDoctorRole(principal);
       const recordId = identifier(rawRecordId);
       const { visitId, raw } = wsValidate.parseWorkspaceEnvelope(body);
-      if (principal?.role_name === 'dieu_duong') {
-        const nurseAllowedKeys = new Set(['visit_id', 'patient', 'vitals']);
-        const hasPhysicianOnlyBranch = Object.keys(raw).some((key) => !nurseAllowedKeys.has(key) && raw[key] !== undefined);
-        if (hasPhysicianOnlyBranch) {
-          assertTreatingDoctorRole(principal);
-        }
-      }
 
       const patientBranch = raw.patient !== undefined ? wsValidate.validatePatientBranch(raw.patient) : null;
       if (patientBranch && !can(principal, 'patients.write')) {
@@ -131,6 +139,16 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
         : null;
 
       return runWorkspaceTx(pool, async (client) => {
+        let preLockedPatientId = null;
+        if (patientBranch) {
+          const candidatePatientId = await wsRepo.findRecordPatientId(client, recordId);
+          if (candidatePatientId) {
+            if (!await wsRepo.lockPatientForWorkspace(client, candidatePatientId)) {
+              throw new HttpError(404, '4001', 'Patient not found');
+            }
+            preLockedPatientId = String(candidatePatientId);
+          }
+        }
         const record = await lockAssignedRecord(client, recordId, staffId);
         if (!record) throw new HttpError(404, '4001', 'Medical record not found');
         if (!['draft', 'in_progress'].includes(record.status)) {
@@ -159,8 +177,10 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
         const updatedSections = [];
 
         if (patientBranch) {
-          if (!await wsRepo.lockPatientForWorkspace(client, record.patient_id)) {
-            throw new HttpError(404, '4001', 'Patient not found');
+          if (preLockedPatientId !== String(record.patient_id)) {
+            if (!await wsRepo.lockPatientForWorkspace(client, record.patient_id)) {
+              throw new HttpError(404, '4001', 'Patient not found');
+            }
           }
           await clinicalWriteRepo.updateFields(client, 'nguoi', 'ma_nguoi', record.patient_id, patientBranch.person);
           await clinicalWriteRepo.updateFields(client, 'benhnhan', 'ma_benh_nhan', record.patient_id, patientBranch.patient);

@@ -59,7 +59,11 @@ function listInput(query = {}) {
   if (!/^\d+$/.test(pageRaw) || !/^\d+$/.test(limitRaw)) throw invalid('Invalid pagination', '2003');
   const page = Number(pageRaw);
   const limit = Number(limitRaw);
-  if (page < 1 || limit < 1 || limit > 100) throw invalid('Invalid pagination', '2003');
+  if (!Number.isSafeInteger(page) || !Number.isSafeInteger(limit)
+      || page < 1 || page > 1000000 || limit < 1 || limit > 100
+      || !Number.isSafeInteger((page - 1) * limit)) {
+    throw invalid('Invalid pagination', '2003');
+  }
 
   let unreadOnly = false;
   if (query.unread_only !== undefined) {

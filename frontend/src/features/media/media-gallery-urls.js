@@ -15,8 +15,19 @@ export function revokeTrackedObjectUrls(
   urlMap.clear?.()
 }
 
+export function resolveBusinessFetchUrl(path, baseUrl = '/') {
+  const rel = businessPath(path, baseUrl)
+  if (/^https?:\/\//i.test(baseUrl)) {
+    const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`
+    return new URL(rel, normalizedBase).href
+  }
+  const normalizedPrefix = baseUrl.startsWith('/') ? baseUrl : `/${baseUrl}`
+  const withSlash = normalizedPrefix.endsWith('/') ? normalizedPrefix : `${normalizedPrefix}/`
+  return `${withSlash}${rel.replace(/^\/+/, '')}`
+}
+
 export async function analyzeAttachmentAi(path, { token, itchSeverity = null, signal } = {}) {
-  const url = businessPath(path, import.meta.env.VITE_API_BASE_URL || '/')
+  const url = resolveBusinessFetchUrl(path, import.meta.env?.VITE_API_BASE_URL || '/')
   const body = itchSeverity === null || itchSeverity === '' || itchSeverity === undefined
     ? {}
     : { itch_severity: Number(itchSeverity) }

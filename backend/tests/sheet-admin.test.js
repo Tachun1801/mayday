@@ -132,7 +132,10 @@ test('the RBAC override mapping, not the defaults, decides which permission name
 });
 
 test('Sheet admin HTTP shapes list/detail/delete responses, staff-only and sibling total', async (t) => {
-  const rows = [{ user_id: '9', full_name: 'Staff One', phone: '0912345678', role_id: '2', is_active: true }];
+  const rows = [{
+    user_id: '9', full_name: 'Staff One', phone: '0912345678', role_id: '2', is_active: true,
+    user_type: 'staff', department_id: '18', department_name: 'Khoa Da lieu', room_id: '55', room_name: 'Phong 101',
+  }];
   const calls = [];
   const pool = {
     async query(sql, values) {
@@ -152,7 +155,17 @@ test('Sheet admin HTTP shapes list/detail/delete responses, staff-only and sibli
   const server = app.listen(0, '127.0.0.1'); t.after(() => new Promise((resolve) => server.close(resolve))); await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
   const list = await (await fetch(`${base}/users?page=1&limit=5&role_id=2`)).json();
-  assert.deepEqual(list, { code: '1000', message: 'OK', data: [{ user_id: '9', full_name: 'Staff One', phone: '0912345678', role_id: '2', is_active: 1 }], total: 1 });
+  assert.deepEqual(list, {
+    code: '1000',
+    message: 'OK',
+    data: [{
+      user_id: '9', full_name: 'Staff One', phone: '0912345678', role_id: '2', is_active: 1, user_type: 'staff',
+      department_id: '18', department_name: 'Khoa Da lieu', room_id: '55', room_name: 'Phong 101',
+    }],
+    total: 1,
+  });
+  assert.match(calls[1].sql, /s\.ma_khoa_phong::text AS department_id/);
+  assert.match(calls[1].sql, /s\.ma_phong_kham::text AS room_id/);
   assert.deepEqual(calls[0].values, ['2', '2']);
   const one = await (await fetch(`${base}/users/9`)).json();
   assert.equal(one.data.gender, 'female'); assert.equal(one.data.year_of_birth, 1990);

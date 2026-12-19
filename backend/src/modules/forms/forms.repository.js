@@ -341,6 +341,17 @@ function createFormsRepository(pool) {
       return rows[0]?.visit_id || null;
     },
 
+    async lockDoctorVisit(client, recordId, visitId, staffId) {
+      const { rows } = await client.query(
+        `SELECT ma_phien_kham::text AS visit_id
+         FROM public.phienkham
+         WHERE ma_phien_kham = $1 AND ma_ho_so = $2 AND ma_bac_si = $3
+         FOR UPDATE`,
+        [visitId, recordId, staffId],
+      );
+      return rows[0]?.visit_id || null;
+    },
+
     async createRecordForm(client, { templateId, type, patientId, recordId, visitId = null, responderId }) {
       if (visitId != null) {
         const { rows } = await client.query(

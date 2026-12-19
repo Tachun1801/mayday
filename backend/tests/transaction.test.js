@@ -77,3 +77,39 @@ test('explicit read-committed option is fixed SQL and unknown isolation never op
   assert.deepEqual(calls, ['BEGIN ISOLATION LEVEL READ COMMITTED', 'COMMIT', 'release']);
   await assert.rejects(withTransaction({ connect() { assert.fail('must reject before connect'); } }, async () => true, { isolation: 'invalid; DROP' }));
 });
+
+test('Task 3: withReadOnlyTransaction runs READ ONLY, rolls back cleanly, and discards client when ROLLBACK fails', async () => {
+  const { withReadOnlyTransaction } = require('../src/database/transaction');
+  const okCalls = [];
+  const okPool = {
+    async connect() {
+      return {
+        async query(sql) { okCalls.push(sql); return { rows: [] }; },
+        release(discard) { okCalls.push(['release', Boolean(discard)]); },
+      };
+    },
+  };
+  const out = await withReadOnlyTransaction(okPool, async () => 'ok');
+  assert.equal(out, 'ok');
+  assert.deepEqual(okCalls, ['BEGIN TRANSACTION READ ONLY', 'ROLLBACK', ['release', false]]);
+
+  const errCalls = [];
+  const opErr = new Error('query timeout');
+  const errPool = {
+    async connect() {
+      return {
+        async query(sql) {
+          errCalls.push(sql);
+          if (sql === 'ROLLBACK') throw new Error('socket closed');
+          return { rows: [] };
+        },
+        release(discard) { errCalls.push(['release', Boolean(discard)]); },
+      };
+    },
+  };
+  await assert.rejects(
+    withReadOnlyTransaction(errPool, async () => { throw opErr; }),
+    (err) => err === opErr,
+  );
+  assert.deepEqual(errCalls, ['BEGIN TRANSACTION READ ONLY', 'ROLLBACK', ['release', true]]);
+});

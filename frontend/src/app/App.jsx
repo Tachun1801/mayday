@@ -1,9 +1,12 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { SystemStatus } from '../features/system/SystemStatus.jsx'
 import {
+  canAccessAnalytics,
+  canAccessEmr,
+  canAccessFacilities,
+  canAccessQueue,
   isSessionActive,
-  hasAllAllowedActions,
   hasAllowedAction,
   isAdminRole,
   isDoctorRole,
@@ -48,6 +51,7 @@ const PatientUasPage = lazyNamed(() => import('../features/patient-portal/Patien
 
 export function Workspace({ countersOverride = null }) {
   const location = useLocation()
+  const navigate = useNavigate()
   const { session, signOut } = useSession()
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -76,13 +80,13 @@ export function Workspace({ countersOverride = null }) {
   const doctorRole = isDoctorRole(user)
   const nurseRole = isNurseRole(user)
   const canPatients = hasAllowedAction(user, 'patients.read')
-  const canQueue = !adminRole && hasAllAllowedActions(user, ['patients.write', 'records.write'])
+  const canQueue = canAccessQueue(user)
   const canRecords = hasAllowedAction(user, 'records.read')
-  const canEmr = canRecords && !adminRole && !nurseRole
-  const canFacilities = hasAllowedAction(user, 'facilities.read') || hasAllowedAction(user, 'accounts.read')
+  const canEmr = canAccessEmr(user)
+  const canFacilities = canAccessFacilities(user)
   const canCatalogs = hasAllowedAction(user, 'catalogs.read')
   const canAdmin = hasAllowedAction(user, 'accounts.read') || hasAllowedAction(user, 'permissions.read')
-  const canAnalytics = canRecords || canFacilities
+  const canAnalytics = canAccessAnalytics(user)
   const brandTarget = sessionHome(user)
   const assignmentSubtitle = formatStaffAssignment(counters.staff_assignment)
   const roleBadgeLabel = user.role_display_name || 'Khu vực nhân viên y tế'
@@ -243,6 +247,7 @@ export function Workspace({ countersOverride = null }) {
                   // Ignore storage access errors during sign-out
                 }
                 signOut()
+                navigate('/login', { replace: true, state: null })
               }}
             >
               Đăng xuất

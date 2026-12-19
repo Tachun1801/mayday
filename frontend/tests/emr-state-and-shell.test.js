@@ -313,3 +313,32 @@ test('EmrPatientBanner, EmrAdminTab, and EmrPrintSheet render cleanly with expir
   assert.match(printHtml, /Nguyễn Thị Hoa/)
   assert.match(printHtml, /Mề đay mạn tính tự phát/)
 })
+
+test('Task 7: EmrWorkstationPage isolates loadWorkspace from JWT rotation, serializes reloads, and awaits refresh on status transitions', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(
+    new URL('../src/features/emr/EmrWorkstationPage.jsx', import.meta.url),
+    'utf8',
+  )
+  // 1) loadWorkspace reads token from tokenRef and does not depend on sessionToken
+  assert.match(source, /tokenRef\.current/)
+  const loadBlock = source.slice(source.indexOf('const loadWorkspace = useCallback('), source.indexOf('useEffect(() => {\n    if (!activeRecordId'))
+  assert.doesNotMatch(loadBlock, /\[sessionToken/)
+  // 2) Shared abort controller + sequence counter guard stale/cross-record workspace loads
+  assert.match(source, /workspaceControllerRef/)
+  assert.match(source, /workspaceSeqRef/)
+  assert.match(loadBlock, /activeRecordIdRef\.current\s*&&\s*activeRecordIdRef\.current\s*!==\s*targetId/)
+  assert.ok(
+    loadBlock.indexOf('activeRecordIdRef.current !== targetId') < loadBlock.indexOf('workspaceControllerRef.current?.abort()'),
+    'stale targetId must bail before aborting active workspace fetch',
+  )
+  assert.match(source, /String\(reloadRequest\.recordId\)\s*!==\s*String\(activeRecordId/)
+  // 3) handleSaveDraft returns false when already saving and supports reloadAfterSave
+  assert.match(source, /reloadAfterSave\s*=\s*true/)
+  assert.match(source, /if\s*\(saving\)\s*return\s+false/)
+  // 4) handleTransitionStatus guards saving, skips intermediate reload, and awaits final loadWorkspace
+  const transBlock = source.slice(source.indexOf('async function handleTransitionStatus'), source.indexOf('async function handleCreateFollowUpVisit'))
+  assert.match(transBlock, /if\s*\(!activeRecordId\s*\|\|\s*!recordWritable\s*\|\|\s*saving\)\s*return/)
+  assert.match(transBlock, /reloadAfterSave:\s*false/)
+  assert.match(transBlock, /await\s+loadWorkspace\(/)
+})

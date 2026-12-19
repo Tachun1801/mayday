@@ -9,6 +9,7 @@ import { clearEmrSessionDrafts } from '../emr/emr-state.js'
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null)
   const [logoutNotice, setLogoutNotice] = useState('')
+  const [lastSignedOut, setLastSignedOut] = useState(null)
   const [recoveryStore, setRecoveryStore] = useState(() => createRecoveryStore({ accountId: 'public' }))
   const activeStoreRef = useRef(null)
   const activeSessionRef = useRef(null)
@@ -53,6 +54,10 @@ export function SessionProvider({ children }) {
     const current = activeSessionRef.current
     const userInitiated = typeof expectedSessionId !== 'string'
     activeSessionRef.current = null
+    setLastSignedOut({
+      accountId: current?.user?.account_id ? String(current.user.account_id) : null,
+      userInitiated,
+    })
     clearEmrSessionDrafts()
     replaceStore('public')
     setSession(null)
@@ -98,7 +103,10 @@ export function SessionProvider({ children }) {
     return () => { cancelled = true; clearTimeout(timer) }
   }, [sessionId, refreshToken, expiresAt, signOut])
 
-  const value = useMemo(() => ({ session, logoutNotice, signIn, signOut, updateUser }), [session, logoutNotice, signIn, signOut, updateUser])
+  const value = useMemo(
+    () => ({ session, logoutNotice, lastSignedOut, signIn, signOut, updateUser }),
+    [session, logoutNotice, lastSignedOut, signIn, signOut, updateUser],
+  )
   return <SessionContext.Provider value={value}>
     <RecoveryContext.Provider value={recoveryStore}>{children}</RecoveryContext.Provider>
   </SessionContext.Provider>

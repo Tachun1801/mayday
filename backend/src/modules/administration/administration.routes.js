@@ -7,7 +7,7 @@ const { identifier } = require('./administration-write.validation');
 function createAdministrationRouter({ pool, authenticate, authorize, actionPermissions, patientSignupRoleId }) {
   const router = Router();
   const repository = createAdministrationRepository(pool);
-  const write = createAdministrationWriteController(pool, { ...(actionPermissions ? { actionPermissions } : {}), patientRoleId: patientSignupRoleId ?? null });
+  const write = createAdministrationWriteController(pool, { ...(actionPermissions ? { actionPermissions } : {}), patientRoleId: patientSignupRoleId ?? null, allowPatientCreate: false });
   router.use(authenticate);
   router.use((req, _res, next) => req.auth?.staff_id ? next() : next(new HttpError(403, '3101', 'Permission denied')));
   router.post('/staff', authorize('accounts.write'), write.createStaff);

@@ -22,4 +22,24 @@ async function withTransaction(pool, operation, { isolation } = {}) {
   }
 }
 
-module.exports = { withTransaction };
+async function withReadOnlyTransaction(pool, operation) {
+  const client = await pool.connect();
+  let txOpened = false;
+  let discardClient = false;
+  try {
+    await client.query('BEGIN TRANSACTION READ ONLY');
+    txOpened = true;
+    return await operation(client);
+  } finally {
+    if (txOpened) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discardClient = true;
+      }
+    }
+    client.release(discardClient);
+  }
+}
+
+module.exports = { withTransaction, withReadOnlyTransaction };

@@ -177,7 +177,10 @@ test('prescription/lab entry screens contain explicit required medication fields
   assert.match(lab, /name="detail.lym"/); assert.doesNotMatch(lab, /name="detail.nlr"|name="detail.anti_tpo"/)
 })
 test('admin forms keep self-lockout and branch boundaries visible and password input private', () => {
-  const session = { token: 'synthetic-token', user: { staff_id: '2', account_id: '1', branch_id: '9' } }
+  const session = {
+    token: 'synthetic-token',
+    user: { staff_id: '2', account_id: '1', branch_id: '9', allowed_actions: ['accounts.write'] },
+  }
   const self = render('AccountEditor', { account: { account_id: '1', branch_id: '9', full_name: 'Synthetic' }, reload() {} }, session)
   assert.match(self, /Không được tự đổi vai trò/); assert.doesNotMatch(self, /name="role_id"|name="active"/)
   const other = render('AccountEditor', { account: { account_id: '4', branch_id: '10' }, reload() {} }, session)

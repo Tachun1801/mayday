@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../auth/context.js'
 import { isSessionActive, hasAllowedAction, sessionHome } from '../auth/session.js'
 import { useResource } from '../../shared/use-resource.js'
@@ -24,6 +24,7 @@ import { activeRecord, ownRecord, recordStatus } from './portal.js'
 
 export function PatientWorkspace({ countersOverride = null }) {
   const location = useLocation()
+  const navigate = useNavigate()
   const { session, signOut } = useSession()
   const [menuOpen, setMenuOpen] = useState(false)
   const activePatient = isSessionActive(session) && Boolean(session?.user?.patient_id)
@@ -80,7 +81,7 @@ export function PatientWorkspace({ countersOverride = null }) {
                 <span>Chuyển sang khu vực nhân viên</span>
               </Link>
             )}
-            <button type="button" className="secondary topbar-logout-btn" onClick={signOut}>Đăng xuất</button>
+            <button type="button" className="secondary topbar-logout-btn" onClick={() => { signOut(); navigate('/login', { replace: true, state: null }) }}>Đăng xuất</button>
           </div>
         </div>
       </aside>

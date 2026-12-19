@@ -266,3 +266,50 @@ test('GET /profile returns Sheet v2 patient_info, staff_info, role_name, user_ty
     room_name: 'Phòng khám 201',
   });
 });
+
+test('Task 4: uploadOwn preserves uploaded avatar asset on ambiguous COMMIT when readback confirms DB persisted avatarKey', async () => {
+  const { createAvatarService } = require('../src/modules/auth/avatar.service');
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const fixedPublicId = 'mayday/11111111-2222-4333-8444-555555555555';
+  const expectedKey = `${fixedPublicId}.png`;
+  let storedPath = null;
+  const destroyed = [];
+  const storage = {
+    newId: () => fixedPublicId,
+    locator: (pid, fmt) => `cloudinary://fake/image/authenticated/${pid}.${fmt}`,
+    owns: (loc) => loc.startsWith('cloudinary://fake/'),
+    async upload() { return { locator: `cloudinary://fake/image/authenticated/${expectedKey}`, format: 'png', bytes: PNG.length, mime: 'image/png' }; },
+    async destroy(pid) { destroyed.push(pid); },
+    async destroyLocator(loc) { destroyed.push(loc); },
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes('SELECT duong_dan_anh_dai_dien')) return { rows: [{ avatar_path: storedPath }] };
+      return { rows: [] };
+    },
+    async connect() {
+      return {
+        async query(sql, values) {
+          if (sql.includes('SELECT duong_dan_anh_dai_dien')) return { rows: [{ avatar_path: null }] };
+          if (sql.startsWith('UPDATE public.nguoi SET duong_dan_anh_dai_dien')) {
+            storedPath = values[0];
+            return { rows: [] };
+          }
+          if (sql === 'COMMIT') throw new Error('connection reset after commit');
+          return { rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+  const service = createAvatarService({ pool, storage, warn() {} });
+  const result = await service.uploadOwn(
+    { account_id: '10', person_id: '20' },
+    { buffer: PNG, mimetype: 'image/png' },
+  );
+  assert.equal(result.avatar_key, expectedKey);
+  assert.equal(destroyed.length, 0);
+});

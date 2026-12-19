@@ -210,11 +210,12 @@ function createAnalyticsRepository(client) {
            (
              SELECT count(*)::int
              FROM public.v_hosobenhan_hieu_luc h
-             WHERE EXISTS (
-               SELECT 1 FROM public.phienkham pk
-               JOIN public.nhanvien nv ON nv.ma_nhan_vien = pk.ma_bac_si
-               WHERE pk.ma_ho_so = h.ma_ho_so AND nv.ma_chi_nhanh = $1
-             )
+             WHERE h.trang_thai IN ('draft', 'in_progress')
+               AND EXISTS (
+                 SELECT 1 FROM public.phienkham pk
+                 JOIN public.nhanvien nv ON nv.ma_nhan_vien = pk.ma_bac_si
+                 WHERE pk.ma_ho_so = h.ma_ho_so AND nv.ma_chi_nhanh = $1
+               )
            ) AS active_records_count,
            (
              SELECT count(*)::int

@@ -1,4 +1,5 @@
 const { HttpError } = require('../../shared/errors');
+const { withReadOnlyTransaction } = require('../../database/transaction');
 const { DEFAULT_ACTION_PERMISSIONS } = require('../../config/auth');
 const { identifier } = require('./clinical.validation');
 const { hasCapability } = require('./workstation-nav.service');
@@ -58,11 +59,7 @@ function createAnalyticsService({ pool, actionPermissions = DEFAULT_ACTION_PERMI
         throw new HttpError(403, '3101', 'Permission denied');
       }
 
-      const client = await pool.connect();
-      let txOpened = false;
-      try {
-        await client.query('BEGIN TRANSACTION READ ONLY');
-        txOpened = true;
+      return withReadOnlyTransaction(pool, async (client) => {
         const repo = createAnalyticsRepository(client);
 
         let clinicalCohort = null;
@@ -136,12 +133,7 @@ function createAnalyticsService({ pool, actionPermissions = DEFAULT_ACTION_PERMI
           clinical_cohort: clinicalCohort,
           branch_operations: branchOperations,
         };
-      } finally {
-        if (txOpened) {
-          try { await client.query('ROLLBACK'); } catch { /* ignore rollback error on cleanup */ }
-        }
-        client.release();
-      }
+      });
     },
   };
 }

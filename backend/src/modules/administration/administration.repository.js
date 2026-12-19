@@ -36,7 +36,9 @@ function createAdministrationRepository(pool) {
         pool.query(`SELECT count(*)::text AS total FROM ${USER_FROM} WHERE ${USER_SCOPE}${filter}`, values),
         pool.query(`SELECT a.ma_tai_khoan::text AS user_id, n.ho_ten AS full_name, n.so_dien_thoai AS phone,
             a.ma_vai_tro::text AS role_id, a.trang_thai_hoat_dong AS is_active,
-            CASE WHEN s.ma_nhan_vien IS NULL THEN 'patient' ELSE 'staff' END AS user_type
+            CASE WHEN s.ma_nhan_vien IS NULL THEN 'patient' ELSE 'staff' END AS user_type,
+            s.ma_khoa_phong::text AS department_id, kp.ten_khoa_phong AS department_name,
+            s.ma_phong_kham::text AS room_id, pk.ten_phong_kham AS room_name
           FROM ${USER_FROM} WHERE ${USER_SCOPE}${filter} ORDER BY a.ma_tai_khoan
           LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, limit, (page - 1) * limit]),
       ]);

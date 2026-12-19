@@ -354,3 +354,15 @@ test('POST /api/v1/medical_records/:id/accept on pending TUY_CHINH sets actor co
     'Accepting TUY_CHINH must not insert phienkhamcap/phienkhamman',
   );
 });
+
+test('Task 1: classifyRecord sets mayday.ma_nguoi actor context inside transaction', async (t) => {
+  const h = buildHarness();
+  const call = await serve(t, h.app);
+  const res = await call('POST', '/api/v1/medical_records/classify', {
+    patient_id: '3',
+    answers: { THOI_GIAN_TUAN: 2, AGE: 35 },
+  }, 'doc1');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.suggested_type, 'CAP');
+  assert.ok(h.calls.some((c) => c.sql.includes("set_config('mayday.ma_nguoi'") && c.inTx === true && c.values[0] === '2'));
+});

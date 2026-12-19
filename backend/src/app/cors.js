@@ -3,7 +3,7 @@ const { publicCode } = require('../shared/response-codes');
 function corsMiddleware(origins = []) {
   const allowed = new Set(origins);
   const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
-  const headers = ['authorization', 'content-type', 'x-file-name'];
+  const headers = ['authorization', 'content-type', 'x-file-name', 'x-file-category', 'x-file-description', 'x-file-blur-score'];
   return (req, res, next) => {
     res.vary('Origin');
     const origin = req.get('origin');

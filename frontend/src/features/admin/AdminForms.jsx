@@ -177,7 +177,9 @@ export function AccountEditor({ account, reload }) {
     return reload?.(data)
   }, { kind: 'update' })
   const self = account.account_id === session?.user.account_id
+  const canAccountsWrite = hasAllowedAction(session?.user, 'accounts.write')
   const [error, setError] = useState('')
+  if (!canAccountsWrite) return <p>Tài khoản của bạn chỉ có quyền xem thông tin nhân sự.</p>
   if (!account.branch_id || account.branch_id !== session?.user.branch_id) return <p>Chỉ được cập nhật nhân viên cùng chi nhánh.</p>
   function submit(event) {
     event.preventDefault()
@@ -251,14 +253,18 @@ export function RolePermissionEditor({ roleId }) {
 
 function parseTtlDays(secondsVal, textVal, fallbackDays) {
   const sec = Number(secondsVal)
-  if (Number.isFinite(sec) && sec >= 86400) {
-    return Math.min(365, Math.max(1, Math.round(sec / 86400)))
+  if (Number.isFinite(sec) && sec > 0) {
+    if (sec < 86400) return { days: '', isSubDay: true }
+    return { days: Math.min(365, Math.max(1, Math.round(sec / 86400))), isSubDay: false }
   }
   const matched = typeof textVal === 'string' ? textVal.match(/(\d+)\s*day/i) : null
   if (matched) {
-    return Math.min(365, Math.max(1, Number(matched[1])))
+    return { days: Math.min(365, Math.max(1, Number(matched[1]))), isSubDay: false }
   }
-  return fallbackDays
+  if (typeof textVal === 'string' && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(textVal.trim())) {
+    return { days: '', isSubDay: true }
+  }
+  return { days: fallbackDays, isSubDay: false }
 }
 
 export function RoleSessionPolicyForm({ role, reload }) {
@@ -277,8 +283,11 @@ export function RoleSessionPolicyForm({ role, reload }) {
 
   if (!roleId) return null
 
-  const defaultRefreshDays = parseTtlDays(role?.refresh_ttl_seconds, role?.thoi_han_refresh_token, 14)
-  const defaultAbsoluteDays = parseTtlDays(role?.absolute_ttl_seconds, role?.han_tuyet_doi_phien, 30)
+  const refreshParsed = parseTtlDays(role?.refresh_ttl_seconds, role?.thoi_han_refresh_token, 14)
+  const absoluteParsed = parseTtlDays(role?.absolute_ttl_seconds, role?.han_tuyet_doi_phien, 30)
+  const defaultRefreshDays = refreshParsed.days
+  const defaultAbsoluteDays = absoluteParsed.days
+  const hasSubDayTtl = refreshParsed.isSubDay || absoluteParsed.isSubDay
 
   if (ownRole) {
     return (
@@ -327,6 +336,11 @@ export function RoleSessionPolicyForm({ role, reload }) {
     >
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
         <legend>Chính sách thời hạn phiên đăng nhập (TTL)</legend>
+        {hasSubDayTtl && (
+          <p className="field-hint" style={{ marginTop: 0 }}>
+            Cấu hình hiện tại dưới 1 ngày: Refresh <strong>{role?.thoi_han_refresh_token || '—'}</strong> · Hạn tuyệt đối <strong>{role?.han_tuyet_doi_phien || '—'}</strong>. Nhập số ngày mới (1–365) nếu muốn thay đổi.
+          </p>
+        )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.65rem' }}>
           <label htmlFor={`${id}-refresh-ttl`}>Thời hạn Refresh Token (ngày)
             <input
@@ -336,6 +350,7 @@ export function RoleSessionPolicyForm({ role, reload }) {
               min={1}
               max={365}
               required
+              placeholder={refreshParsed.isSubDay ? (role?.thoi_han_refresh_token || '< 1 ngày') : undefined}
               defaultValue={defaultRefreshDays}
             />
           </label>
@@ -347,6 +362,7 @@ export function RoleSessionPolicyForm({ role, reload }) {
               min={1}
               max={365}
               required
+              placeholder={absoluteParsed.isSubDay ? (role?.han_tuyet_doi_phien || '< 1 ngày') : undefined}
               defaultValue={defaultAbsoluteDays}
             />
           </label>

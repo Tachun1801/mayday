@@ -13,7 +13,7 @@ import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
 import { PromsEntryForm, ProvocationTestEntryForm } from './ChronicScalesForms.jsx'
 import { ChronicScalesSummary, UasAssessmentEntryForm } from './UasSummary.jsx'
 import { useSession } from '../auth/context.js'
-import { hasAllowedAction } from '../auth/session.js'
+import { canActAsTreatingDoctor, hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
 
 export function VisitDetails({ visit }) {
   if (visit.loai_benh_an === 'TUY_CHINH') {
@@ -44,7 +44,12 @@ export function VisitPage() {
   const contentLatch = recovery.forKey('visit:content')
   const promsLatch = recovery.forKey('visit:proms')
   const provocationLatch = recovery.forKey('visit:provocation')
-  if (!session?.user?.staff_id || !hasAllowedAction(session.user, 'records.read')) {
+  if (
+    !session?.user?.staff_id
+    || isAdminRole(session.user)
+    || isNurseRole(session.user)
+    || !hasAllowedAction(session.user, 'records.read')
+  ) {
     return (
       <section>
         <Link className="page-back-link" to={recordPath}>← Hồ sơ bệnh án</Link>
@@ -59,7 +64,7 @@ export function VisitPage() {
     <DetailView key={id} path={recordPath} fields={[]}>
       {(record) => <DetailView key={`${id}/${visitId}`} path={path} fields={[]}>
         {(visit, reload) => {
-          const visitWritable = Boolean(hasAllowedAction(session?.user, 'records.write') && record.assigned_to_current_doctor && String(visit.ma_bac_si) === String(session?.user.staff_id) && ['draft', 'in_progress'].includes(record.trang_thai))
+          const visitWritable = Boolean(canActAsTreatingDoctor(session?.user) && record.assigned_to_current_doctor && String(visit.ma_bac_si) === String(session?.user.staff_id) && ['draft', 'in_progress'].includes(record.trang_thai))
           return <>
           <SectionJumpBar
             allowToggleAll={Boolean(visitWritable || visit.loai_benh_an === 'MAN')}

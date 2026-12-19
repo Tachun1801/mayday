@@ -216,10 +216,12 @@ export function EmrCapSteps({
                 <span className="emr-field__label">Nhóm yếu tố nghi ngờ</span>
                 <input id={`${uid}-nhom-yt`} value={draft.record.detail.nhom_yeu_to_nghi_ngo || ''} onChange={(e) => setRecDetail('nhom_yeu_to_nghi_ngo', e.target.value)} placeholder="Thuốc / Thức ăn / Nhiễm trùng / Côn trùng…" />
               </label>
-              <label htmlFor={`${uid}-ten-yt`} className="emr-field">
-                <span className="emr-field__label">Tên dị nguyên / thuốc cụ thể</span>
-                <input id={`${uid}-ten-yt`} value={draft.record.detail.ten_yeu_to_nghi_ngo || ''} onChange={(e) => setRecDetail('ten_yeu_to_nghi_ngo', e.target.value)} />
-              </label>
+              {draft.record.detail.co_nghi_ngo_dot_nay === true && (
+                <label htmlFor={`${uid}-ten-yt`} className="emr-field">
+                  <span className="emr-field__label">Tên dị nguyên / thuốc cụ thể</span>
+                  <input id={`${uid}-ten-yt`} value={draft.record.detail.ten_yeu_to_nghi_ngo || ''} onChange={(e) => setRecDetail('ten_yeu_to_nghi_ngo', e.target.value)} />
+                </label>
+              )}
             </div>
           </fieldset>
         </EmrCard>

@@ -320,6 +320,12 @@ export function DailyUasForm({
   const currentHss = draftScores.day === day && draftScores.generation === mutation.recovery.generation ? draftScores.hss : ''
   const currentIss = draftScores.day === day && draftScores.generation === mutation.recovery.generation ? draftScores.iss : ''
   const currentMedicationStatus = draftScores.day === day && draftScores.generation === mutation.recovery.generation ? draftScores.medicationStatus : ''
+  const updateDraftScores = (patch) => setDraftScores((prev) => {
+    const base = prev.day === day && prev.generation === mutation.recovery.generation
+      ? prev
+      : { hss: '', iss: '', medicationStatus: '', day, generation: mutation.recovery.generation }
+    return { ...base, ...patch }
+  })
 
   const [cycleChoice, setCycleChoice] = useState({ value: '', item: null, explicit: false, day })
   const [confirmUnlinkedState, setConfirmUnlinkedState] = useState({ checked: false, day })
@@ -422,7 +428,7 @@ export function DailyUasForm({
               type="button"
               aria-pressed={currentHss === val}
               className={`uas-severity-card ${currentHss === val ? 'uas-severity-card--active' : ''}`}
-              onClick={() => setDraftScores({ hss: val, iss: currentIss, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
+              onClick={() => updateDraftScores({ hss: val })}
             >
               <strong>{title}</strong>
               <small style={{ fontSize: '0.73rem', color: 'var(--dm-text-muted)' }}>{desc}</small>
@@ -445,7 +451,7 @@ export function DailyUasForm({
               type="button"
               aria-pressed={currentIss === val}
               className={`uas-severity-card ${currentIss === val ? 'uas-severity-card--active' : ''}`}
-              onClick={() => setDraftScores({ hss: currentHss, iss: val, medicationStatus: currentMedicationStatus, day, generation: mutation.recovery.generation })}
+              onClick={() => updateDraftScores({ iss: val })}
             >
               <strong>{title}</strong>
               <small style={{ fontSize: '0.73rem', color: 'var(--dm-text-muted)' }}>{desc}</small>
@@ -457,7 +463,7 @@ export function DailyUasForm({
         id={`${id}-medication-status`}
         name="medication_status"
         value={currentMedicationStatus}
-        onChange={(event) => setDraftScores({ hss: currentHss, iss: currentIss, medicationStatus: event.target.value, day, generation: mutation.recovery.generation })}
+        onChange={(event) => updateDraftScores({ medicationStatus: event.target.value })}
       >
         <option value="">Chưa ghi nhận trạng thái dùng thuốc</option>
         <option value="KHONG_DUNG_THUOC">Không dùng thuốc</option>

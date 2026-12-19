@@ -204,6 +204,27 @@ test('RoleSessionPolicyForm renders TTL inputs with safety guard', () => {
   )
   assert.doesNotMatch(ownRoleHtml, /name="refresh_ttl_days"/)
   assert.match(ownRoleHtml, /vai trò.*đang sử dụng/i)
+
+  // Task 9: Sub-day interval (< 1 day, e.g. 08:00:00 / 12:00:00) must NOT silently prefill 14 / 30 days
+  const subDayHtml = render(
+    'RoleSessionPolicyForm',
+    {
+      role: {
+        ma_vai_tro: '4',
+        ten_vai_tro: 'BENH_NHAN',
+        ten_hien_thi: 'Bệnh nhân',
+        thoi_han_refresh_token: '08:00:00',
+        han_tuyet_doi_phien: '12:00:00',
+        refresh_ttl_seconds: '28800',
+        absolute_ttl_seconds: '43200',
+      },
+    },
+    session,
+  )
+  assert.match(subDayHtml, /08:00:00/)
+  assert.match(subDayHtml, /12:00:00/)
+  assert.doesNotMatch(subDayHtml, /value="14"/)
+  assert.doesNotMatch(subDayHtml, /value="30"/)
 })
 
 test('PatientCarePrintSheet renders demographics, active prescription items with EAACI step label, follow-up date, and stop-medication schedule for A4 printing', () => {

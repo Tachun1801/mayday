@@ -70,6 +70,7 @@ function setup({
   recRouter.get('/classify-questions', authorize('records.read'), rec.classifyQuestions);
   recRouter.get('/:id/answers', authorize('records.read'), rec.getAnswers);
   recRouter.put('/:id/answers', authorize('records.write'), rec.putAnswers);
+  recRouter.post('/:id/forms/:formId/submit', authorize('records.write'), rec.submitForm);
   app.use('/medical_records', recRouter);
   app.use(errorHandler);
   return { app, calls };
@@ -186,4 +187,31 @@ test('forms validation rejects non-SO bounds/empty choice options on update and 
     { changes: { parentQuestionId: null, displayCondition: null }, options: undefined },
   );
   assert.throws(() => putAnswersInput({ template_id: '1', answers: { Q1: 'bad\0val' } }), (err) => err.status === 400 && err.code === '2003');
+});
+
+test('Task 1: blocks patient BENH_AN tampering, enforces visit ownership, checks private BENH_AN visibility, and fixes numeric classify rule', async (t) => {
+  const { evaluateSuggestedRecordType } = require('../src/modules/forms/forms.validation');
+  assert.equal(evaluateSuggestedRecordType({ AGE: 28, ITCH_NRS: 7, THOI_GIAN_TUAN: 2 }), 'CAP');
+  assert.equal(evaluateSuggestedRecordType({ THOI_GIAN_TUAN: 6 }), 'MAN');
+
+  // 1) Patient cannot overwrite or submit an existing BENH_AN form (via form_id or single-draft fallback)
+  const benhAnSetup = setup({
+    formRow: { id: '50', template_id: '12', type: 'BENH_AN', visit_id: '91', status: 'DANG_TRA_LOI' },
+    mine: true,
+  });
+  const callBenhAn = await serve(t, benhAnSetup.app);
+  assert.deepEqual(pair(await callBenhAn('PUT', '/medical_records/5/answers', { form_id: '50', answers: { Q1: 'tamper' } }, 'patient')), [403, pc('3103')]);
+  assert.deepEqual(pair(await callBenhAn('POST', '/medical_records/5/forms/50/submit', {}, 'patient')), [403, pc('3103')]);
+
+  // 2) Doctor cannot overwrite or submit a visit-bound BENH_AN form belonging to another doctor's visit
+  assert.deepEqual(pair(await callBenhAn('PUT', '/medical_records/5/answers', { form_id: '50', answers: { Q1: 'other-doc' } })), [404, pc('4001')]);
+  assert.deepEqual(pair(await callBenhAn('POST', '/medical_records/5/forms/50/submit', {})), [404, pc('4001')]);
+
+  // 3) Doctor B cannot create a form from Doctor A's RIENG_TU BENH_AN template
+  const privateTplSetup = setup({
+    formRow: null,
+    templateRow: { id: '12', code: 'BA_PRIVATE', version: 1, type: 'BENH_AN', name: 'Private', status: 'DANG_DUNG', visibility: 'RIENG_TU', created_by: '99' },
+  });
+  const callPrivate = await serve(t, privateTplSetup.app);
+  assert.deepEqual(pair(await callPrivate('PUT', '/medical_records/5/answers', { template_id: '12', answers: { Q1: 'x' } })), [403, pc('3103')]);
 });

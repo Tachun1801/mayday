@@ -6,7 +6,18 @@ const { createProfileRepository } = require('../auth/profile.repository');
 const { present } = require('../auth/profile.service');
 
 const GENDER_OUT = { Nam: 'male', Nu: 'female' };
-const basic = (row) => ({ user_id: row.user_id, full_name: row.full_name, phone: row.phone, role_id: row.role_id, is_active: row.is_active ? 1 : 0, user_type: row.user_type });
+const basic = (row) => ({
+  user_id: row.user_id,
+  full_name: row.full_name,
+  phone: row.phone,
+  role_id: row.role_id,
+  is_active: row.is_active ? 1 : 0,
+  user_type: row.user_type,
+  department_id: row.department_id ?? null,
+  department_name: row.department_name ?? null,
+  room_id: row.room_id ?? null,
+  room_name: row.room_name ?? null,
+});
 const staffDetail = (row) => {
   const hasAvatar = Boolean(row.avatar_path);
   return {

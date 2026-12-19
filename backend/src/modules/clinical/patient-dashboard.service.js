@@ -1,4 +1,5 @@
 const { HttpError } = require('../../shared/errors');
+const { withReadOnlyTransaction } = require('../../database/transaction');
 const { identifier } = require('./clinical.validation');
 const { scoreDate } = require('./uas.service');
 const { serialize } = require('./clinical.service');
@@ -6,22 +7,7 @@ const repo = require('./patient-dashboard.repository');
 
 async function withReadOnlySnapshot(pool, operation) {
   if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN TRANSACTION READ ONLY');
-    const result = await operation(client);
-    await client.query('ROLLBACK');
-    return serialize(result);
-  } catch (error) {
-    try {
-      await client.query('ROLLBACK');
-    } catch {
-      // Ignore rollback failure on disconnected socket
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
+  return serialize(await withReadOnlyTransaction(pool, operation));
 }
 
 function createPatientDashboardService({ pool, today = scoreDate } = {}) {

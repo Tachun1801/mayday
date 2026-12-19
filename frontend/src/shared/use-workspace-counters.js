@@ -45,43 +45,68 @@ export function dispatchCountersRefresh() {
 
 export function useWorkspaceCounters(override = null, { enabled = true } = {}) {
   const { session, signOut } = useSession()
-  const [counters, setCounters] = useState(EMPTY_COUNTERS)
+  const [countersState, setCountersState] = useState({ sessionId: null, data: EMPTY_COUNTERS })
   const lastFetchedRef = useRef(0)
+  const activeControllerRef = useRef(null)
   const token = session?.token
-  const sessionId = session?.id
+  const sessionId = session?.id || null
+  const tokenRef = useRef(token)
+  const sessionIdRef = useRef(sessionId)
+
+  useEffect(() => {
+    tokenRef.current = token
+  }, [token])
+  useEffect(() => {
+    sessionIdRef.current = sessionId
+  }, [sessionId])
 
   const load = useCallback((force = false) => {
-    if (override || !enabled || !token) return undefined
+    const activeToken = tokenRef.current
+    const expectedSessionId = sessionIdRef.current
+    if (override || !enabled || !activeToken) return undefined
     const now = Date.now()
     if (!force && now - lastFetchedRef.current < 10000) return undefined
     lastFetchedRef.current = now
+    activeControllerRef.current?.abort()
     const controller = new AbortController()
-    requestApi('/workspace/counters', { token, signal: controller.signal })
+    activeControllerRef.current = controller
+    requestApi('/workspace/counters', { token: activeToken, signal: controller.signal })
       .then((data) => {
-        if (!controller.signal.aborted) {
-          setCounters(normalizeCounters(data))
+        if (!controller.signal.aborted && sessionIdRef.current === expectedSessionId) {
+          setCountersState({ sessionId: expectedSessionId, data: normalizeCounters(data) })
         }
       })
       .catch((err) => {
         if (controller.signal.aborted || err?.aborted) return
-        if (err?.status === 401) signOut(sessionId)
+        if (sessionIdRef.current !== expectedSessionId) return
+        if (err?.status === 401) signOut(expectedSessionId)
+      })
+      .finally(() => {
+        if (activeControllerRef.current === controller) {
+          activeControllerRef.current = null
+        }
       })
     return () => controller.abort()
-  }, [override, enabled, token, sessionId, signOut])
+  }, [override, enabled, signOut])
 
   useEffect(() => {
-    if (override || !enabled || !token) return undefined
-    const cleanupInitial = load(true)
+    if (override || !enabled || !token) {
+      activeControllerRef.current?.abort()
+      return undefined
+    }
+    load(true)
     const onFocus = () => { load(false) }
     const onRefresh = () => { load(true) }
     window.addEventListener('focus', onFocus)
     window.addEventListener('drmayday:counters-refresh', onRefresh)
     return () => {
-      cleanupInitial?.()
+      activeControllerRef.current?.abort()
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('drmayday:counters-refresh', onRefresh)
     }
-  }, [override, enabled, token, load])
+  }, [override, enabled, sessionId, token, load])
 
-  return override ? normalizeCounters(override) : counters
+  if (override) return normalizeCounters(override)
+  if (!enabled || !token || countersState.sessionId !== sessionId) return EMPTY_COUNTERS
+  return countersState.data
 }

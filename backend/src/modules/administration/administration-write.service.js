@@ -8,7 +8,7 @@ const denied = () => new HttpError(403, '3101', 'Permission denied');
 const { DEFAULT_ACTION_PERMISSIONS } = require('../../config/auth');
 // Not found for ids in the path/body of the Sheet admin APIs: code null lets http.js map 404 to merged code 9992.
 const missing = (message) => new HttpError(404, null, message);
-function createAdministrationWriteService(pool, { hashPassword = (password) => bcrypt.hash(password, BCRYPT_COST), actionPermissions = DEFAULT_ACTION_PERMISSIONS, patientRoleId = null } = {}) {
+function createAdministrationWriteService(pool, { hashPassword = (password) => bcrypt.hash(password, BCRYPT_COST), actionPermissions = DEFAULT_ACTION_PERMISSIONS, patientRoleId = null, allowPatientCreate = true } = {}) {
   // Permission names that RBAC resolves actions by. Renaming/deleting them would lock admins out; renaming to them would escalate.
   const protectedNames = new Set(Object.values(actionPermissions).flat());
   async function run(principal, operation, { referenced = false } = {}) {
@@ -48,6 +48,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       if (input.branch_id && String(input.branch_id) !== String(principal.branch_id)) throw denied();
       // Patient role accounts get nguoi + benhnhan + taikhoan (same rows as public signup); everything else is staff.
       const patient = patientRoleId !== null && input.role_id === String(patientRoleId);
+      if (patient && !allowPatientCreate) throw new HttpError(400, '2003', 'Cannot create a patient account on a staff endpoint');
       return run(principal, async (repository, actor, names) => {
         if (patient) {
           if (input.department_id != null || input.room_id != null) throw validate.invalid();
@@ -92,6 +93,9 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
           // Patients keep the patient role: giving one a staff role would create an account without a staff row.
           if (input.role_id) throw new HttpError(400, '2003', 'Role of a patient account cannot be changed');
         } else {
+          if (patientRoleId !== null && input.role_id && String(input.role_id) === String(patientRoleId)) {
+            throw new HttpError(400, '2003', 'Staff account cannot be assigned the patient role');
+          }
           await grantable(repository, target.role_id, names);
           if (input.role_id) await grantable(repository, input.role_id, names);
         }

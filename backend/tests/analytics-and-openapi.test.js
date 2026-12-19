@@ -235,6 +235,7 @@ test('GET /api/v1/analytics/overview runs READ ONLY when DATABASE_WRITE_ENABLED=
   const branchCountsQuery = txCalls.find((c) => c.sql.includes('/* analytics_branch_counts */'));
   assert.ok(branchCountsQuery);
   assert.match(branchCountsQuery.sql, /h\.trang_thai\s*=\s*'draft'/);
+  assert.match(branchCountsQuery.sql, /h\.trang_thai\s+IN\s*\(\s*'draft'\s*,\s*'in_progress'\s*\)/);
   assert.doesNotMatch(branchCountsQuery.sql, /h\.trang_thai\s*=\s*'pending'/);
 
   const { clinical_cohort: cohort, branch_operations: ops } = body.data;

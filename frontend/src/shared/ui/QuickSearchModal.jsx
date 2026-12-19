@@ -2,10 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { requestApi } from '../api/business.js'
 import { useSession } from '../session/context.js'
-import { hasAllowedAction } from '../../features/auth/session.js'
+import { canAccessEmr, canAccessQueue, hasAllowedAction } from '../../features/auth/session.js'
 import { AppIcon } from './icons.jsx'
 import { RecordStatusBadge, RecordTypeBadge } from './StatusBadge.jsx'
-import { isAdminRole, isNurseRole } from '../../features/auth/session.js'
 
 export function QuickSearchModal({ open, onClose, initialResults = null }) {
   const { session } = useSession()
@@ -153,11 +152,11 @@ export function QuickSearchModal({ open, onClose, initialResults = null }) {
                       </div>
                     </div>
                     <div className="dm-modal-result-actions">
-                      {isPendingQueue ? (
+                      {isPendingQueue && canAccessQueue(user) ? (
                         <Link className="button-link" to="/consultations/queue" onClick={onClose}>
                           Hàng đợi chờ nhận
                         </Link>
-                      ) : (!isAdminRole(user) && !isNurseRole(user)) ? (
+                      ) : (!isPendingQueue && canAccessEmr(user)) ? (
                         <Link className="button-link" to={`/emr/${encodeURIComponent(rec.record_id)}`} onClick={onClose}>
                           Mở Bàn khám EMR
                         </Link>

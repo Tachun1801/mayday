@@ -244,6 +244,71 @@ test('EmrCapSteps renders anaphylaxis red-flag & read-only NLR/PLR, and EmrCusto
   assert.match(customVisibleHtml, /Mức độ mất ngủ \(0-10\)/)
 })
 
+test('Task 8: EmrManSteps Step 8 renders required can_nguyen_khac_ten for other provocation cause and EmrCapSteps Step 2 gates ten_yeu_to_nghi_ngo on co_nghi_ngo_dot_nay', async () => {
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+
+  const manSnap = {
+    record: { ma_ho_so: '21', ma_benh_nhan: '11', loai_benh_an: 'MAN', trang_thai: 'in_progress', assigned_to_current_doctor: true },
+    visits: [{ ma_phien_kham: '55', ma_bac_si: '7', loai_benh_an: 'MAN', lan_kham_thu: 1, ngay_kham: '2026-12-18' }],
+    provocation_catalog: [
+      { ma_nghiem_phap: '1', ten_nghiem_phap: 'Da vẽ nổi', la_can_nguyen_khac: false },
+      { ma_nghiem_phap: '9', ten_nghiem_phap: 'Căn nguyên khác', la_can_nguyen_khac: true },
+    ],
+  }
+  const manDraft = hydrateEmrDraft(manSnap, '55')
+  manDraft.provocation.items = [
+    { loai_nghiem_phap: '9', ket_qua: 'Duong tinh', nguong_gia_tri_so: '', nguong_gia_tri_chu: '', don_vi_do: '', diem_ngua_nrs: '', diem_bong_rat_nrs: '', diem_dau_nrs: '', can_nguyen_khac_ten: 'Rung động' },
+  ]
+  const manOtherHtml = render('EmrManSteps', {
+    draft: manDraft,
+    snapshot: manSnap,
+    canEditRecord: true,
+    canEditVisit: true,
+    activeStep: '8',
+    onChange() {},
+  })
+  assert.match(manOtherHtml, /Tên căn nguyên khác/i)
+  assert.match(manOtherHtml, /value="Rung động"/)
+
+  manDraft.provocation.items = [
+    { loai_nghiem_phap: '1', ket_qua: 'Duong tinh', nguong_gia_tri_so: '', nguong_gia_tri_chu: '', don_vi_do: '', diem_ngua_nrs: '', diem_bong_rat_nrs: '', diem_dau_nrs: '', can_nguyen_khac_ten: '' },
+  ]
+  const manStdHtml = render('EmrManSteps', {
+    draft: manDraft,
+    snapshot: manSnap,
+    canEditRecord: true,
+    canEditVisit: true,
+    activeStep: '8',
+    onChange() {},
+  })
+  assert.doesNotMatch(manStdHtml, /Tên căn nguyên khác/i)
+
+  // CAP Step 2: when co_nghi_ngo_dot_nay !== true, ten_yeu_to_nghi_ngo is hidden/disabled
+  const capSnap = {
+    record: { ma_ho_so: '31', ma_benh_nhan: '11', loai_benh_an: 'CAP', trang_thai: 'in_progress', assigned_to_current_doctor: true, chi_tiet: { co_nghi_ngo_dot_nay: false } },
+    visits: [{ ma_phien_kham: '61', ma_bac_si: '7', loai_benh_an: 'CAP', lan_kham_thu: 1, ngay_kham: '2026-12-18' }],
+  }
+  const capNoSuspect = hydrateEmrDraft(capSnap, '61')
+  const capHtmlOff = render('EmrCapSteps', {
+    draft: capNoSuspect,
+    canEditRecord: true,
+    canEditVisit: true,
+    activeStep: '2',
+    onChange() {},
+  })
+  assert.doesNotMatch(capHtmlOff, /Tên dị nguyên \/ thuốc cụ thể/)
+
+  capNoSuspect.record.detail.co_nghi_ngo_dot_nay = true
+  const capHtmlOn = render('EmrCapSteps', {
+    draft: capNoSuspect,
+    canEditRecord: true,
+    canEditVisit: true,
+    activeStep: '2',
+    onChange() {},
+  })
+  assert.match(capHtmlOn, /Tên dị nguyên \/ thuốc cụ thể/)
+})
+
 test('EmrFollowUpTab renders longitudinal visit comparison timeline with UAS7/UCT improvement and worsening delta badges', async () => {
   assert.equal(typeof ui.EmrFollowUpTab, 'function')
   const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')

@@ -134,6 +134,11 @@ export function MediaGalleryView({
   async function handleRunAi(item) {
     const key = String(item.id)
     if (aiStateById[key]?.loading) return
+    const aiKey = `ai:${key}`
+    const expectedSessionId = session?.id
+    controllersRef.current.get(aiKey)?.abort()
+    const controller = new AbortController()
+    controllersRef.current.set(aiKey, controller)
     setAiStateById((prev) => ({ ...prev, [key]: { loading: true, error: '', result: null } }))
     try {
       const outcome = await analyzeAttachmentAi(
@@ -141,10 +146,11 @@ export function MediaGalleryView({
         {
           token: session?.token,
           itchSeverity: itchById[key] ?? '',
+          signal: controller.signal,
         },
       )
+      if (controller.signal.aborted || !mountedRef.current) return
       if (outcome.kind === 'image') {
-        const aiKey = `ai:${key}`
         const oldUrl = trackedUrlsRef.current.get(aiKey)
         if (oldUrl) URL.revokeObjectURL(oldUrl)
         const nextUrl = URL.createObjectURL(outcome.blob)
@@ -172,14 +178,19 @@ export function MediaGalleryView({
         }))
       }
     } catch (err) {
+      if (controller.signal.aborted || err?.name === 'AbortError' || err?.aborted || !mountedRef.current) return
       if (err?.status === 401) {
-        signOut(session?.id)
+        signOut(expectedSessionId)
         return
       }
       setAiStateById((prev) => ({
         ...prev,
         [key]: { loading: false, error: err?.message || 'Phân tích AI thất bại.', result: null },
       }))
+    } finally {
+      if (controllersRef.current.get(aiKey) === controller) {
+        controllersRef.current.delete(aiKey)
+      }
     }
   }
 

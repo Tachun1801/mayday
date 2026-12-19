@@ -322,6 +322,7 @@ function createFormsService(pool) {
       const ruleVersion = 'EAACI_6W_V1';
       try {
         return await withTransaction(db(), async (client) => {
+          await setActorContext(client, auth);
           const formId = await repository.createClassificationForm(client, { patientId, responderId });
           if (!formId) throw new HttpError(404, '4101', 'No active classification template');
           const resolvedAnswers = await repository.resolveAnswersQuestionCodes(client, null, answersMap);
@@ -415,7 +416,6 @@ function createFormsService(pool) {
           if (formId) {
             form = await repository.findRecordFormById(client, formId, recordId);
             if (!form) throw new HttpError(404, '4001', 'Answer form not found on this medical record');
-            if (form.status !== 'DANG_TRA_LOI') throw new HttpError(409, '4009', 'Answer form already submitted');
           } else if (templateId) {
             form = await repository.findDraftFormForTemplate(client, recordId, templateId, visitId);
             if (!form) {
@@ -425,7 +425,15 @@ function createFormsService(pool) {
               let resolvedVisitId = visitId;
               if (template.type === 'BENH_AN') {
                 if (!auth?.staff_id) throw new HttpError(403, '3103', 'Only the examining doctor can create a BENH_AN form');
-                resolvedVisitId = resolvedVisitId || await repository.findDoctorLatestVisit(client, recordId, String(auth.staff_id));
+                if (template.visibility !== 'CONG_KHAI' && String(template.created_by) !== String(auth.staff_id)) {
+                  throw new HttpError(403, '3103', 'Doctor permission required for this template');
+                }
+                if (resolvedVisitId) {
+                  const ownedVisit = await repository.lockDoctorVisit(client, recordId, String(resolvedVisitId), String(auth.staff_id));
+                  if (!ownedVisit) throw new HttpError(404, '4001', 'Visit not found for this doctor');
+                } else {
+                  resolvedVisitId = await repository.findDoctorLatestVisit(client, recordId, String(auth.staff_id));
+                }
                 if (!resolvedVisitId) throw new HttpError(409, '4004', 'Medical record has no active visit for this doctor');
               }
               form = await repository.createRecordForm(client, {
@@ -442,6 +450,16 @@ function createFormsService(pool) {
             if (drafts.length !== 1) throw new HttpError(400, '2001', 'Specify form_id or template_id');
             form = drafts[0];
           }
+
+          if (form.type === 'BENH_AN' && !auth?.staff_id) {
+            throw new HttpError(403, '3103', 'Only the examining doctor can modify a BENH_AN form');
+          }
+          if (form.visit_id != null) {
+            if (!auth?.staff_id) throw new HttpError(403, '3103', 'Only the examining doctor can modify a visit form');
+            const ownedVisit = await repository.lockDoctorVisit(client, recordId, String(form.visit_id), String(auth.staff_id));
+            if (!ownedVisit) throw new HttpError(404, '4001', 'Visit not found for this doctor');
+          }
+          if (form.status !== 'DANG_TRA_LOI') throw new HttpError(409, '4009', 'Answer form already submitted');
 
           const resolvedAnswers = await repository.resolveAnswersQuestionCodes(client, form.template_id, answersMap);
           const savedCount = await repository.saveAnswers(client, form.id, resolvedAnswers);
@@ -472,6 +490,14 @@ function createFormsService(pool) {
           if (record.status === 'cancelled') throw new HttpError(409, '4009', 'Medical record is cancelled');
           const form = await repository.findRecordFormById(client, formId, recordId);
           if (!form) throw new HttpError(404, '4001', 'Answer form not found on this medical record');
+          if (form.type === 'BENH_AN' && !auth?.staff_id) {
+            throw new HttpError(403, '3103', 'Only the examining doctor can submit a BENH_AN form');
+          }
+          if (form.visit_id != null) {
+            if (!auth?.staff_id) throw new HttpError(403, '3103', 'Only the examining doctor can submit a visit form');
+            const ownedVisit = await repository.lockDoctorVisit(client, recordId, String(form.visit_id), String(auth.staff_id));
+            if (!ownedVisit) throw new HttpError(404, '4001', 'Visit not found for this doctor');
+          }
           if (form.status !== 'DANG_TRA_LOI') throw new HttpError(409, '4009', 'Answer form already submitted');
           await repository.submitForm(client, formId);
           return { medical_record_id: recordId, form_id: formId, status: 'DA_NOP' };

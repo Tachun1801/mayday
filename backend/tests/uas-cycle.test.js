@@ -437,3 +437,24 @@ test('N01 mock concurrency: record completion serializes with createCycle on FOR
   assert.equal(cycleRes.reason.code, '4003');
   assert.equal(committedCycles.length, 0);
 });
+
+test('Task 2: createCycle maps PostgreSQL 40P01/40001 deadlock/serialization errors to 409/2003', async () => {
+  for (const pgCode of ['40P01', '40001']) {
+    const pool = {
+      async connect() {
+        return {
+          async query(sql) {
+            if (sql.includes('FOR NO KEY UPDATE OF p')) throw Object.assign(new Error('deadlock detected'), { code: pgCode });
+            return { rows: [] };
+          },
+          release() {},
+        };
+      },
+    };
+    const svc = createUasCycleService({ pool, today: () => '2026-11-30' });
+    await assert.rejects(
+      svc.create({ patient_id: '11' }, '21', { ngay_bat_dau: '2026-11-30' }),
+      (e) => e.status === 409 && e.code === '2003',
+    );
+  }
+});

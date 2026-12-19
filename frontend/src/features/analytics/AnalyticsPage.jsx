@@ -4,7 +4,7 @@ import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { AppIcon } from '../../shared/ui/icons.jsx'
 import { formatEnumDisplay, formatTreatmentStepLabel } from '../../shared/ui/clinical-labels.js'
 import { useSession } from '../auth/context.js'
-import { hasAllowedAction, isNurseRole } from '../auth/session.js'
+import { canAccessAnalytics } from '../auth/session.js'
 
 const DONUT_COLORS = ['#0284c7', '#c2410c', '#0f766e', '#7c3aed', '#475569']
 
@@ -126,9 +126,7 @@ export function AnalyticsPage({ initialData = null }) {
   const { session } = useSession()
   const [refreshRev, setRefreshRev] = useState(0)
   const user = session?.user
-  const canAnalytics = Boolean(
-    initialData || (!isNurseRole(user) && user?.staff_id && (hasAllowedAction(user, 'records.read') || hasAllowedAction(user, 'facilities.read') || hasAllowedAction(user, 'accounts.read'))),
-  )
+  const canAnalytics = Boolean(initialData || canAccessAnalytics(user))
   const overview = useResource('/analytics/overview', {
     enabled: !initialData && canAnalytics,
     refreshKey: refreshRev,

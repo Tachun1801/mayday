@@ -109,7 +109,7 @@ test('QuickSearchModal renders accessible dialog, scoped patient/record links an
     user: {
       staff_id: '7',
       full_name: 'BS. Minh',
-      allowed_actions: ['patients.read', 'records.read'],
+      allowed_actions: ['patients.read', 'patients.write', 'records.read', 'records.write'],
     },
   }
   const html = render(
@@ -197,4 +197,65 @@ test('isStaffPathCompatible blocks cross-role redirects across all staff routes 
   assert.equal(isStaffPathCompatible(doctor, '/emr/216'), true)
   assert.equal(isStaffPathCompatible(doctor, '/medical-records/21/visits/55'), true)
   assert.equal(isStaffPathCompatible(doctor, '//evil.example'), false)
+})
+
+test('Task 9: shared RBAC predicates align session.js/App/QuickSearch/VisitPage/AccountEditor and suppress post-logout redirect leakage', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { canAccessEmr, canAccessQueue, canAccessAnalytics, canAccessFacilities, isStaffPathCompatible } = await import('../src/features/auth/session.js')
+  const adminAccountsOnly = { staff_id: '1', role_name: 'admin', allowed_actions: ['accounts.read'] }
+  assert.equal(canAccessFacilities(adminAccountsOnly), true)
+  assert.equal(isStaffPathCompatible(adminAccountsOnly, '/facilities'), true)
+  assert.equal(canAccessAnalytics(adminAccountsOnly), true)
+  assert.equal(isStaffPathCompatible(adminAccountsOnly, '/analytics'), true)
+  assert.equal(canAccessQueue(adminAccountsOnly), false)
+  assert.equal(canAccessEmr(adminAccountsOnly), false)
+
+  const loginSrc = await readFile(new URL('../src/features/auth/LoginPage.jsx', import.meta.url), 'utf8')
+  assert.match(loginSrc, /!logoutNotice/)
+  const appSrc = await readFile(new URL('../src/app/App.jsx', import.meta.url), 'utf8')
+  assert.match(appSrc, /navigate\('\/login',\s*\{\s*replace:\s*true,\s*state:\s*null\s*\}\)/)
+  const portalSrc = await readFile(new URL('../src/features/patient-portal/PatientPortal.jsx', import.meta.url), 'utf8')
+  assert.match(portalSrc, /navigate\('\/login',\s*\{\s*replace:\s*true,\s*state:\s*null\s*\}\)/)
+
+  // AccountEditor read-only check when user lacks accounts.write
+  const readOnlyAdminSession = {
+    id: 's-ro',
+    token: 't',
+    expiresAt: Date.now() + 60000,
+    user: { account_id: '1', staff_id: '1', branch_id: '9', role_name: 'admin', allowed_actions: ['accounts.read'] },
+  }
+  const editorHtml = render('AccountEditor', {
+    account: { account_id: '2', full_name: 'BS Test', branch_id: '9', role_id: '2', is_active: true },
+    reload() {},
+  }, readOnlyAdminSession)
+  assert.doesNotMatch(editorHtml, /<button[^>]*type="submit"/)
+
+  // VisitPage blocks admin and dieu_duong
+  const nurseSession = {
+    id: 's-n',
+    token: 't',
+    expiresAt: Date.now() + 60000,
+    user: { account_id: '8', staff_id: '8', role_name: 'dieu_duong', allowed_actions: ['records.read', 'records.write'] },
+  }
+  const visitHtml = render('VisitPage', {}, nurseSession, ['/medical-records/21/visits/55'])
+  assert.match(visitHtml, /không có quyền/)
+
+  // QuickSearchModal uses shared canAccessQueue / canAccessEmr predicates (read-only nurse without patients.write gets Chi tiết hồ sơ, not /consultations/queue)
+  const nurseModal = render('QuickSearchModal', {
+    open: true,
+    onClose() {},
+    initialResults: {
+      patients: [],
+      records: [{ record_id: '90', full_name: 'BN Chờ', loai_benh_an: 'CAP', trang_thai: 'draft', has_visit: false }],
+    },
+  }, nurseSession)
+  assert.doesNotMatch(nurseModal, /\/consultations\/queue/)
+  assert.match(nurseModal, /\/medical-records\/90/)
+
+  // SessionProvider + LoginPage isolate location.state.from across users after automatic 401/expiry sign-out
+  const providerSrc = await readFile(new URL('../src/features/auth/SessionProvider.jsx', import.meta.url), 'utf8')
+  assert.match(providerSrc, /setLastSignedOut\(\{/)
+  assert.match(providerSrc, /lastSignedOut/)
+  assert.match(loginSrc, /lastSignedOut\.userInitiated/)
+  assert.match(loginSrc, /lastSignedOut\.accountId/)
 })

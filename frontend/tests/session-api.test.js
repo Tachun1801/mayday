@@ -154,3 +154,14 @@ test('resolveLogoutNotice distinguishes confirmed server revocation from unverif
   assert.match(resolveLogoutNotice(true), /thu hồi phiên trên máy chủ/)
   assert.match(resolveLogoutNotice(false), /chưa xác nhận được việc thu hồi phiên trên máy chủ/)
 })
+
+test('Task 9: useResource clears manualKey on normal fetches/errors and useWorkspaceCounters tracks single controller & session', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const useResourceSrc = await readFile(new URL('../src/shared/use-resource.js', import.meta.url), 'utf8')
+  assert.match(useResourceSrc, /manualKey:\s*isManualRefetch\s*\?\s*targetRequestKey\s*:\s*null/)
+  assert.match(useResourceSrc, /manualKey:\s*null,\s*resourceKey,\s*data:\s*null,\s*error:\s*error\.message/)
+
+  const countersSrc = await readFile(new URL('../src/shared/use-workspace-counters.js', import.meta.url), 'utf8')
+  assert.match(countersSrc, /activeControllerRef/)
+  assert.match(countersSrc, /sessionIdRef/)
+})

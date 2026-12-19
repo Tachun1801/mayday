@@ -10,7 +10,7 @@ const { createSessionAdminService } = require('./sheet-sessions.service');
 function createSheetAdminRouters({ pool, authenticate, authorize, actionPermissions, patientSignupRoleId }) {
   const reads = createSheetAdminReadService(pool);
   const writes = createAdministrationWriteService(pool, { ...(actionPermissions ? { actionPermissions } : {}), patientRoleId: patientSignupRoleId ?? null });
-  const staffWrites = createAdministrationWriteService(pool, { ...(actionPermissions ? { actionPermissions } : {}), patientRoleId: null });
+  const staffWrites = createAdministrationWriteService(pool, { ...(actionPermissions ? { actionPermissions } : {}), patientRoleId: patientSignupRoleId ?? null, allowPatientCreate: false });
   const controller = createSheetAdminControllers({ reads, writes, staffWrites, sessions: createSessionAdminService(pool) });
   const staffOnly = (req, _res, next) => (req.auth?.staff_id ? next() : next(new HttpError(403, '3101', 'Permission denied')));
   const make = () => { const router = Router(); router.use(authenticate, staffOnly); return router; };

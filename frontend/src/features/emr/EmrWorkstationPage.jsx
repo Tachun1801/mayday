@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { requestApi } from '../../shared/api/business.js'
 import { useResource } from '../../shared/use-resource.js'
@@ -141,6 +141,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   const [appliedSearch, setAppliedSearch] = useState('')
   const [worklistRev, setWorklistRev] = useState(0)
   const [workspaceRev, setWorkspaceRev] = useState(0)
+  const [reloadRequest, setReloadRequest] = useState(null)
   const [focusMode, setFocusMode] = useState(false)
   const [activeTab, setActiveTab] = useState('B')
   const [stepNavState, setStepNavState] = useState({ recordId: '', step: '1', showAll: false })
@@ -186,40 +187,91 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   const worklistPath = `/doctor/worklist?status=${encodeURIComponent(filter)}&limit=40${appliedSearch ? `&keyword=${encodeURIComponent(appliedSearch)}` : ''}`
   const worklist = useResource(worklistPath, { refreshKey: worklistRev, enabled: Boolean(staffId && !blockedFromEmr) })
 
+  const tokenRef = useRef(sessionToken)
+  const sessionIdRef = useRef(sessionId)
+  const activeRecordIdRef = useRef(activeRecordId ? String(activeRecordId) : '')
+  const workspaceControllerRef = useRef(null)
+  const workspaceSeqRef = useRef(0)
+
+  useEffect(() => {
+    tokenRef.current = sessionToken
+  }, [sessionToken])
+  useEffect(() => {
+    sessionIdRef.current = sessionId
+  }, [sessionId])
+  useEffect(() => {
+    activeRecordIdRef.current = activeRecordId ? String(activeRecordId) : ''
+  }, [activeRecordId])
+
   const loadWorkspace = useCallback((targetRecordId, preferredVisitId = null) => {
-    if (!targetRecordId || !sessionToken) return undefined
+    const token = tokenRef.current
+    const expectedSessionId = sessionId
+    const targetId = targetRecordId ? String(targetRecordId) : ''
+    if (!targetId || !token || (activeRecordIdRef.current && activeRecordIdRef.current !== targetId)) {
+      return Promise.resolve(false)
+    }
+    workspaceControllerRef.current?.abort()
     const controller = new AbortController()
-    requestApi(`/medical-records/${encodeURIComponent(targetRecordId)}/workspace`, {
-      token: sessionToken,
+    workspaceControllerRef.current = controller
+    const seq = ++workspaceSeqRef.current
+    return requestApi(`/medical-records/${encodeURIComponent(targetId)}/workspace`, {
+      token,
       signal: controller.signal,
     })
       .then((data) => {
-        if (controller.signal.aborted) return
+        if (
+          controller.signal.aborted
+          || seq !== workspaceSeqRef.current
+          || sessionIdRef.current !== expectedSessionId
+          || activeRecordIdRef.current !== targetId
+        ) {
+          return false
+        }
         const hydrated = hydrateEmrDraft(data, preferredVisitId)
-        const cached = loadSessionDraft(accountId, targetRecordId)
-        setSnapshotState({ recordId: String(targetRecordId), error: '', data })
+        const cached = loadSessionDraft(accountId, targetId)
+        setSnapshotState({ recordId: targetId, error: '', data })
         setWorkspaceRev((rev) => rev + 1)
         setDraft(hydrated)
         setRestorableSessionDraft(
           cached && String(cached.visitId || '') === String(hydrated.visitId || '') ? cached : null,
         )
+        return true
       })
       .catch((err) => {
-        if (controller.signal.aborted || err?.aborted) return
+        if (controller.signal.aborted || err?.aborted) return false
+        if (seq !== workspaceSeqRef.current || sessionIdRef.current !== expectedSessionId) return false
         if (err?.status === 401) {
-          signOut(sessionId)
-          return
+          signOut(expectedSessionId)
+          return false
         }
-        setSnapshotState({ recordId: String(targetRecordId), error: err?.message || 'Không tải được hồ sơ EMR.', data: null })
-        setDraft(null)
+        if (activeRecordIdRef.current === targetId) {
+          setSnapshotState({ recordId: targetId, error: err?.message || 'Không tải được hồ sơ EMR.', data: null })
+          setDraft(null)
+        }
+        return false
       })
-    return () => controller.abort()
-  }, [sessionToken, sessionId, accountId, signOut])
+      .finally(() => {
+        if (workspaceControllerRef.current === controller) {
+          workspaceControllerRef.current = null
+        }
+      })
+  }, [sessionId, accountId, signOut])
 
   useEffect(() => {
-    if (!activeRecordId || blockedFromEmr) return undefined
-    return loadWorkspace(activeRecordId)
+    if (!activeRecordId || blockedFromEmr) {
+      workspaceControllerRef.current?.abort()
+      return undefined
+    }
+    loadWorkspace(activeRecordId)
+    return () => {
+      workspaceControllerRef.current?.abort()
+    }
   }, [activeRecordId, blockedFromEmr, loadWorkspace])
+
+  useEffect(() => {
+    if (!reloadRequest?.recordId || String(reloadRequest.recordId) !== String(activeRecordId || '')) return
+    loadWorkspace(reloadRequest.recordId, reloadRequest.visitId)
+  }, [reloadRequest, activeRecordId, loadWorkspace])
 
   const activeDraft = draft && String(draft.record?.id) === String(activeRecordId) ? draft : null
   const activeSnapshot = snapshotState.recordId === String(activeRecordId) ? snapshotState.data : null
@@ -249,8 +301,9 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     })
   }, [accountId, activeRecordId])
 
-  const handleSaveDraft = useCallback(async ({ silentIfUnchanged = false } = {}) => {
-    if (!activeDraft || !activeRecordId || !recordWritable || saving) return true
+  const handleSaveDraft = useCallback(async ({ silentIfUnchanged = false, reloadAfterSave = true } = {}) => {
+    if (saving) return false
+    if (!activeDraft || !activeRecordId || !recordWritable) return true
     const payload = buildWorkspacePatchPayload(activeDraft, activeDraft.baseline, {
       canPatientsWrite,
       canEditVisit,
@@ -263,7 +316,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     try {
       const savedResult = await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/workspace`, {
         method: 'PATCH',
-        token: sessionToken,
+        token: tokenRef.current,
         data: payload,
       })
       removeSessionDraft(accountId, activeRecordId)
@@ -277,16 +330,18 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
       )
       setWorklistRev((v) => v + 1)
       dispatchCountersRefresh()
-      loadWorkspace(activeRecordId, activeDraft.visitId)
+      if (reloadAfterSave) {
+        await loadWorkspace(activeRecordId, activeDraft.visitId)
+      }
       return true
     } catch (err) {
-      if (err?.status === 401) signOut(sessionId)
+      if (err?.status === 401) signOut(sessionIdRef.current)
       notify(err?.message || 'Lưu nháp thất bại.', 'error')
       return false
     } finally {
       setSaving(false)
     }
-  }, [activeDraft, activeRecordId, recordWritable, saving, canPatientsWrite, canEditVisit, sessionToken, sessionId, accountId, notify, signOut, loadWorkspace])
+  }, [activeDraft, activeRecordId, recordWritable, saving, canPatientsWrite, canEditVisit, accountId, notify, signOut, loadWorkspace])
 
   useEffect(() => {
     if (!completeModal && !remindModal && !newVisitModal) return undefined
@@ -336,8 +391,8 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   }
 
   async function handleTransitionStatus(nextStatus) {
-    if (!activeRecordId || !recordWritable) return
-    const savedOk = await handleSaveDraft({ silentIfUnchanged: true })
+    if (!activeRecordId || !recordWritable || saving) return
+    const savedOk = await handleSaveDraft({ silentIfUnchanged: true, reloadAfterSave: false })
     if (!savedOk) return
     setSaving(true)
     try {
@@ -345,25 +400,25 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
       if (nextStatus === 'completed' && trimmedInstructions) {
         await requestApi(`/medical_records/${encodeURIComponent(activeRecordId)}`, {
           method: 'PUT',
-          token: session?.token,
+          token: tokenRef.current,
           data: { status: 'completed', instructions: trimmedInstructions },
         })
       } else {
         await requestApi(`/medical-records/${encodeURIComponent(activeRecordId)}/status`, {
           method: 'PATCH',
-          token: session?.token,
+          token: tokenRef.current,
           data: { status: nextStatus },
         })
       }
       removeSessionDraft(accountId, activeRecordId)
       setCompleteModal(null)
       setCompleteInstructions('')
-      notify(nextStatus === 'completed' ? 'Đã hoàn tất và khóa bệnh án.' : 'Đã bắt đầu phiên khám bệnh án.', 'ok')
       setWorklistRev((v) => v + 1)
       dispatchCountersRefresh()
-      loadWorkspace(activeRecordId, draft?.visitId)
+      await loadWorkspace(activeRecordId, draft?.visitId)
+      notify(nextStatus === 'completed' ? 'Đã hoàn tất và khóa bệnh án.' : 'Đã bắt đầu phiên khám bệnh án.', 'ok')
     } catch (err) {
-      if (err?.status === 401) signOut(session?.id)
+      if (err?.status === 401) signOut(sessionIdRef.current)
       notify(err?.message || 'Không thể chuyển trạng thái hồ sơ.', 'error')
     } finally {
       setSaving(false)
@@ -447,6 +502,46 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
       </section>
     )
   }
+
+  const progress = activeDraft
+    ? computeEmrProgress(activeDraft, activeSnapshot?.active_template_structure || null)
+    : null
+  const unsavedChanges = activeDraft
+    ? hasEmrUnsavedChanges(activeDraft, { canPatientsWrite, canEditVisit })
+    : false
+  const hasPatientSelfReport = Boolean(
+    activeDraft && (
+      activeSnapshot?.history?.personal_history
+      || activeDraft?.baseline?.record?.common?.thoi_gian_khoi_phat_tuan
+    ),
+  )
+  const provenance = activeDraft
+    ? computeProvenanceDiff(activeDraft, activeDraft?.baseline, hasPatientSelfReport)
+    : null
+  const editedCount = provenance?.editedFields?.length || 0
+  const provenanceSummary = editedCount > 0
+    ? (
+      <span className="emr-prov-badge emr-prov-badge--edited">
+        {editedCount} mục đã sửa
+      </span>
+    )
+    : (hasPatientSelfReport ? <span className="emr-prov-badge emr-prov-badge--patient">Có khai từ BN</span> : null)
+  const rxLabCount = (activeSnapshot?.prescriptions?.length || 0) + (activeSnapshot?.lab_requests?.length || 0)
+  const attCount = activeSnapshot?.attachments?.length || 0
+  const tabsMeta = activeDraft && progress
+    ? [
+      { key: 'A', label: 'Hành chính & BHYT', badge: `${progress.admin.filled}/${progress.admin.total}` },
+      {
+        key: 'B',
+        label: 'Bệnh án & Khám lâm sàng',
+        badge: activeDraft.record.type === 'TUY_CHINH' && !activeSnapshot?.active_template_structure
+          ? 'Mẫu'
+          : `${progress.clinical.percent}%`,
+      },
+      { key: 'C', label: 'Đơn thuốc · CLS · Tái khám', badge: String(rxLabCount) },
+      { key: 'D', label: 'Ảnh tổn thương & Biểu mẫu', badge: String(attCount) },
+    ]
+    : []
 
   return (
     <div className={`emr-shell ${focusMode ? 'emr-shell--focus' : ''}`}>
@@ -590,38 +685,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
           </div>
         )}
 
-        {activeRecordId && activeDraft && (() => {
-          const progress = computeEmrProgress(activeDraft, activeSnapshot?.active_template_structure || null)
-          const unsavedChanges = hasEmrUnsavedChanges(activeDraft, { canPatientsWrite, canEditVisit })
-          const hasPatientSelfReport = Boolean(
-            activeSnapshot?.history?.personal_history
-            || activeDraft?.baseline?.record?.common?.thoi_gian_khoi_phat_tuan,
-          )
-          const provenance = computeProvenanceDiff(activeDraft, activeDraft?.baseline, hasPatientSelfReport)
-          const editedCount = provenance?.editedFields?.length || 0
-          const provenanceSummary = editedCount > 0
-            ? (
-              <span className="emr-prov-badge emr-prov-badge--edited">
-                {editedCount} mục đã sửa
-              </span>
-            )
-            : (hasPatientSelfReport ? <span className="emr-prov-badge emr-prov-badge--patient">Có khai từ BN</span> : null)
-          const rxLabCount = (activeSnapshot?.prescriptions?.length || 0) + (activeSnapshot?.lab_requests?.length || 0)
-          const attCount = activeSnapshot?.attachments?.length || 0
-          const tabsMeta = [
-            { key: 'A', label: 'Hành chính & BHYT', badge: `${progress.admin.filled}/${progress.admin.total}` },
-            {
-              key: 'B',
-              label: 'Bệnh án & Khám lâm sàng',
-              badge: activeDraft.record.type === 'TUY_CHINH' && !activeSnapshot?.active_template_structure
-                ? 'Mẫu'
-                : `${progress.clinical.percent}%`,
-            },
-            { key: 'C', label: 'Đơn thuốc · CLS · Tái khám', badge: String(rxLabCount) },
-            { key: 'D', label: 'Ảnh tổn thương & Biểu mẫu', badge: String(attCount) },
-          ]
-
-          return (
+        {activeRecordId && activeDraft && (
           <>
             <EmrPatientBanner
               draft={activeDraft}
@@ -801,7 +865,11 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                       snapshot: activeSnapshot,
                       canEditVisit,
                       onChange: updateDraft,
-                      onReloadWorkspace: () => loadWorkspace(activeRecordId, activeDraft.visitId),
+                      onReloadWorkspace: () => setReloadRequest((prev) => ({
+                        recordId: activeRecordId,
+                        visitId: activeDraft.visitId,
+                        nonce: (prev?.nonce || 0) + 1,
+                      })),
                     })
                   : (
                     <EmrFollowUpTab
@@ -980,8 +1048,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
               doctorName={user?.full_name || ''}
             />
           </>
-          )
-        })()}
+        )}
       </div>
     </div>
   )

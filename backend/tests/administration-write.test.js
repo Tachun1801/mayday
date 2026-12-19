@@ -91,3 +91,34 @@ test('new roles initially have no permissions and failures always roll back', as
   await assert.rejects(failed.service.createStaff(actor, { username: 'synthetic', password: 'synthetic-password', full_name: 'Synthetic Staff', phone: '0000000000', role_id: '6' }), (error) => error.status === 400);
   assert.equal(failed.calls.at(-2).sql, 'ROLLBACK');
 });
+
+test('Task 5: staff-only createStaff rejects patientRoleId when allowPatientCreate=false and updateAccount rejects assigning patientRoleId to staff', async () => {
+  const { createAdministrationWriteService } = require('../src/modules/administration/administration-write.service');
+  const calls = [];
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes('FOR SHARE OF a, nv')) return { rows: [{ account_id: '1', person_id: '2', role_id: '3', branch_id: '9' }] };
+      if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
+      if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: actor.permissions.map((name, i) => ({ id: String(i + 1), name })) };
+      if (sql.includes('FOR UPDATE OF a')) return { rows: [{ account_id: '4', person_id: '5', role_id: '6', is_patient: false }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = { async connect() { return client; } };
+  const staffOnlyService = createAdministrationWriteService(pool, {
+    hashPassword: async () => '$2b$12$synthetic',
+    patientRoleId: '4',
+    allowPatientCreate: false,
+  });
+  await assert.rejects(
+    staffOnlyService.createStaff(actor, { username: 'pat_via_staff', password: 'secret-password', full_name: 'Nope', phone: '0912345678', role_id: '4' }),
+    (error) => error.status === 400 && error.code === '2003',
+  );
+  await assert.rejects(
+    staffOnlyService.updateAccount(actor, '4', { role_id: '4' }),
+    (error) => error.status === 400 && error.code === '2003',
+  );
+  assert.equal(calls.some((c) => c.sql.startsWith('INSERT') || c.sql.startsWith('UPDATE')), false);
+});

@@ -42,7 +42,7 @@ export function useResource(path, { refreshKey = 0, enabled = true } = {}) {
           throw Object.assign(new Error('Request aborted'), { aborted: true })
         }
         if (seq === sequenceRef.current && (!overridePath || overridePath === path)) {
-          setResult({ key: requestKey, manualKey: targetRequestKey, resourceKey, data, error: null })
+          setResult({ key: requestKey, manualKey: isManualRefetch ? targetRequestKey : null, resourceKey, data, error: null })
         }
         return data
       })
@@ -55,7 +55,7 @@ export function useResource(path, { refreshKey = 0, enabled = true } = {}) {
         } else if (seq === sequenceRef.current && !isManualRefetch) {
           setResult((prev) => (prev?.resourceKey === resourceKey && prev?.data != null
             ? prev
-            : { key: requestKey, manualKey: targetRequestKey, resourceKey, data: null, error: error.message }))
+            : { key: requestKey, manualKey: null, resourceKey, data: null, error: error.message }))
         }
         throw error
       })

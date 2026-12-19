@@ -312,7 +312,9 @@ function isChronicOptionToken(raw) {
 
 function evaluateSuggestedRecordType(answersMap = {}) {
   for (const [key, value] of Object.entries(answersMap)) {
-    if (typeof value === 'number' && Number.isFinite(value) && value >= 6) return 'MAN';
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 6 && /WEEK|TUAN|DURATION|THOI_GIAN/i.test(key)) {
+      return 'MAN';
+    }
     if (typeof value === 'string') {
       if (isChronicOptionToken(value)) return 'MAN';
       const trimmed = value.trim();
