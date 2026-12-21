@@ -7,15 +7,26 @@ export function createSession(data, now = Date.now(), sessionId = `session-${++n
   }
   if (!data.user_info.staff_id && !data.user_info.patient_id) throw new Error('Tài khoản chưa có hồ sơ nhân viên hoặc bệnh nhân được hỗ trợ.')
   const refreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : null
-  return { id: String(sessionId), token: data.token, refreshToken, user: data.user_info, expiresAt: now + data.expires_in * 1000 }
+  const canRefresh = Boolean(refreshToken || data.can_refresh === true)
+  return { id: String(sessionId), token: data.token, refreshToken, canRefresh, user: data.user_info, expiresAt: now + data.expires_in * 1000,
+    ...(data.web_session_id ? { webSessionId: data.web_session_id } : {}) }
 }
 
 // Refresh-token rotation: the same client session keeps its id and user, and only the credentials change.
 export function applyRefreshedTokens(currentSession, data, expectedSessionId, now = Date.now()) {
   if (!currentSession || typeof expectedSessionId !== 'string' || currentSession.id !== expectedSessionId) return currentSession
-  if (typeof data?.token !== 'string' || !data.token || typeof data.refresh_token !== 'string' || !data.refresh_token ||
+  const nextRefreshToken = typeof data?.refresh_token === 'string' && data.refresh_token ? data.refresh_token : null
+  const canRefresh = Boolean(nextRefreshToken || data?.can_refresh === true)
+  if (typeof data?.token !== 'string' || !data.token || !canRefresh ||
       !Number.isFinite(data.expires_in) || data.expires_in <= 0) return currentSession
-  return { ...currentSession, token: data.token, refreshToken: data.refresh_token, expiresAt: now + data.expires_in * 1000 }
+  return {
+    ...currentSession,
+    token: data.token,
+    refreshToken: nextRefreshToken,
+    canRefresh,
+    expiresAt: now + data.expires_in * 1000,
+    ...(data.web_session_id ? { webSessionId: data.web_session_id } : {}),
+  }
 }
 
 // Refresh shortly before the access token expires; the margin keeps requests in flight valid.
@@ -54,8 +65,8 @@ export function sessionHome(user) {
   if (user?.staff_id) {
     if (!Array.isArray(user.allowed_actions)) return '/patients'
     const allowed = allowedActions(user)
-    if (allowed.includes('accounts.read') || allowed.includes('permissions.read')) return '/admin'
     if (isDoctorRole(user) && allowed.includes('records.read')) return '/emr'
+    if (allowed.includes('accounts.read') || allowed.includes('permissions.read')) return '/admin'
     if (allowed.includes('patients.read')) return '/patients'
     if (allowed.includes('records.read')) return '/medical-records'
     if (allowed.includes('facilities.read')) return '/facilities'

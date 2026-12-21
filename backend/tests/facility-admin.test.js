@@ -105,6 +105,22 @@ test('departments: unknown branch (FK) is 400 and a clash inside one branch is 4
   assert.deepEqual([dup.status, dup.body.code], [409, pc('3006')]);
 });
 
+test('department delete detaches rooms in its transaction and rolls back on a remaining reference', async (t) => {
+  const sql = [
+    'BEGIN',
+    'SELECT 1 FROM public.khoaphong WHERE ma_khoa_phong = $1 FOR UPDATE',
+    'UPDATE public.phongkham SET ma_khoa_phong = NULL WHERE ma_khoa_phong = $1',
+    'DELETE FROM public.khoaphong WHERE ma_khoa_phong = $1',
+  ];
+  for (const [fail, expected, final] of [[null, 200, 'COMMIT'], [{ prefix: 'DELETE', code: '23503' }, 409, 'ROLLBACK']]) {
+    const fixture = setup({ clash: true, fail });
+    const call = await serve(t, fixture.app);
+    assert.equal((await call('DELETE', '/departments/5')).status, expected);
+    assert.deepEqual(fixture.calls.filter(entry => entry.sql).map(entry => entry.sql), [...sql, final]);
+    assert.deepEqual(fixture.calls.filter(entry => entry.values).map(entry => entry.values), [['5'], ['5'], ['5']]);
+  }
+});
+
 test('rooms: refuse description (no column), accept department_id or branch_id, and never move a room between branches', async (t) => {
   const { app, calls } = setup({ rows: [{ id: '5', name: 'P1', branch_id: '2', department_id: null, department_name: null }] });
   const call = await serve(t, app);

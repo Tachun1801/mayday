@@ -149,7 +149,7 @@ export function LabRequestsPanel({ recordId, recordType = '', writable = false, 
                 {req.reason && <p>Lý do: {req.reason}</p>}
                 {req.note && <p>Ghi chú: {req.note}</p>}
                 {req.status === 'HUY' && (req.cancelled_by_name || req.cancel_reason || req.cancelled_at) && (
-                  <p style={{ fontSize: '0.82rem', color: 'var(--dm-danger, #b91c1c)', margin: '0.2rem 0 0' }}>
+                  <p style={{ fontSize: '0.82rem', color: 'var(--dm-danger)', margin: '0.2rem 0 0' }}>
                     Vết hủy phiếu:{' '}
                     {req.cancelled_by_name ? `Người hủy: ${req.cancelled_by_name}` : 'Đã hủy'}
                     {req.cancelled_at ? ` · Lúc: ${showValue(req.cancelled_at)}` : ''}

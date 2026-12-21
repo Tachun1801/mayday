@@ -218,4 +218,83 @@ test('auth HTTP contract returns safe envelopes and /me ignores client-selected 
   assert.deepEqual(envelope.data.user_info.allowed_actions, ['read']);
   assert.ok(!JSON.stringify(body).includes(HASH));
   assert.ok(!JSON.stringify(body).includes('password_hash'));
+  assert.deepEqual(login.headers.getSetCookie(), []);
+
+  const webHeaders = { 'X-Mayday-Web-Session': '1' };
+  const androidLogin = await fetch(`${base}/login`, {
+    method: 'POST', headers: { ...webHeaders, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'fixture', password: PASSWORD, platform: 'ANDROID' }),
+  });
+  assert.equal(androidLogin.status, 200);
+  assert.deepEqual(androidLogin.headers.getSetCookie(), []);
+  const androidData = (await androidLogin.json()).data;
+  assert.equal(typeof androidData.refresh_token, 'string');
+
+  const webLogin = await fetch(`${base}/login`, {
+    method: 'POST', headers: { ...webHeaders, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'fixture', password: PASSWORD }),
+  });
+  assert.equal(webLogin.status, 200);
+  const cookies = webLogin.headers.getSetCookie();
+  assert.equal(cookies.length, 2);
+  for (const header of cookies) {
+    assert.match(header, /HttpOnly/);
+    assert.match(header, /SameSite=Strict/);
+    assert.match(header, /Path=\/api\/v1\/auth/);
+  }
+  const webLoginData = (await webLogin.json()).data;
+  assert.equal(webLoginData.can_refresh, true);
+  assert.equal(Object.hasOwn(webLoginData, 'refresh_token'), false);
+
+  const cookie = `unrelated=foo=bar==; ${cookies.map(header => header.split(';')[0]).join('; ')}`;
+  const omittedHeader = await fetch(`${base}/web-session`, { headers: { cookie } });
+  assert.equal(omittedHeader.status, 401);
+  const bootstrap = await fetch(`${base}/web-session`, { headers: { ...webHeaders, cookie } });
+  assert.equal(bootstrap.status, 200);
+  assert.equal(bootstrap.headers.get('cache-control'), 'no-store');
+  const restored = (await bootstrap.json()).data;
+  assert.equal(restored.user_info.account_id, account.account_id);
+  assert.equal(restored.web_session_id, webLoginData.web_session_id);
+  assert.equal(restored.can_refresh, true);
+  assert.equal(Object.hasOwn(restored, 'refresh_token'), false);
+
+  // Lowercase 'bearer' scheme still clears matching web cookies on logout
+  const logout = await fetch(`${base}/logout`, {
+    method: 'POST', headers: { ...webHeaders, cookie, Authorization: `bearer ${restored.token}` },
+  });
+  assert.equal(logout.status, 200);
+  const expired = logout.headers.getSetCookie();
+  assert.equal(expired.length, 2);
+  for (const header of expired) assert.match(header, /Expires=Thu, 01 Jan 1970/);
+  const cleared = await fetch(`${base}/web-session`, { headers: webHeaders });
+  assert.equal(cleared.status, 401);
+});
+
+test('web-session rejects access token that expires during async verification (expires_in <= 0)', async () => {
+  const { auth } = fixture();
+  const express = require('express');
+  const app = express();
+  app.use(express.json());
+  const originalAuthenticate = auth.service.authenticate;
+  auth.service.authenticate = async (token) => {
+    const res = await originalAuthenticate(token);
+    return { ...res, expiresAt: Math.floor(Date.now() / 1000) };
+  };
+  app.use('/api/v1/auth', auth.router);
+  app.use((error, _req, res, _next) => res.status(error.status || 500).json({ code: pc(error.code) || null, message: error.message, data: null }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+    const login = await fetch(`${base}/login`, {
+      method: 'POST', headers: { 'X-Mayday-Web-Session': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'fixture', password: PASSWORD }),
+    });
+    const cookie = login.headers.getSetCookie().map((h) => h.split(';')[0]).join('; ');
+    const res = await fetch(`${base}/web-session`, { headers: { 'X-Mayday-Web-Session': '1', cookie } });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).code, pc('3002'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

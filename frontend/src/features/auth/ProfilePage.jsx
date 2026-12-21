@@ -294,7 +294,7 @@ export function ProfilePage() {
     setPending('password'); setError(''); setMessage('')
     try {
       const result = await requestApi('/auth/change-password', {
-        method: 'POST', token: requestToken, signal: controller.signal, data: { old_password: oldPassword, new_password: newPassword },
+        method: 'POST', token: requestToken, signal: controller.signal, webSession: true, data: { old_password: oldPassword, new_password: newPassword },
       })
       if (controller.signal.aborted || sessionRef.current?.id !== requestSessionId) return
       if (!result?.reauthenticate) throw new Error('Chưa xác nhận được đổi mật khẩu. Vui lòng kiểm tra lại.')

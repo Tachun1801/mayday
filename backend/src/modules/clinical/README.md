@@ -2,6 +2,8 @@
 
 Mount `/api/v1`; [current-api](../../../../doc/current-api.md) giữ routes/payload/actions. Module quản lý patient/record/visit, lịch sử, kê đơn/kết quả, UAS ngày, lesion graph và facility/catalog trên schema hiện có.
 
+Tạo thuốc trùng khóa mã thuốc trả `409/9996`. Các xung đột danh mục khác giữ mã hiện hành.
+
 | File/nhóm | Trách nhiệm |
 |---|---|
 | `clinical.routes/service/repository/validation.js` | Scoped reads (`T09-1` `uas-cycles` & `uas-assessments`, `K02` + `N02` `uas-cycles/:cycleId/summary` kèm tổng điểm + nhóm thuốc trong phạm vi hồ sơ, `N03` `proms`, `aas`, `provocation-tests`), DTO, phân trang và kiểm tra ID |

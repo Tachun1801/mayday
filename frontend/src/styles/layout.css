@@ -8,13 +8,6 @@
 
 .patient-workspace {
   background-color: var(--dm-portal-bg);
-  --dm-primary: #1d6f8a;
-  --dm-primary-hover: #15566b;
-  --dm-primary-soft: #e5f3f7;
-  --dm-primary-soft-hover: #cde7f0;
-  --dm-primary-border: #a8d4e2;
-  --dm-teal-900: #0e3d4d;
-  --dm-focus-glow: rgba(29, 111, 138, 0.16);
 }
 
 .workspace > aside.workspace-topbar {
@@ -31,12 +24,12 @@
   background-color: var(--dm-surface);
   color: var(--dm-text);
   border-bottom: 1px solid var(--dm-border);
-  box-shadow: 0 1px 2px rgba(20, 38, 32, 0.05);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 .patient-workspace > aside.workspace-topbar {
   background-color: var(--dm-surface);
-  border-bottom: 2px solid var(--dm-portal-topbar);
+  border-bottom: 2px solid var(--dm-primary);
 }
 
 .brand-row {
@@ -72,17 +65,9 @@
   height: 30px;
   border-radius: 8px;
   background-color: var(--dm-primary);
-  color: #ffffff;
+  color: var(--dm-on-primary);
+  box-shadow: inset 0 -2px 0 var(--dm-brand-gold);
   flex-shrink: 0;
-}
-
-.patient-workspace .brand {
-  color: var(--dm-portal-topbar);
-}
-
-.patient-workspace .brand-mark {
-  background-color: var(--dm-portal-topbar);
-  color: #ffffff;
 }
 
 .mobile-menu-toggle {
@@ -232,12 +217,6 @@ aside.workspace-topbar nav a.active:hover {
   color: var(--dm-primary);
   border-color: var(--dm-primary-border);
   font-size: 0.78rem;
-}
-
-.patient-workspace .workspace-topbar .avatar-circle {
-  background-color: var(--dm-portal-soft);
-  color: var(--dm-portal-topbar);
-  border-color: var(--dm-portal-border);
 }
 
 .workspace-switch-link {

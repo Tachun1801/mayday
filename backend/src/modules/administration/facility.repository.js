@@ -54,4 +54,12 @@ async function deleteFacility(client, kind, id) {
   return (await client.query(`DELETE FROM public.${definition.table} WHERE ${definition.key} = $1`, [id])).rowCount;
 }
 
-module.exports = { findFacility, listFacilities, findDepartmentBranch, facilityNameTaken, insertFacility, updateFacility, deleteFacility };
+async function deleteDepartment(client, id) {
+  // Block new foreign-key references while detaching existing rooms and deleting the department.
+  const lock = await client.query('SELECT 1 FROM public.khoaphong WHERE ma_khoa_phong = $1 FOR UPDATE', [id]);
+  if (!lock.rows.length) return 0;
+  await client.query('UPDATE public.phongkham SET ma_khoa_phong = NULL WHERE ma_khoa_phong = $1', [id]);
+  return deleteFacility(client, 'departments', id);
+}
+
+module.exports = { findFacility, listFacilities, findDepartmentBranch, facilityNameTaken, insertFacility, updateFacility, deleteFacility, deleteDepartment };

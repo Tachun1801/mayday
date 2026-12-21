@@ -55,6 +55,7 @@ export function LoginPage() {
     try {
       const result = await requestApi('/auth/login', {
         method: 'POST',
+        webSession: true,
         signal: controller.signal,
         data: loginPayload(String(form.get('username')).trim(), String(form.get('password'))),
       })

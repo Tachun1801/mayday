@@ -282,8 +282,9 @@ function AdminSystemRoute() {
 }
 
 function AppRoutes() {
-  const { session } = useSession()
+  const { session, restoringSession } = useSession()
   const isPatientOnly = isSessionActive(session) && Boolean(session?.user?.patient_id) && !session?.user?.staff_id
+  if (restoringSession) return <main id="main-content" className="standalone"><p role="status">Đang kiểm tra phiên đăng nhập…</p></main>
 
   return <Routes>
     <Route path="/login" element={<main id="main-content" className="login"><LoginPage /></main>} />

@@ -129,12 +129,40 @@ test('allowedActions helpers fail closed on legacy/missing fields and evaluate m
 test('refresh-token rotation keeps the client session id and user, ignores stale or malformed responses', () => {
   const session = createSession({ token: 't1', refresh_token: 'r1', expires_in: 900, user_info: { account_id: '1', patient_id: '4' } }, 1000, 'session-x')
   assert.equal(session.refreshToken, 'r1')
+  assert.equal(session.canRefresh, true)
   assert.equal(createSession({ token: 't', expires_in: 900, user_info: { account_id: '1', patient_id: '4' } }).refreshToken, null)
+  assert.equal(createSession({ token: 't', expires_in: 900, user_info: { account_id: '1', patient_id: '4' } }).canRefresh, false)
   const next = applyRefreshedTokens(session, { token: 't2', refresh_token: 'r2', expires_in: 900 }, 'session-x', 5000)
   assert.deepEqual([next.id, next.user, next.token, next.refreshToken, next.expiresAt], ['session-x', session.user, 't2', 'r2', 905000])
   assert.equal(applyRefreshedTokens(session, { token: 't2', refresh_token: 'r2', expires_in: 900 }, 'other-session'), session)
   assert.equal(applyRefreshedTokens(session, { token: 't2', expires_in: 900 }, 'session-x'), session)
   assert.equal(applyRefreshedTokens(null, { token: 't2', refresh_token: 'r2', expires_in: 900 }, 'session-x'), null)
+
+  // HttpOnly cookie-backed web session (no refresh_token exposed to JS)
+  const webSession = createSession({ token: 'wt1', expires_in: 900, user_info: { account_id: '1', staff_id: '2' }, web_session_id: '501', can_refresh: true }, 1000, 'session-web')
+  assert.equal(webSession.refreshToken, null)
+  assert.equal(webSession.canRefresh, true)
+  assert.equal(webSession.webSessionId, '501')
+  const rotatedWeb = applyRefreshedTokens(webSession, { token: 'wt2', expires_in: 900, web_session_id: '501', can_refresh: true }, 'session-web', 5000)
+  assert.deepEqual([rotatedWeb.id, rotatedWeb.token, rotatedWeb.refreshToken, rotatedWeb.canRefresh, rotatedWeb.webSessionId, rotatedWeb.expiresAt],
+    ['session-web', 'wt2', null, true, '501', 905000])
+})
+
+test('performRequest opts into HttpOnly web session header and withCredentials only when webSession is true', async () => {
+  const requests = []
+  const client = {
+    async request(config) {
+      requests.push(config)
+      return { status: 200, data: { code: '1000', data: { ok: true } } }
+    },
+  }
+  await performRequest(client, '/auth/me', { token: 't1' })
+  assert.equal(requests[0].headers['X-Mayday-Web-Session'], undefined)
+  assert.equal(requests[0].withCredentials, undefined)
+
+  await performRequest(client, '/auth/web-session', { webSession: true })
+  assert.equal(requests[1].headers['X-Mayday-Web-Session'], '1')
+  assert.equal(requests[1].withCredentials, true)
 })
 
 
@@ -142,6 +170,7 @@ test('sessionHome routes staff to an authorized landing page based on allowed_ac
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['accounts.read', 'accounts.write'] }), '/admin')
   assert.equal(sessionHome({ staff_id: '1', role_name: 'admin', allowed_actions: ['accounts.read', 'patients.read', 'records.read'] }), '/admin')
   assert.equal(sessionHome({ staff_id: '583', role_name: 'bac_si', allowed_actions: ['patients.read', 'records.read'] }), '/emr')
+  assert.equal(sessionHome({ staff_id: '583', role_name: 'bac_si', allowed_actions: ['accounts.read', 'permissions.read', 'records.read'] }), '/emr')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['catalogs.read'] }), '/drugs')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['facilities.read'] }), '/facilities')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['records.read'] }), '/medical-records')

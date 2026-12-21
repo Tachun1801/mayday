@@ -114,7 +114,7 @@ export function PatientUasPage() {
   return <section><h1>Nhật ký UAS</h1><p>Chấm điểm triệu chứng trong ngày (mỗi ngày ghi nhận 1 lần).</p>
     <SectionJumpBar
       allowToggleAll={false}
-      badges={<span className="badge badge-in-progress tabular-nums">Ngày {activeToday}</span>}
+      badges={<span className="badge badge-neutral tabular-nums">Ngày {activeToday}</span>}
       sections={[
         { id: 'puas-today', label: 'Chấm điểm hôm nay' },
         { id: 'puas-history', label: 'Lịch sử & Biểu đồ UAS' },

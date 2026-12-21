@@ -18,6 +18,7 @@
 
 .nav-count-badge--amber {
   background: var(--dm-amber-badge);
+  color: var(--dm-ink-900);
 }
 
 .staff-assignment-sub {
@@ -58,7 +59,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(15, 41, 46, 0.48);
+  background: rgba(17, 17, 17, 0.48);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -163,7 +164,7 @@
   padding: 0 0.45rem;
   background: transparent;
   border: 1px solid transparent;
-  color: #cbd5e1;
+  color: var(--dm-slate-200);
   font-size: 1.1rem;
   cursor: pointer;
 }
@@ -753,7 +754,7 @@
 }
 
 .emr-step-dot--part {
-  background: #f59e0b;
+  background: var(--dm-amber-badge);
 }
 
 .emr-step-dot--full {
@@ -871,15 +872,15 @@
 }
 
 .emr-cf--part {
-  background: var(--dm-primary-soft);
-  border-color: var(--dm-primary-border);
-  color: var(--dm-primary);
+  background: var(--dm-brand-gold);
+  border-color: var(--dm-gold-border);
+  color: var(--dm-ink-900);
 }
 
 .emr-cf--full {
-  background: var(--dm-accent-soft);
-  border-color: #b7e3db;
-  color: var(--dm-accent);
+  background: var(--dm-brand-green);
+  border-color: var(--dm-teal-900);
+  color: var(--dm-on-primary);
 }
 
 .emr-card__chev {
@@ -1174,15 +1175,15 @@ label.emr-field > textarea {
 }
 
 .emr-prov-badge--patient {
-  background: var(--dm-info-bg);
-  color: var(--dm-info-fg);
-  border: 1px solid var(--dm-info-border);
+  background: var(--dm-brand-green);
+  color: var(--dm-on-primary);
+  border: 1px solid var(--dm-teal-900);
 }
 
 .emr-prov-badge--edited {
-  background: var(--dm-warn-bg);
-  color: var(--dm-warn-fg);
-  border: 1px solid var(--dm-warn-border);
+  background: var(--dm-brand-gold);
+  color: var(--dm-ink-900);
+  border: 1px solid var(--dm-gold-border);
 }
 
 .emr-revert-btn {
@@ -1197,7 +1198,7 @@ label.emr-field > textarea {
 }
 
 .emr-revert-btn:hover:not(:disabled) {
-  background: #fef3c7;
+  background: var(--dm-warn-bg);
   border-color: var(--dm-warn-fg);
   color: var(--dm-warn-fg);
 }
@@ -1264,9 +1265,9 @@ label.emr-field > textarea {
 }
 
 .emr-lab-flag--lo {
-  background: var(--dm-info-bg);
-  color: var(--dm-info-fg);
-  border: 1px solid var(--dm-info-border);
+  background: var(--dm-warn-bg);
+  color: var(--dm-warn-fg);
+  border: 1px solid var(--dm-warn-border);
 }
 
 /* Wheal Morphology SVG Table & 3-Col UAS7 Matrix */

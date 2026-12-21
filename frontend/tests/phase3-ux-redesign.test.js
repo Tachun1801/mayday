@@ -636,7 +636,8 @@ test('CSS WCAG AA contrast, overlap guards, scoped selectors, dead/missing clean
   // WCAG AA contrast fixes
   assert.match(componentsCss, /td a:hover,\s*td a:visited:hover,\s*td a:focus-visible\s*\{[\s\S]*?color:\s*#ffffff\s*!important/)
   assert.doesNotMatch(emrCss, /\.nav-count-badge--amber\s*\{[^}]*#d97706/i)
-  assert.match(tokensCss, /--dm-placeholder:\s*#556962/i)
+  assert.match(tokensCss, /--dm-placeholder:\s*#737373/i)
+  assert.match(tokensCss, /--dm-ok-fg:\s*#08703c/i)
 
   // Missing & dead CSS classes cleanup
   assert.match(baseCss, /\.field-hint\s*\{/)

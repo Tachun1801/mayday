@@ -60,6 +60,26 @@ test('CORS permits JSON, Bearer and media preflight without bypassing authentica
   assert.equal(denied.status, 401);
   assert.equal(denied.headers.get('access-control-allow-origin'), origin);
   assert.equal((await denied.json()).code, pc('3003'));
+  const webHeaders = { Origin: origin, 'X-Mayday-Web-Session': '1' };
+  const webPreflight = await fetch(`${base}/api/v1/auth/web-session`, { method: 'OPTIONS', headers: {
+    Origin: origin, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'x-mayday-web-session',
+  } });
+  assert.equal(webPreflight.headers.get('access-control-allow-credentials'), 'true');
+  const web = await fetch(`${base}/api/v1/auth/web-session`, { headers: webHeaders });
+  assert.equal(web.status, 401);
+  assert.equal(web.headers.get('access-control-allow-credentials'), 'true');
+  const changePwPreflight = await fetch(`${base}/api/v1/auth/change-password`, { method: 'OPTIONS', headers: {
+    Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization, content-type, x-mayday-web-session',
+  } });
+  assert.equal(changePwPreflight.status, 204);
+  assert.equal(changePwPreflight.headers.get('access-control-allow-credentials'), 'true');
+  const sessionRevokePreflight = await fetch(`${base}/api/v1/auth/sessions/77`, { method: 'OPTIONS', headers: {
+    Origin: origin, 'Access-Control-Request-Method': 'DELETE', 'Access-Control-Request-Headers': 'authorization, x-mayday-web-session',
+  } });
+  assert.equal(sessionRevokePreflight.status, 204);
+  assert.equal(sessionRevokePreflight.headers.get('access-control-allow-credentials'), 'true');
+  const bearerOnly = await fetch(`${base}/api/v1/auth/me`, { headers: webHeaders });
+  assert.equal(bearerOnly.headers.get('access-control-allow-credentials'), null);
   const malformed = await fetch(`${base}/api/v1/auth/login`, {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{',
   });

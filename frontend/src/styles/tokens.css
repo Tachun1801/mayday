@@ -1,115 +1,124 @@
 :root {
   color-scheme: light;
 
-  /* 1. Primitive Palette — Botanical Emerald & Warm Ivory */
-  --dm-teal-900: #083d30;
-  --dm-teal-800: #0b5643;
-  --dm-teal-700: #0f6e56;
-  --dm-teal-600: #16866a;
-  --dm-teal-200: #a7ddd0;
-  --dm-teal-100: #ccece3;
-  --dm-teal-50: #e6f5f0;
+  /* 1. Palette lấy cảm hứng từ Cổng thông tin Bệnh viện Bạch Mai */
+  --dm-brand-green: #008046;
+  --dm-brand-gold: #ffc52c;
+  --dm-teal-900: #05562d;
+  --dm-teal-800: #08703c;
+  --dm-teal-700: var(--dm-brand-green);
+  --dm-teal-600: #217f47;
+  --dm-teal-200: #a3d9bd;
+  --dm-teal-100: #cdebd9;
+  --dm-teal-50: #e6f5ed;
 
-  --dm-accent: #1d6f8a;
-  --dm-accent-soft: #e5f3f7;
-  --dm-portal-topbar: #1d6f8a;
-  --dm-portal-soft: #e5f3f7;
-  --dm-portal-border: #a8d4e2;
+  --dm-accent: #08703c;
+  --dm-accent-soft: #e6f5ed;
 
-  --dm-sage-50: #f3f8fa;
-  --dm-sage-100: #e5f0f4;
-  --dm-sage-200: #c6dce4;
+  --dm-sage-50: #f3f9f5;
+  --dm-sage-100: #e6f2eb;
+  --dm-sage-200: #c7e0d2;
 
-  --dm-ink-900: #142620;
-  --dm-ink-700: #3e524b;
-  --dm-ink-500: #556962;
-  --dm-ink-400: #6f827b;
+  --dm-ink-900: #111111;
+  --dm-ink-700: #333333;
+  --dm-ink-500: #545454;
+  --dm-ink-400: #737373;
 
-  --dm-slate-50: #f9fbfa;
-  --dm-slate-100: #f6f8f7;
-  --dm-slate-200: #dce4e0;
-  --dm-slate-300: #c5d2cc;
-  --dm-slate-500: #93a39c;
+  --dm-slate-50: #fafafa;
+  --dm-slate-100: #f5f5f5;
+  --dm-slate-200: #e0e0e0;
+  --dm-slate-300: #d4d4d4;
+  --dm-slate-500: #a3a3a3;
 
   /* 2. Semantic Tokens */
-  --dm-primary: #0f6e56;
-  --dm-primary-hover: #0b5643;
+  --dm-primary: var(--dm-brand-green);
+  --dm-primary-hover: #05562d;
   --dm-on-primary: #ffffff;
-  --dm-primary-soft: #e6f5f0;
-  --dm-primary-soft-hover: #ccece3;
-  --dm-primary-border: #a7ddd0;
+  --dm-primary-soft: #e6f5ed;
+  --dm-primary-soft-hover: #cdebd9;
+  --dm-primary-border: #a3d9bd;
 
-  --dm-bg: #f6f8f7;
-  --dm-portal-bg: #f3f8fa;
+  --dm-bg: #f5f5f5;
+  --dm-portal-bg: #fffbf0;
   --dm-surface: #ffffff;
-  --dm-surface-subtle: #f9fbfa;
+  --dm-surface-subtle: #fafafa;
   --dm-sidebar-bg: #ffffff;
   --dm-portal-sidebar-bg: #ffffff;
 
   --dm-text: var(--dm-ink-900);
   --dm-text-secondary: var(--dm-ink-700);
   --dm-text-muted: var(--dm-ink-500);
-  --dm-placeholder: #556962;
+  --dm-placeholder: #737373;
 
   --dm-border: var(--dm-slate-200);
   --dm-border-strong: var(--dm-slate-300);
-  --dm-input-border: #b3c3bc;
-  --dm-input-disabled-bg: #eef3f1;
-  --dm-input-disabled-fg: #4b5563;
+  --dm-input-border: #8f8f8f;
+  --dm-input-disabled-bg: #eeeeee;
+  --dm-input-disabled-fg: var(--dm-text-secondary);
 
-  /* Data Provenance Tokens (HIS / Patient / Doctor Edited) */
-  --dm-his-bg: #e8efff;
-  --dm-his-fg: #2459c9;
-  --dm-bn-bg: #fff3e3;
-  --dm-bn-fg: #a14d06;
-  --dm-edited-bg: #efe7ff;
-  --dm-edited-fg: #5b35b5;
+  /* Data Provenance Tokens (Patient / Doctor Edited — Bach Mai Gold & Forest Green) */
+  --dm-bn-bg: #fff8e1;
+  --dm-bn-fg: #7a5200;
+  --dm-edited-bg: #e6f5ed;
+  --dm-edited-fg: #05562d;
 
   /* Clinical & System Status */
-  --dm-info-bg: #e5f3f7;
-  --dm-info-fg: #15566b;
-  --dm-info-border: #a8d4e2;
+  --dm-info-bg: var(--dm-primary-soft);
+  --dm-info-fg: var(--dm-teal-900);
+  --dm-info-border: var(--dm-primary-border);
 
-  --dm-ok-bg: #e5f6ec;
-  --dm-ok-fg: #147a3d;
-  --dm-ok-border: #bfe6cd;
+  --dm-ok-bg: #e6f5ed;
+  --dm-ok-fg: #08703c;
+  --dm-ok-border: #a3d9bd;
 
-  --dm-warn-bg: #fff4dc;
-  --dm-warn-fg: #8c4f00;
-  --dm-warn-border: #f3dca5;
+  --dm-warn-bg: #fff8e1;
+  --dm-warn-fg: #7a5200;
+  --dm-warn-border: #f0cf70;
 
-  --dm-danger: #b42318;
-  --dm-danger-hover: #911b12;
-  --dm-danger-bg: #fdecea;
-  --dm-danger-fg: #911b12;
-  --dm-danger-border: #f6c9c3;
+  --dm-danger: #c62828;
+  --dm-danger-hover: #9b1c1c;
+  --dm-danger-bg: #fdecec;
+  --dm-danger-fg: #9b1c1c;
+  --dm-danger-border: #f5c2c2;
 
-  --dm-cap-bg: #ffedd5;
-  --dm-cap-fg: #9a3412;
-  --dm-cap-border: #fdba74;
+  --dm-cap-bg: #fff4d9;
+  --dm-cap-fg: #8a4b00;
+  --dm-cap-border: #f2c96b;
 
-  --dm-man-bg: #f3e8ff;
-  --dm-man-fg: #6d28d9;
-  --dm-man-border: #d8b4fe;
+  --dm-man-bg: #e6f2ee;
+  --dm-man-fg: #085c42;
+  --dm-man-border: #99ccb9;
 
-  --dm-focus-ring: #b45309;
-  --dm-focus-ring-dark: #fde68a;
-  --dm-focus-glow: rgba(15, 110, 86, 0.16);
-  --dm-amber-badge: #b45309;
-  --dm-toast-info: #38bdf8;
-  --dm-toast-ok: #34d399;
-  --dm-toast-warn: #fbbf24;
+  --dm-focus-ring: #008046;
+  --dm-focus-ring-dark: var(--dm-brand-gold);
+  --dm-focus-glow: rgba(0, 128, 70, 0.16);
+  --dm-amber-badge: var(--dm-brand-gold);
+  --dm-gold-border: #d49b00;
+  --dm-cap-solid: #b45309;
+  --dm-cap-solid-border: #8a3e05;
+  --dm-neutral-badge-bg: #e5e5e5;
+  --dm-neutral-badge-border: #b8b8b8;
+  --dm-toast-info: var(--dm-teal-200);
+  --dm-toast-ok: #10b418;
+  --dm-toast-warn: var(--dm-brand-gold);
   --dm-toast-error: #f87171;
-  --dm-accent-border: #a8d4e2;
-  --dm-warn-border-strong: #fcd34d;
-  --dm-portal-alert-bg: #fff7ed;
-  --dm-portal-alert-border: #fed7aa;
-  --dm-media-frame-bg: #0f172a;
-  --dm-table-row-hover: #f2f7f5;
-  --dm-shape-bg: #fffafa;
+  --dm-accent-border: #a3d9bd;
+  --dm-warn-border-strong: var(--dm-brand-gold);
+  --dm-media-frame-bg: var(--dm-ink-900);
+  --dm-table-header-bg: #f5f5f5;
+  --dm-table-row-hover: #f2f9f5;
+  --dm-shape-bg: #fffbf0;
+
+  /* Clinical charts use the same series colors wherever scores appear. */
+  --dm-chart-uas: var(--dm-primary);
+  --dm-chart-hss: var(--dm-danger);
+  --dm-chart-iss: var(--dm-warn-fg);
+  --dm-chart-aas: var(--dm-man-fg);
+  --dm-chart-uct: var(--dm-text-secondary);
 
   /* 3. Typography, Sizing, Radius & Elevation (High-Density Clinical Scale) */
-  --dm-font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --dm-font-sans: 'Roboto', 'Segoe UI', Arial, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --dm-font-serif: 'Noto Serif', Georgia, 'Times New Roman', serif;
   --dm-font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
 
   --dm-control-h: 2.375rem;
@@ -120,9 +129,9 @@
   --dm-radius-xl: 16px;
   --dm-radius-pill: 999px;
 
-  --dm-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.05);
-  --dm-shadow-sm: 0 2px 6px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
-  --dm-shadow-md: 0 10px 26px rgba(16, 24, 40, 0.1);
+  --dm-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --dm-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --dm-shadow-md: 0 10px 26px rgba(0, 0, 0, 0.1);
 
   --dm-transition: 140ms cubic-bezier(0.2, 0, 0, 1);
 }

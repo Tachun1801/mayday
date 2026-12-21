@@ -59,7 +59,10 @@ function createFacilityService(pool) {
     async remove(kind, rawId) {
       const id = identifier(rawId);
       await transact(async (client) => {
-        if (!await repository.deleteFacility(client, kind, id)) throw notFound(FACILITY_KINDS[kind].label);
+        const removed = kind === 'departments'
+          ? await repository.deleteDepartment(client, id)
+          : await repository.deleteFacility(client, kind, id);
+        if (!removed) throw notFound(FACILITY_KINDS[kind].label);
       }, { deleting: true });
       return {};
     },

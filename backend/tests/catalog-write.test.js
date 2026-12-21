@@ -1,10 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createCatalogWriteService } = require('../src/modules/clinical/catalog-write.service');
-function fixture({ branch = '9', found = true, failure = '' } = {}) {
+function fixture({ branch = '9', found = true, failure = '', constraint } = {}) {
   const calls = [], client = { async query(sql, values) {
     calls.push({ sql, values });
-    if (failure && sql.startsWith(failure)) throw Object.assign(new Error('synthetic private error'), { code: '23505' });
+    if (failure && sql.startsWith(failure)) throw Object.assign(new Error('synthetic private error'), { code: '23505', constraint });
     if (sql.startsWith('SELECT ma_chi_nhanh')) return { rows: branch ? [{ id: branch }] : [] };
     return { rows: /^(INSERT|UPDATE)/.test(sql) && found ? [{ id: '9007199254740993' }] : [] };
   }, release() { calls.push({ sql: 'release' }); } };
@@ -34,5 +34,11 @@ test('catalog writes reject patient-only, unknown resources, branch creation and
 test('duplicate catalog keys map to conflict and roll back without raw SQL leakage', async () => {
   const db = fixture({ failure: 'INSERT' });
   await assert.rejects(db.save({ staff_id: '7' }, 'drugs', null, { ma_thuoc: 'SYNTHETIC', ten_thuoc: 'Synthetic' }), (error) => error.status === 409 && !error.message.includes('private'));
+  assert.equal(db.calls.at(-2).sql, 'ROLLBACK');
+});
+test('duplicate drug codes return the existing public duplicate code', async () => {
+  const db = fixture({ failure: 'INSERT', constraint: 'pk_thuoc' });
+  await assert.rejects(db.save({ staff_id: '7' }, 'drugs', null, { ma_thuoc: 'SYNTHETIC', ten_thuoc: 'Synthetic' }),
+    (error) => error.status === 409 && error.code === '3006');
   assert.equal(db.calls.at(-2).sql, 'ROLLBACK');
 });

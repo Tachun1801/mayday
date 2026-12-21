@@ -41,6 +41,10 @@ function fixture({ rotate = 'OK', active = true, revokeThrows = null, createThro
       state.revoked.push(params);
       return { rows: [{ revoked: true }] };
     }
+    if (/UPDATE public\.taikhoan SET mat_khau_ma_hoa/.test(sql)) {
+      account.password_hash = params[0];
+      return { rows: [{ account_id: account.account_id }] };
+    }
     const found = sql.includes('lower(a.ten_dang_nhap)') ? params[0].toLowerCase() === account.username : params[0] === account.account_id;
     return { rows: found ? [{ ...account, permissions: [] }] : [] };
   };
@@ -173,4 +177,86 @@ test('HTTP: refresh-token needs no Authorization header, logout does, and both a
   });
   assert.equal(putChange.status, 400);
   assert.equal((await putChange.json()).code, '9995');
+});
+
+test('HTTP web-session: refresh-token rotates HttpOnly cookies without exposing refresh_token, multi-tab logout clears rotated cookies and revokes /web-session', async (t) => {
+  const { createApp } = require('../src/app/app');
+  const { once } = require('node:events');
+  const f = fixture();
+  const server = createApp({ pool: f.pool, databaseWriteEnabled: true, authConfig: { jwtSecret: SECRET, patientSignupRoleId: '4' } }).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+  const webHeaders = { 'X-Mayday-Web-Session': '1' };
+
+  const loginRes = await fetch(`${base}/login`, {
+    method: 'POST', headers: { ...webHeaders, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'fixture', password: PASSWORD }),
+  });
+  assert.equal(loginRes.status, 200);
+  const loginCookies = loginRes.headers.getSetCookie();
+  assert.equal(loginCookies.length, 2);
+  const loginData = (await loginRes.json()).data;
+  assert.equal(loginData.can_refresh, true);
+  assert.equal(Object.hasOwn(loginData, 'refresh_token'), false);
+  const cookieHeader = loginCookies.map((h) => h.split(';')[0]).join('; ');
+
+  // Rotate via HttpOnly cookie with empty body
+  const refreshRes = await fetch(`${base}/refresh-token`, {
+    method: 'POST', headers: { ...webHeaders, cookie: cookieHeader, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(refreshRes.status, 200);
+  const rotatedCookies = refreshRes.headers.getSetCookie();
+  assert.equal(rotatedCookies.length, 2);
+  const refreshData = (await refreshRes.json()).data;
+  assert.equal(refreshData.can_refresh, true);
+  assert.equal(Object.hasOwn(refreshData, 'refresh_token'), false);
+  const rotatedCookieHeader = rotatedCookies.map((h) => h.split(';')[0]).join('; ');
+
+  // Multi-tab logout presenting the earlier token of the same session clears the rotated cookies
+  const logoutRes = await fetch(`${base}/logout`, {
+    method: 'POST', headers: { ...webHeaders, cookie: rotatedCookieHeader, Authorization: `bearer ${loginData.token}` },
+  });
+  assert.equal(logoutRes.status, 200);
+  const clearedCookies = logoutRes.headers.getSetCookie();
+  assert.equal(clearedCookies.length, 2);
+  for (const header of clearedCookies) assert.match(header, /Expires=Thu, 01 Jan 1970/);
+
+  // Simulating DB marking session inactive after revoke -> /web-session with stale cookie returns 401
+  f.state.active = false;
+  const staleRes = await fetch(`${base}/web-session`, { headers: { ...webHeaders, cookie: rotatedCookieHeader } });
+  assert.equal(staleRes.status, 401);
+
+  // Array body on POST /refresh-token must be rejected (400/1003), not coerced into cookie fallback
+  const badArray = await fetch(`${base}/refresh-token`, {
+    method: 'POST', headers: { ...webHeaders, cookie: rotatedCookieHeader, 'Content-Type': 'application/json' },
+    body: '[]',
+  });
+  assert.equal(badArray.status, 400);
+  assert.equal((await badArray.json()).code, '1003');
+
+  // Re-login as web session: DELETE /sessions/:currentSid and POST /change-password clear web cookies
+  f.state.active = true;
+  const login2 = await fetch(`${base}/login`, {
+    method: 'POST', headers: { ...webHeaders, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'fixture', password: PASSWORD }),
+  });
+  const login2Data = (await login2.json()).data;
+  const login2Cookie = login2.headers.getSetCookie().map((h) => h.split(';')[0]).join('; ');
+
+  const revokeOwn = await fetch(`${base}/sessions/${login2Data.web_session_id}`, {
+    method: 'DELETE', headers: { ...webHeaders, cookie: login2Cookie, Authorization: `Bearer ${login2Data.token}` },
+  });
+  assert.equal(revokeOwn.status, 200);
+  assert.equal(revokeOwn.headers.getSetCookie().length, 2);
+  for (const header of revokeOwn.headers.getSetCookie()) assert.match(header, /Expires=Thu, 01 Jan 1970/);
+
+  const changePw = await fetch(`${base}/change-password`, {
+    method: 'POST', headers: { ...webHeaders, cookie: login2Cookie, Authorization: `Bearer ${login2Data.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ old_password: PASSWORD, new_password: 'new-valid-password-123' }),
+  });
+  assert.equal(changePw.status, 200);
+  assert.equal(changePw.headers.getSetCookie().length, 2);
+  for (const header of changePw.headers.getSetCookie()) assert.match(header, /Expires=Thu, 01 Jan 1970/);
 });

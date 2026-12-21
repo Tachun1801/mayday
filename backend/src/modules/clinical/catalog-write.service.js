@@ -36,7 +36,12 @@ function createCatalogWriteService(pool) {
         return result;
       });
     } catch (error) {
-      if (error.code === '23505') throw new HttpError(409, '2003', 'Catalogue entry conflicts');
+      if (error.code === '23505') {
+        if (kind === 'drugs' && id === null && error.constraint === 'pk_thuoc') {
+          throw new HttpError(409, '3006', 'Drug code already exists');
+        }
+        throw new HttpError(409, '2003', 'Catalogue entry conflicts');
+      }
       if (['23503', '23514', '23502', '22001'].includes(error.code)) throw invalid();
       throw error;
     }

@@ -134,12 +134,12 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       throw authError(401, '3001', 'Token is invalid');
     }
     if (!await repository.isSessionActive(claims.sid)) throw authError(401, '3001', 'Token is invalid');
-    return { principal: safeUserInfo(account, actionPermissions), sessionId: claims.sid };
+    return { principal: safeUserInfo(account, actionPermissions), sessionId: claims.sid, expiresAt: claims.exp };
   }
 
   return {
     authenticate,
-    async login(input, { ip } = {}) {
+    async login(input, { ip, webSession = false } = {}) {
       if (!input || typeof input !== 'object' || Array.isArray(input) ||
           !Object.keys(input).every((key) => ['phone', 'username', 'password', 'platform', 'device_name'].includes(key))) {
         throw authError(400, '2003', 'Invalid parameter value');
@@ -182,9 +182,10 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
         if (error?.code === 'P0001') throw authError(401, '3007', 'User account not found');
         throw error;
       }
-      return { ...accessResponse(account, sessionId), refresh_token: refreshToken, user_info: safeUserInfo(account, actionPermissions) };
+      return { ...accessResponse(account, sessionId), refresh_token: refreshToken, user_info: safeUserInfo(account, actionPermissions),
+        ...(webSession ? { web_session_id: String(sessionId) } : {}) };
     },
-    async refreshToken(input, { ip } = {}) {
+    async refreshToken(input, { ip, webSession = false } = {}) {
       if (input == null) throw authError(400, '2001', 'Missing required parameter');
       if (typeof input !== 'object' || Array.isArray(input)) throw authError(400, '2002', 'Invalid parameter type');
       if (!Object.keys(input).every((key) => key === 'refresh_token')) throw authError(400, '2003', 'Invalid parameter value');
@@ -199,7 +200,8 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       const session = await repository.findSessionByTokenHash(replacementHash);
       if (!session) throw authError(401, '3001', 'Token is invalid');
       const account = await currentAccount(session.account_id);
-      return { ...accessResponse(account, session.session_id), refresh_token: replacement };
+      return { ...accessResponse(account, session.session_id), refresh_token: replacement,
+        ...(webSession ? { web_session_id: String(session.session_id) } : {}) };
     },
     async logout(auth, sessionId) {
       let revoked;

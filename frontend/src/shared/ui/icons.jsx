@@ -16,9 +16,9 @@ export function AppIcon({ name, size = 18 }) {
   switch (name) {
     case 'brand':
       return (
-        <svg {...common} strokeWidth="2.1">
-          <rect x="3" y="3" width="18" height="18" rx="4" />
-          <path d="M12 7v10M7 12h10" />
+        <svg {...common} strokeWidth="2">
+          <path d="M12 2.5 19.5 5.4c.6.2 1 .8 1 1.5v5.3c0 5.1-3.6 8.6-8.1 10.2a1.2 1.2 0 0 1-.8 0C7.1 20.8 3.5 17.3 3.5 12.2V6.9c0-.7.4-1.3 1-1.5L12 2.5Z" />
+          <path d="M12 7.5v8M8 11.5h8" strokeWidth="2.3" />
         </svg>
       )
     case 'patients':

@@ -4,6 +4,8 @@ Mount `/api/v1/admin`: đọc accounts/roles (kèm `thoi_han_refresh_token` & `h
 
 `administration.routes.js` khai báo middleware/routes; `administration.repository.js` đọc dữ liệu. Nhóm `administration-write.controller/service/repository/validation.js` lần lượt xử lý HTTP, policy/transaction (`BCRYPT_COST = 12` từ `shared/password-policy.js`), SQL và input.
 
+Xóa khoa khóa bản ghi khoa rồi gỡ liên kết khoa khỏi phòng trong cùng giao dịch. Phòng giữ nguyên chi nhánh. Các phân công nhân viên và ràng buộc khác có thể chặn xóa với `409/1004`, khi đó liên kết phòng cũng được rollback.
+
 Bảng: nguoi, nhanvien, taikhoan, chinhanh, vaitro, quyenhan, vaitroquyenhan. Mọi route cần staff; account directory và chỉnh staff giới hạn same-branch. Quyền target/grant phải subset caller, không tự đổi role/active hoặc own-role mapping; chặn role ảnh hưởng patient-only/out-of-branch accounts. Reload/khóa actor/role trong transaction; không hard-delete, branch transfer hay reset password người khác.
 
 Tests: administration.test.js và administration-write.test.js, chạy `npm test` từ backend với fake pool. Không suy quyền clinical từ khả năng quản trị.

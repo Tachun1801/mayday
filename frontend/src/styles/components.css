@@ -206,8 +206,8 @@ section > section {
 }
 
 .portal-cards > a.portal-card-alert {
-  background-color: var(--dm-portal-alert-bg);
-  border-color: var(--dm-portal-alert-border);
+  background-color: var(--dm-warn-bg);
+  border-color: var(--dm-warn-border);
 }
 
 .portal-cards > a.portal-card-alert:hover {
@@ -479,7 +479,7 @@ tbody tr:last-child td {
 }
 
 th {
-  background-color: var(--dm-surface-subtle);
+  background-color: var(--dm-table-header-bg);
   color: var(--dm-text-secondary);
   font-weight: 700;
   font-size: 0.84rem;
@@ -746,63 +746,63 @@ p[role="alert"] {
 }
 
 .badge-neutral {
-  background-color: var(--dm-surface-subtle);
-  color: var(--dm-text-secondary);
-  border-color: var(--dm-border-strong);
+  background-color: var(--dm-neutral-badge-bg);
+  color: var(--dm-ink-900);
+  border-color: var(--dm-neutral-badge-border);
 }
 
 .badge-draft {
-  background-color: var(--dm-warn-bg);
-  color: var(--dm-warn-fg);
-  border-color: var(--dm-warn-border-strong);
+  background-color: var(--dm-brand-gold);
+  color: var(--dm-ink-900);
+  border-color: var(--dm-gold-border);
 }
 
 .badge-in-progress {
-  background-color: var(--dm-info-bg);
-  color: var(--dm-info-fg);
-  border-color: var(--dm-info-border);
+  background-color: var(--dm-teal-800);
+  color: var(--dm-on-primary);
+  border-color: var(--dm-teal-900);
 }
 
 .badge-completed {
-  background-color: var(--dm-ok-bg);
-  color: var(--dm-ok-fg);
-  border-color: var(--dm-ok-border);
+  background-color: var(--dm-teal-900);
+  color: var(--dm-on-primary);
+  border-color: var(--dm-teal-900);
 }
 
 .badge-cancelled {
-  background-color: var(--dm-danger-bg);
-  color: var(--dm-danger-fg);
-  border-color: var(--dm-danger-border);
+  background-color: var(--dm-danger);
+  color: var(--dm-on-primary);
+  border-color: var(--dm-danger-hover);
 }
 
 .badge-type-cap {
-  background-color: var(--dm-cap-bg);
-  color: var(--dm-cap-fg);
-  border-color: var(--dm-cap-border);
+  background-color: var(--dm-cap-solid);
+  color: var(--dm-on-primary);
+  border-color: var(--dm-cap-solid-border);
 }
 
 .badge-type-man {
-  background-color: var(--dm-man-bg);
-  color: var(--dm-man-fg);
-  border-color: var(--dm-man-border);
+  background-color: var(--dm-brand-green);
+  color: var(--dm-on-primary);
+  border-color: var(--dm-teal-900);
 }
 
 .badge-severity-low {
-  background-color: var(--dm-ok-bg);
-  color: var(--dm-ok-fg);
-  border-color: var(--dm-ok-border);
+  background-color: var(--dm-brand-green);
+  color: var(--dm-on-primary);
+  border-color: var(--dm-teal-900);
 }
 
 .badge-severity-mid {
-  background-color: var(--dm-warn-bg);
-  color: var(--dm-warn-fg);
-  border-color: var(--dm-warn-border-strong);
+  background-color: var(--dm-brand-gold);
+  color: var(--dm-ink-900);
+  border-color: var(--dm-gold-border);
 }
 
 .badge-severity-high {
-  background-color: var(--dm-danger-bg);
-  color: var(--dm-danger-fg);
-  border-color: var(--dm-danger-border);
+  background-color: var(--dm-danger);
+  color: var(--dm-on-primary);
+  border-color: var(--dm-danger-hover);
 }
 
 .private-image {

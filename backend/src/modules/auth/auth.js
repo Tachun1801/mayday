@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const jwt = require('jsonwebtoken');
 const { isActionAllowed } = require('../../config/auth');
 const { publicCode } = require('../../shared/response-codes');
 const { createAuthRepository } = require('./auth.repository');
@@ -7,6 +8,61 @@ const { createSignupService } = require('./signup.service');
 const { createProfileService } = require('./profile.service');
 const { createRecoveryService } = require('./recovery.service');
 const { createOwnSessionsService } = require('./own-sessions.service');
+
+const webSessionHeader = 'X-Mayday-Web-Session';
+const webCredentialNames = { token: 'mayday_web_access', refresh_token: 'mayday_web_refresh' };
+const webSessionRequested = (req) => req.get(webSessionHeader) === '1';
+
+function webCookieOptions(req) {
+  return {
+    httpOnly: true,
+    secure: req.secure || !['127.0.0.1', '::1', '[::1]', 'localhost'].includes(req.hostname),
+    sameSite: 'strict',
+    path: '/api/v1/auth',
+  };
+}
+
+function webCredentials(req) {
+  const cookies = new Map();
+  for (const part of (req.get('cookie') || '').split(';')) {
+    const trimmed = part.trim();
+    const idx = trimmed.indexOf('=');
+    if (idx > 0) cookies.set(trimmed.slice(0, idx).trim(), trimmed.slice(idx + 1).trim());
+  }
+  return Object.fromEntries(Object.entries(webCredentialNames).map(([key, name]) => [key, cookies.get(name)]));
+}
+
+function writeWebCredentials(req, res, data) {
+  const options = webCookieOptions(req);
+  for (const [key, name] of Object.entries(webCredentialNames)) res.cookie(name, data[key], options);
+}
+
+function clearWebCredentials(req, res) {
+  const options = webCookieOptions(req);
+  for (const name of Object.values(webCredentialNames)) res.clearCookie(name, options);
+}
+
+function toWebSessionPayload(data) {
+  const copy = { ...data, can_refresh: true };
+  delete copy.refresh_token;
+  return copy;
+}
+
+function cookieMatchesSession(req, jwtSecret, sessionId) {
+  const { token } = webCredentials(req);
+  if (!token) return false;
+  const authMatch = /^Bearer ([^\s]+)$/i.exec(req.get('authorization') || '');
+  if (authMatch && authMatch[1] === token) return true;
+  if (!sessionId) return false;
+  try {
+    const claims = jwt.verify(token, jwtSecret, {
+      algorithms: ['HS256'], issuer: 'mayday', audience: 'mayday-clients', ignoreExpiration: true,
+    });
+    return claims.sid != null && String(claims.sid) === String(sessionId);
+  } catch {
+    return false;
+  }
+}
 
 function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 10, windowMs = 60000, message = 'Too many login attempts' } = {}) {
   const attempts = new Map();
@@ -72,8 +128,11 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
 
   router.post('/login', createLoginLimiter(), async (req, res, next) => {
     try {
-      const data = await service.login(req.body, { ip: req.ip });
-      res.json({ code: '1000', message: 'OK', data });
+      const webSession = webSessionRequested(req) && (req.body?.platform ?? 'WEB') === 'WEB';
+      const data = await service.login(req.body, { ip: req.ip, webSession });
+      res.set('Cache-Control', 'no-store');
+      if (webSession) writeWebCredentials(req, res, data);
+      res.json({ code: '1000', message: 'OK', data: webSession ? toWebSessionPayload(data) : data });
     } catch (error) {
       next(error);
     }
@@ -81,7 +140,28 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
   // Sheet `POST /api/auth/refresh-token`: no Authorization header; rotates the refresh token.
   router.post('/refresh-token', createLoginLimiter({ message: 'Too many refresh attempts' }), async (req, res, next) => {
     try {
-      res.json({ code: '1000', message: 'OK', data: await service.refreshToken(req.body, { ip: req.ip }) });
+      const webSession = webSessionRequested(req);
+      const isPlainObject = req.body && typeof req.body === 'object' && !Array.isArray(req.body);
+      const body = webSession && (req.body == null || (isPlainObject && !req.body.refresh_token))
+        ? { ...(isPlainObject ? req.body : {}), refresh_token: webCredentials(req).refresh_token }
+        : req.body;
+      const data = await service.refreshToken(body, { ip: req.ip, webSession });
+      res.set('Cache-Control', 'no-store');
+      if (webSession) writeWebCredentials(req, res, data);
+      res.json({ code: '1000', message: 'OK', data: webSession ? toWebSessionPayload(data) : data });
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.get('/web-session', async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const { token, refresh_token } = webCredentials(req);
+      if (!webSessionRequested(req) || !token || !refresh_token) throw authError(401, '3003', 'User not authenticated');
+      const { principal, expiresAt, sessionId } = await service.authenticate(token);
+      const expires_in = expiresAt - Math.floor(Date.now() / 1000);
+      if (expires_in <= 0) throw authError(401, '3002', 'Token expired');
+      res.json({ code: '1000', message: 'OK', data: { token, expires_in, user_info: principal, web_session_id: sessionId, can_refresh: true } });
     } catch (error) {
       next(error);
     }
@@ -89,7 +169,11 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
   // Sheet `1.3 logout`: revokes the session of the presented token.
   router.post('/logout', authenticate, async (req, res, next) => {
     try {
-      res.json({ code: '1000', message: 'Đăng xuất thành công', data: await service.logout(req.auth, req.sessionId) });
+      const data = await service.logout(req.auth, req.sessionId);
+      if (webSessionRequested(req) && cookieMatchesSession(req, jwtSecret, req.sessionId)) {
+        clearWebCredentials(req, res);
+      }
+      res.json({ code: '1000', message: 'Đăng xuất thành công', data });
     } catch (error) {
       next(error);
     }
@@ -107,6 +191,9 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
   router.delete('/sessions/:sessionId', authenticate, async (req, res, next) => {
     try {
       const data = await ownSessions.revokeOwnSession(req.auth, req.sessionId, req.params.sessionId);
+      if (webSessionRequested(req) && cookieMatchesSession(req, jwtSecret, req.params.sessionId)) {
+        clearWebCredentials(req, res);
+      }
       res.json({ code: '1000', message: 'OK', data });
     } catch (error) {
       next(error);
@@ -124,6 +211,7 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
   const handleChangePassword = async (req, res, next) => {
     try {
       const data = await service.changePassword(req.auth.account_id, req.body);
+      if (webSessionRequested(req)) clearWebCredentials(req, res);
       res.json({ code: '1000', message: 'OK', data });
     } catch (error) {
       next(error);

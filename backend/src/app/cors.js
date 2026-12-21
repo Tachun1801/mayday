@@ -3,7 +3,9 @@ const { publicCode } = require('../shared/response-codes');
 function corsMiddleware(origins = []) {
   const allowed = new Set(origins);
   const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
-  const headers = ['authorization', 'content-type', 'x-file-name', 'x-file-category', 'x-file-description', 'x-file-blur-score'];
+  const headers = ['authorization', 'content-type', 'x-file-name', 'x-file-category', 'x-file-description', 'x-file-blur-score', 'x-mayday-web-session'];
+  const webSessionPaths = new Set(['login', 'refresh-token', 'web-session', 'logout', 'change-password'].map(path => `/api/v1/auth/${path}`));
+  const isWebSessionPath = (path) => webSessionPaths.has(path) || /^\/api\/v1\/auth\/sessions\/[^/]+$/.test(path);
   return (req, res, next) => {
     res.vary('Origin');
     const origin = req.get('origin');
@@ -16,7 +18,13 @@ function corsMiddleware(origins = []) {
     }
     res.set('Access-Control-Allow-Origin', origin);
     res.set('Access-Control-Expose-Headers', 'Retry-After');
-    if (req.method !== 'OPTIONS') return next();
+    if (req.method !== 'OPTIONS') {
+      if (isWebSessionPath(req.path)) {
+        res.vary('X-Mayday-Web-Session');
+        if (req.get('X-Mayday-Web-Session') === '1') res.set('Access-Control-Allow-Credentials', 'true');
+      }
+      return next();
+    }
     res.vary('Access-Control-Request-Method');
     res.vary('Access-Control-Request-Headers');
     const requestedHeaders = (req.get('access-control-request-headers') || '').split(',')
@@ -24,6 +32,9 @@ function corsMiddleware(origins = []) {
     if (!methods.includes(req.get('access-control-request-method')) ||
         requestedHeaders.some((header) => !headers.includes(header))) {
       return res.status(403).json({ code: publicCode('3101'), message: 'CORS request not allowed', data: null });
+    }
+    if (isWebSessionPath(req.path) && requestedHeaders.includes('x-mayday-web-session')) {
+      res.set('Access-Control-Allow-Credentials', 'true');
     }
     res.set('Access-Control-Allow-Methods', methods.join(', '));
     res.set('Access-Control-Allow-Headers', headers.join(', '));

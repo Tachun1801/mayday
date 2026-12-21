@@ -177,12 +177,16 @@ test('CSS button hover rules prevent primary dark-teal hover background bleed on
   assert.doesNotMatch(emrCss, /\.emr-stepper\s*\{[\s\S]*?overflow-x:\s*auto/)
 })
 
-test('Design tokens adopt Botanical Emerald (#0f6e56) & Ocean Portal (#1d6f8a), 14px base density and 38px controls while flattening nested section cards', () => {
+test('Staff and patient workspaces share the Bach Mai palette, type scale and control density', () => {
   const tokensCss = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8')
   const baseCss = readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8')
   const componentsCss = readFileSync(new URL('../src/styles/components.css', import.meta.url), 'utf8')
-  assert.match(tokensCss, /--dm-primary:\s*#0f6e56/i)
-  assert.match(tokensCss, /--dm-portal-topbar:\s*#1d6f8a/i)
+  const layoutCss = readFileSync(new URL('../src/styles/layout.css', import.meta.url), 'utf8')
+  assert.match(tokensCss, /--dm-brand-green:\s*#008046/i)
+  assert.match(tokensCss, /--dm-brand-gold:\s*#ffc52c/i)
+  assert.match(tokensCss, /--dm-primary:\s*var\(--dm-brand-green\)/)
+  assert.doesNotMatch(layoutCss, /\.patient-workspace\s*\{[^}]*--dm-primary:/)
+  assert.match(layoutCss, /\.brand-mark\s*\{[^}]*background-color:\s*var\(--dm-primary\)[^}]*var\(--dm-brand-gold\)/)
   assert.match(tokensCss, /--dm-control-h:\s*2\.375rem/)
   assert.match(baseCss, /html\s*\{[\s\S]*?font-size:\s*14px/)
   assert.match(componentsCss, /section\s*>\s*section\s*\{[\s\S]*?border:\s*0/)

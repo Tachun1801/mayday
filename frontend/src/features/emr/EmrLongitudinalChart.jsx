@@ -41,8 +41,8 @@ export function EmrLongitudinalChart({ timeline = [] }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem', fontSize: '0.79rem' }}>
         <strong>Biểu đồ xu hướng đa thang điểm: UAS7 (/42 · giảm là tốt) &amp; UCT (/16 · ≥12 kiểm soát tốt)</strong>
         <div style={{ display: 'flex', gap: '0.75rem' }}>
-          <span style={{ color: '#c2410c', fontWeight: 600 }}>● UAS7 (0–42)</span>
-          <span style={{ color: '#0369a1', fontWeight: 600 }}>● UCT (0–16)</span>
+          <span style={{ color: 'var(--dm-chart-uas)', fontWeight: 600 }}>● UAS7 (0–42)</span>
+          <span style={{ color: 'var(--dm-chart-uct)', fontWeight: 600 }}>■ UCT (0–16)</span>
         </div>
       </div>
       <svg
@@ -55,11 +55,11 @@ export function EmrLongitudinalChart({ timeline = [] }) {
           const y = padTop + plotH * (1 - ratio)
           return (
             <g key={ratio}>
-              <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#cbd5e1" strokeWidth="1" />
-              <text x={padLeft - 6} y={y + 4} textAnchor="end" fontSize="10" fill="#9a3412">
+              <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="var(--dm-border-strong)" strokeWidth="1" />
+              <text x={padLeft - 6} y={y + 4} textAnchor="end" fontSize="10" fill="var(--dm-chart-uas)">
                 {Math.round(ratio * 42)}
               </text>
-              <text x={width - padRight + 6} y={y + 4} textAnchor="start" fontSize="10" fill="#0369a1">
+              <text x={width - padRight + 6} y={y + 4} textAnchor="start" fontSize="10" fill="var(--dm-chart-uct)">
                 {Math.round(ratio * 16)}
               </text>
             </g>
@@ -71,30 +71,30 @@ export function EmrLongitudinalChart({ timeline = [] }) {
           y1={uctControlY}
           x2={width - padRight}
           y2={uctControlY}
-          stroke="#0284c7"
+          stroke="var(--dm-chart-uct)"
           strokeDasharray="4 4"
           strokeWidth="1"
         />
 
         {uasPoints.length >= 2 && (
-          <polyline fill="none" stroke="#c2410c" strokeWidth="2.4" points={uasPolyline} />
+          <polyline fill="none" stroke="var(--dm-chart-uas)" strokeWidth="2.4" points={uasPolyline} />
         )}
         {uctPoints.length >= 2 && (
-          <polyline fill="none" stroke="#0369a1" strokeWidth="2.4" points={uctPolyline} />
+          <polyline fill="none" stroke="var(--dm-chart-uct)" strokeWidth="2.4" points={uctPolyline} />
         )}
 
         {uasPoints.map((p) => (
           <g key={`uas-${p.index}`}>
-            <circle cx={xFor(p.index)} cy={yForUas(p.uas)} r="4" fill="#c2410c" />
-            <text x={xFor(p.index)} y={yForUas(p.uas) - 7} textAnchor="middle" fontSize="10" fontWeight="600" fill="#9a3412">
+            <circle cx={xFor(p.index)} cy={yForUas(p.uas)} r="4" fill="var(--dm-chart-uas)" />
+            <text x={xFor(p.index)} y={yForUas(p.uas) - 7} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--dm-chart-uas)">
               {p.uas}
             </text>
           </g>
         ))}
         {uctPoints.map((p) => (
           <g key={`uct-${p.index}`}>
-            <circle cx={xFor(p.index)} cy={yForUct(p.uct)} r="4" fill="#0369a1" />
-            <text x={xFor(p.index)} y={yForUct(p.uct) + 13} textAnchor="middle" fontSize="10" fontWeight="600" fill="#0369a1">
+            <rect x={xFor(p.index) - 3.5} y={yForUct(p.uct) - 3.5} width="7" height="7" fill="var(--dm-chart-uct)" />
+            <text x={xFor(p.index)} y={yForUct(p.uct) + 13} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--dm-chart-uct)">
               {p.uct}
             </text>
           </g>
@@ -107,7 +107,7 @@ export function EmrLongitudinalChart({ timeline = [] }) {
             y={height - 10}
             textAnchor="middle"
             fontSize="10.5"
-            fill="#334155"
+            fill="var(--dm-text-secondary)"
           >
             {p.label}
           </text>

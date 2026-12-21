@@ -6,7 +6,7 @@ import { formatEnumDisplay, formatTreatmentStepLabel } from '../../shared/ui/cli
 import { useSession } from '../auth/context.js'
 import { canAccessAnalytics } from '../auth/session.js'
 
-const DONUT_COLORS = ['#0284c7', '#c2410c', '#0f766e', '#7c3aed', '#475569']
+const DONUT_COLORS = ['var(--dm-primary)', 'var(--dm-cap-fg)', 'var(--dm-info-fg)', 'var(--dm-man-fg)', 'var(--dm-text-muted)']
 
 function SvgDonutChart({ title, segments = [] }) {
   const positive = segments.filter((s) => Number(s.value) > 0)
@@ -37,7 +37,7 @@ function SvgDonutChart({ title, segments = [] }) {
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1rem' }}>
           <svg width="118" height="118" viewBox="0 0 118 118" role="img" aria-label={title}>
-            <circle cx="59" cy="59" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="16" />
+            <circle cx="59" cy="59" r={radius} fill="none" stroke="var(--dm-border)" strokeWidth="16" />
             {arcs.map(({ seg, idx, dashLen, offset }) => (
               <circle
                 key={seg.label}
@@ -52,10 +52,10 @@ function SvgDonutChart({ title, segments = [] }) {
                 transform="rotate(-90 59 59)"
               />
             ))}
-            <text x="59" y="57" textAnchor="middle" fontSize="16" fontWeight="700" fill="#0f172a">
+            <text x="59" y="57" textAnchor="middle" fontSize="16" fontWeight="700" fill="var(--dm-text)">
               {total}
             </text>
-            <text x="59" y="72" textAnchor="middle" fontSize="9.5" fill="#64748b">
+            <text x="59" y="72" textAnchor="middle" fontSize="9.5" fill="var(--dm-text-muted)">
               hồ sơ
             </text>
           </svg>
@@ -108,9 +108,9 @@ function SvgHorizontalBars({ title, subtitle = '', rows = [] }) {
                   <strong>{val}</strong>
                 </div>
                 <svg width="100%" height="10" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true">
-                  <rect x="0" y="0" width="200" height="10" rx="5" fill="#e2e8f0" />
+                  <rect x="0" y="0" width="200" height="10" rx="5" fill="var(--dm-border)" />
                   {val > 0 && (
-                    <rect x="0" y="0" width={Math.round((widthPct / 100) * 200)} height="10" rx="5" fill={row.color || '#0284c7'} />
+                    <rect x="0" y="0" width={Math.round((widthPct / 100) * 200)} height="10" rx="5" fill={row.color || 'var(--dm-primary)'} />
                   )}
                 </svg>
               </div>
@@ -152,9 +152,9 @@ export function AnalyticsPage({ initialData = null }) {
 
   const typeSegments = cohort
     ? [
-        { label: 'Mày đay mạn (MAN)', value: cohort.records_by_type?.MAN || 0, color: '#0284c7' },
-        { label: 'Mề đay cấp (CAP)', value: cohort.records_by_type?.CAP || 0, color: '#c2410c' },
-        { label: 'Tùy chỉnh (TUY_CHINH)', value: cohort.records_by_type?.TUY_CHINH || 0, color: '#0f766e' },
+        { label: 'Mày đay mạn (MAN)', value: cohort.records_by_type?.MAN || 0, color: 'var(--dm-man-fg)' },
+        { label: 'Mề đay cấp (CAP)', value: cohort.records_by_type?.CAP || 0, color: 'var(--dm-cap-fg)' },
+        { label: 'Tùy chỉnh (TUY_CHINH)', value: cohort.records_by_type?.TUY_CHINH || 0, color: 'var(--dm-primary)' },
       ]
     : []
 
@@ -169,11 +169,11 @@ export function AnalyticsPage({ initialData = null }) {
   const uasBands = cohort?.disease_control?.uas7_bands
   const uasRows = uasBands
     ? [
-        { label: '0 điểm (Không triệu chứng)', value: uasBands.band_0, color: '#15803d' },
-        { label: '1–6 điểm (Kiểm soát tốt)', value: uasBands.band_1_6, color: '#16a34a' },
-        { label: '7–15 điểm (Hoạt động nhẹ)', value: uasBands.band_7_15, color: '#d97706' },
-        { label: '16–27 điểm (Hoạt động trung bình)', value: uasBands.band_16_27, color: '#ea580c' },
-        { label: '28–42 điểm (Hoạt động nặng)', value: uasBands.band_28_42, color: '#dc2626' },
+        { label: '0 điểm (Không triệu chứng)', value: uasBands.band_0, color: 'var(--dm-teal-900)' },
+        { label: '1–6 điểm (Kiểm soát tốt)', value: uasBands.band_1_6, color: 'var(--dm-primary)' },
+        { label: '7–15 điểm (Hoạt động nhẹ)', value: uasBands.band_7_15, color: 'var(--dm-warn-fg)' },
+        { label: '16–27 điểm (Hoạt động trung bình)', value: uasBands.band_16_27, color: 'var(--dm-cap-fg)' },
+        { label: '28–42 điểm (Hoạt động nặng)', value: uasBands.band_28_42, color: 'var(--dm-danger)' },
       ]
     : []
 
@@ -181,7 +181,7 @@ export function AnalyticsPage({ initialData = null }) {
     ? cohort.treatment_ladder.map((item) => ({
         label: formatTreatmentStepLabel(item.step_code),
         value: item.item_count,
-        color: '#0369a1',
+        color: 'var(--dm-primary)',
       }))
     : []
 
@@ -229,7 +229,7 @@ export function AnalyticsPage({ initialData = null }) {
 
             <div style={{ padding: '0.65rem 0.8rem', borderRadius: '8px', border: '1px solid var(--dm-border)' }}>
               <small style={{ color: 'var(--dm-text-muted)' }}>Kiểm soát bệnh UCT ≥ 12</small>
-              <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, color: '#15803d' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--dm-ok-fg)' }}>
                 {cohort.disease_control?.uct_control?.controlled_gte_12 || 0} / {cohort.disease_control?.uct_control?.total_assessed || 0}
               </div>
               <small className="tabular-nums">Chưa kiểm soát (&lt; 12): {cohort.disease_control?.uct_control?.uncontrolled_lt_12 || 0}</small>
@@ -251,7 +251,7 @@ export function AnalyticsPage({ initialData = null }) {
 
             <div style={{ padding: '0.65rem 0.8rem', borderRadius: '8px', border: '1px solid var(--dm-border)' }}>
               <small style={{ color: 'var(--dm-text-muted)' }}>Cảnh báo sàng lọc phản vệ</small>
-              <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, color: cohort.red_flag_alerts_count > 0 ? '#dc2626' : 'inherit' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 700, color: cohort.red_flag_alerts_count > 0 ? 'var(--dm-danger)' : 'inherit' }}>
                 {cohort.red_flag_alerts_count || 0}
               </div>
               <small>Bệnh nhân từng khai cờ đỏ</small>
@@ -349,7 +349,7 @@ export function AnalyticsPage({ initialData = null }) {
 
             <div style={{ padding: '0.65rem 0.8rem', borderRadius: '8px', border: '1px solid var(--dm-border)' }}>
               <small style={{ color: 'var(--dm-text-muted)' }}>Độ khớp phân loại sơ bộ</small>
-              <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 700, color: '#0369a1' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--dm-primary)' }}>
                 {ops.classification_concordance?.concordance_rate_pct != null
                   ? `${ops.classification_concordance.concordance_rate_pct}%`
                   : '—'}

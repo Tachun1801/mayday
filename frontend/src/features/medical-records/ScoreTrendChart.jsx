@@ -24,8 +24,8 @@ export function ScoreSvgChart({ title, dates, series, maxY }) {
       {ticks.map((tick) => {
         const y = PAD_Y + plotH - (tick / maxY) * plotH
         return <g key={tick}>
-          <line x1={PAD_X} y1={y} x2={WIDTH - PAD_X} y2={y} stroke="#d0d7de" strokeDasharray="3 3" />
-          <text x={PAD_X - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#57606a">{tick}</text>
+          <line x1={PAD_X} y1={y} x2={WIDTH - PAD_X} y2={y} stroke="var(--dm-border-strong)" strokeDasharray="3 3" />
+          <text x={PAD_X - 8} y={y + 4} textAnchor="end" fontSize="11" fill="var(--dm-text-muted)">{tick}</text>
         </g>
       })}
       {series.map((line) => {
@@ -41,8 +41,8 @@ export function ScoreSvgChart({ title, dates, series, maxY }) {
           })}
         </g>
       })}
-      <text x={PAD_X} y={HEIGHT - 4} fontSize="10" fill="#57606a">{firstDate}</text>
-      {lastDate !== firstDate && <text x={WIDTH - PAD_X} y={HEIGHT - 4} textAnchor="end" fontSize="10" fill="#57606a">{lastDate}</text>}
+      <text x={PAD_X} y={HEIGHT - 4} fontSize="10" fill="var(--dm-text-muted)">{firstDate}</text>
+      {lastDate !== firstDate && <text x={WIDTH - PAD_X} y={HEIGHT - 4} textAnchor="end" fontSize="10" fill="var(--dm-text-muted)">{lastDate}</text>}
     </svg>
     <p><small>
       {series.map((line, index) => (
@@ -66,9 +66,9 @@ export function UasTrendChart({ path, refreshKey = 0 }) {
     dates={points.map((p) => p.date)}
     maxY={6}
     series={[
-      { key: 'uas', label: 'UAS ngày (tổng)', color: '#0969da', width: 2.5, values: points.map((p) => p.uas) },
-      { key: 'hss', label: 'HSS · Sẩn phù', color: '#cf222e', width: 1.5, values: points.map((p) => p.hss) },
-      { key: 'iss', label: 'ISS · Ngứa', color: '#9a6700', width: 1.5, values: points.map((p) => p.iss) },
+      { key: 'uas', label: 'UAS ngày (tổng)', color: 'var(--dm-chart-uas)', width: 2.5, values: points.map((p) => p.uas) },
+      { key: 'hss', label: 'HSS · Sẩn phù', color: 'var(--dm-chart-hss)', width: 1.5, values: points.map((p) => p.hss) },
+      { key: 'iss', label: 'ISS · Ngứa', color: 'var(--dm-chart-iss)', width: 1.5, values: points.map((p) => p.iss) },
     ]}
   />
 }
@@ -83,7 +83,7 @@ export function AasTrendChart({ path, refreshKey = 0 }) {
     dates={points.map((p) => p.date)}
     maxY={12}
     series={[
-      { key: 'aas', label: 'Điểm AAS ngày', color: '#8250df', width: 2.5, values: points.map((p) => p.score) },
+      { key: 'aas', label: 'Điểm AAS ngày', color: 'var(--dm-chart-aas)', width: 2.5, values: points.map((p) => p.score) },
     ]}
   />
 }

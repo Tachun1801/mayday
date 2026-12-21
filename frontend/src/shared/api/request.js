@@ -47,11 +47,15 @@ export class ApiError extends Error {
   }
 }
 
-export async function performRequest(client, path, { token, signal, method = 'GET', data } = {}) {
+export async function performRequest(client, path, { token, signal, method = 'GET', data, webSession = false } = {}) {
   try {
     const response = await client.request({
       url: path, method, signal, data,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(webSession ? { 'X-Mayday-Web-Session': '1' } : {}),
+      },
+      ...(webSession ? { withCredentials: true } : {}),
     })
     if (response.data?.code !== '1000') {
       throw new ApiError(response.status || 500, { code: response.data?.code, path })
