@@ -300,25 +300,6 @@ function createFormsRepository(pool) {
       return rows;
     },
 
-    // One row per stored answer (a multi-choice answer gives one row per selected option): the Sheet's flat answers list.
-    async listRecordAnswerRows(recordId) {
-      const { rows } = await pool.query(
-        `SELECT c.ma_cau_tra_loi::text AS id, p.ma_ho_so::text AS medical_record_id, c.ma_cau_hoi::text AS question_id,
-                COALESCE(c.ma_lua_chon, m.ma_lua_chon)::text AS question_option_id,
-                c.gia_tri_chu AS answer_text,
-                COALESCE(c.gia_tri_so::text, c.gia_tri_ngay::text, c.gia_tri_co_khong::text) AS answer_value,
-                p.ma_nguoi_tra_loi::text AS answered_by, c.thoi_diem_cap_nhat AS updated_at,
-                p.ma_phieu::text AS form_id
-         FROM public.cautraloi c
-         JOIN public.phieutraloi p ON p.ma_phieu = c.ma_phieu
-         LEFT JOIN public.cautraloiluachon m ON m.ma_cau_tra_loi = c.ma_cau_tra_loi
-         WHERE p.ma_ho_so = $1
-         ORDER BY c.ma_cau_tra_loi, m.ma_lua_chon`,
-        [recordId],
-      );
-      return rows;
-    },
-
     async findRecordFormById(client, formId, recordId) {
       const { rows } = await client.query(
         'SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, ma_phien_kham::text AS visit_id, trang_thai AS status FROM public.phieutraloi WHERE ma_phieu = $1 AND ma_ho_so = $2 FOR UPDATE',

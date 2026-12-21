@@ -70,11 +70,11 @@ function createNotificationsService(pool) {
       const accountId = String(auth.account_id);
       const existing = await assertOwnNotification(id, accountId);
       if (existing.read_at !== null && existing.read_at !== undefined) {
-        return { id, is_read: '1' };
+        return { id, is_read: true };
       }
       const updated = await repository.markRead(id, accountId);
       if (!updated) throw new HttpError(404, '9102', 'Notification not found');
-      return { id, is_read: '1' };
+      return { id, is_read: true };
     },
 
     async markAllRead(auth, body) {

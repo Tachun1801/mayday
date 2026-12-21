@@ -23,7 +23,7 @@ Không đọc hết ~100 tab Sheet: chỉ các tab tương ứng với các nhó
 
 | ID | Mức | Nội dung |
 |---|---|---|
-| F1 | **Đã sửa 19/12** (chờ duyệt commit) | `GET /medical_records/classify-questions` trả cấu trúc tiếng Việt của DB, không đúng `question_id/question_text/options` của Sheet; `slide-gaps.md` chưa ghi. |
+| F1 | **Đã hoàn tác 21/12 theo yêu cầu owner**: giữ cấu trúc response gốc để không làm hỏng client của đội khác; vẫn lệch Sheet, chưa làm | `GET /medical_records/classify-questions` trả cấu trúc tiếng Việt của DB, không đúng `question_id/question_text/options` của Sheet; `slide-gaps.md` chưa ghi. |
 | F2 | Đã biết | Sheet gán `iss7`=nốt sẩn, `hss7`=ngứa, ngược với AGENTS.md; code map `iss7`→`diem_ngua_iss`. |
 | F3 | Đã ghi | `POST /uas7-scores` từ chối `note` và ngày khác hôm nay. |
 | F4 | Quyết định | Sheet có mã thành công 1001; API chỉ dùng 1000 (bảng gộp). |
@@ -35,10 +35,10 @@ Không đọc hết ~100 tab Sheet: chỉ các tab tương ứng với các nhó
 | F10 | Môi trường | `forgot-password` SĐT không tồn tại trả 503/9999 vì Telegram OTP chưa cấu hình, chưa tới bước kiểm tồn tại (slide: 9992). |
 | F11 | Slide ↔ Sheet | Slide ghi `oldPassword/newPassword`; Sheet và code dùng `old_password/new_password`. Code theo Sheet. |
 | F12 | **Đã sửa 19/12** (live: 400/1002) | `change-password` thiếu trường trả 1004, không 1002 (slide không liệt kê ca này). |
-| F13 | **Đã sửa 19/12** (chờ duyệt commit) | `GET /notifications` trả `{items,total,unread_count,page,limit}`; Sheet ghi `data` là mảng. |
+| F13 | **Đã hoàn tác 21/12 theo yêu cầu owner**: giữ cấu trúc response gốc để không làm hỏng client của đội khác; vẫn lệch Sheet, chưa làm | `GET /notifications` trả `{items,total,unread_count,page,limit}`; Sheet ghi `data` là mảng. |
 | F14 | Đã đóng | Upload form rỗng trả 1002 đúng; PDF → 1003, 11MB → 1006 đúng. Lần đầu lệch do script dùng sai tên trường (`files` thay vì `images`). Ca >10 ảnh → 1008 (nội bộ 6004) có trong `sheet-media.upload.js` nhưng chưa chạy vì cần gửi ảnh thật lên Cloudinary; chỉ có bằng chứng từ code/test giả. |
 | F15 | Ghi chú | `GET /image-attachments/user/:id` của người khác trả 403/1009; slide: id không tồn tại → 9992. Với token bệnh nhân không phân biệt được hai trường hợp. |
-| F16 | **Đã sửa 19/12** (live đạt): `data` là mảng phẳng đúng Sheet; nhóm theo phiếu ở `meta.forms`; PUT/POST trả thêm `count` | `GET /medical_records/:id/answers` (Sheet 23) ghi `data` là mảng phẳng `{id, medical_record_id, question_id, question_option_id, answer_text, answer_value, answered_by, created_at, updated_at}`. Code trả `{medical_record_id, forms:[{form_id, template_id, type, visit_id, status, created_at, submitted_at, answers:{MA_CODE: value}}]}`. `slide-gaps.md` chỉ ghi `medrec08` "đã làm", không ghi lệch hình dạng. Kiểm trên hồ sơ 233 (live, bác sĩ). |
+| F16 | **Đã hoàn tác 21/12 theo yêu cầu owner**: giữ cấu trúc response gốc để không làm hỏng client của đội khác; vẫn lệch Sheet, chưa làm (PUT/POST answers vẫn trả thêm `count`) | `GET /medical_records/:id/answers` (Sheet 23) ghi `data` là mảng phẳng `{id, medical_record_id, question_id, question_option_id, answer_text, answer_value, answered_by, created_at, updated_at}`. Code trả `{medical_record_id, forms:[{form_id, template_id, type, visit_id, status, created_at, submitted_at, answers:{MA_CODE: value}}]}`. `slide-gaps.md` chỉ ghi `medrec08` "đã làm", không ghi lệch hình dạng. Kiểm trên hồ sơ 233 (live, bác sĩ). |
 | F17 | **Đã sửa 19/12** (chờ duyệt commit): `GET /doctor/patients/search` trả thêm `patient_id` (bằng `user_id` cũ), cùng tên với `patient_id` của lệnh tạo; client dùng `patient_id` cho `POST /medical_records`. `user_id` giữ nguyên để không lệch contract profile | `user_id` có hai nghĩa trong cùng luồng bác sĩ. `POST /doctor/patients/create` (Sheet 16) trả `user_id` = mã tài khoản (633) và `patient_id` = 661. `GET /doctor/patients/search` (Sheet 15) trả `user_id` = mã bệnh nhân (661). `POST /medical_records` chỉ nhận mã bệnh nhân: truyền 633 trả 404/9992 "Patient not found". Client dùng `user_id` của lệnh tạo để mở hồ sơ sẽ lỗi. |
 | F18 | **Không làm, đã ghi** (`slide-gaps.md`): Sheet cần tên xét nghiệm tự do và `result_value` theo mục, DB lưu theo mã danh mục và cột cố định. Đã sửa tài liệu cũ | Xét nghiệm đã làm (14/12) nhưng khác Sheet 35/36. Sheet: `items:[{test_name, description}]` (tên tự do), `lab-results` trả mảng `[{id, requested_by, status, note, items:[{id, test_name, result_id, result_value, concluded_by, result_note}]}]`. Code: `items` là mã danh mục (`string[]` hoặc `[{code}]`) kèm `priority`, `reason`; `GET /lab-results/:id` trả `{medical_record_id, requests, results}`; `test_name`/`description` bị từ chối (1004). Kiểm tĩnh (hồ sơ test đã đóng, không tạo thêm dữ liệu). Tài liệu mâu thuẫn: `slide-gaps.md` dòng 22 ghi "Đã làm", dòng 128 và `current-api.md` dòng 235 vẫn ghi "chưa có", comment đầu `sheet-prescriptions.routes.js` cũng cũ. |
 | F19 | Nhỏ | Giờ trong body tổn thương: ví dụ Sheet `"2026-04-24 10:30:00"` bị 400/1004 ("ISO 8601 with a UTC offset"). Phải gửi `2026-04-24T10:30:00+07:00`. Lệch ở ví dụ của Sheet, không phải field. |
@@ -88,10 +88,9 @@ Ghi chú từ slide 5/7: `POST /medical_records` với template_id không tồn 
 
 ## Đợt sửa 19/12 (theo yêu cầu "sửa hết")
 
-- Sửa và kiểm live: F9, F12, F16 (kèm `count`), F17 (thêm test), F22. Backend 357/357, frontend 157/157, lint và build sạch.
+- Sửa và kiểm live: F9, F12, F17 (thêm test), F22, `count` của PUT/POST answers. Ba endpoint F1, F13, F16 (đổi shape) đã hoàn tác 21/12 vì sẽ làm hỏng client khác. Backend 354/354, frontend 154/154, lint và build sạch.
 - Điều tra, không phải lỗi code: F8 (cửa sổ chịu lỗi 30 giây trong DB), F5 (signup không tạo hồ sơ), `create-staff` 403 (đã loại trừ lỗi thiếu `staff_id` và khác chi nhánh: admin 618 có hàng nhân viên, chi nhánh 1; nguyên nhân còn lại có thể là `grantable()` không cho gán vai trò có quyền vượt quyền của chính admin; chưa xác định chắc), `career` (danh sách cố định trong `profile.service.js`).
 - Không làm, đã ghi lý do: F18, F20 (xem `slide-gaps.md`); F2, F3, F4, F6, F7, F10, F15, F19 vẫn theo quyết định/giới hạn đã nêu ở bảng trên.
-- Chưa kiểm trên giao diện: `RecordAnswersPanel` đọc `meta.forms` (test frontend 157/157 không phủ phần này). Multi-choice cho nhiều dòng cùng `id` (`ma_cau_tra_loi`), nên `id` không duy nhất theo dòng.
 - Dữ liệu test thêm: hồ sơ 236 (bệnh nhân 663, đã hủy mềm qua admin, còn phiếu 44 với 2 câu trả lời), bệnh nhân 664 (tài khoản 636, đăng ký thử, 0 hồ sơ). Cuối đợt: đã khóa tài khoản 618, 619, 620, 633, 635, 636; `DATABASE_WRITE_ENABLED=false`; đã dừng backend.
 
 ## Dữ liệu test còn trong DB chung (sau dọn 19/12)

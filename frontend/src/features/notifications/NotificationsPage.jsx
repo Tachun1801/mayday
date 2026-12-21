@@ -7,7 +7,7 @@ import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
-import { NOTIFICATION_TYPES, isNotificationRead, normalizeInbox, notificationTypeLabel, notificationsPath } from './notifications.js'
+import { NOTIFICATION_TYPES, notificationTypeLabel, notificationsPath } from './notifications.js'
 
 function resolveNotificationAction(item, { isPatientView, user }) {
   const rawRecordId = item?.data?.medical_record_id ?? item?.data?.record_id ?? item?.data?.ma_ho_so
@@ -71,10 +71,9 @@ export function NotificationsPage({
   const state = initialData
     ? { loading: false, error: '', data: initialData }
     : resource
-  const inbox = normalizeInbox(state.data)
-  const items = Array.isArray(inbox.items) ? inbox.items : []
-  const total = Number(inbox.total || 0)
-  const unreadCount = Number(inbox.unread_count || 0)
+  const items = Array.isArray(state.data?.items) ? state.data.items : []
+  const total = Number(state.data?.total || 0)
+  const unreadCount = Number(state.data?.unread_count || 0)
 
   async function runAction(key, apiPath, method, successMessage, onDone) {
     if (busyId || !session?.token) return
@@ -138,10 +137,10 @@ export function NotificationsPage({
               const actionLink = resolveNotificationAction(item, { isPatientView, user: session?.user })
               const stopList = Array.isArray(item?.data?.stop_instructions) ? item.data.stop_instructions : []
               return (
-                <li key={item.id} className={isNotificationRead(item) ? '' : 'unread-item'}>
+                <li key={item.id} className={item.is_read ? '' : 'unread-item'}>
                   <div>
-                    <strong>{item.title}</strong> ({notificationTypeLabel(item.type)}) — <span className={`badge ${isNotificationRead(item) ? 'badge-neutral' : 'badge-in-progress'}`}>{isNotificationRead(item) ? 'Đã đọc' : 'Chưa đọc'}</span>
-                    {(item.body ?? item.content) && <p style={{ margin: '0.35rem 0' }}>{item.body ?? item.content}</p>}
+                    <strong>{item.title}</strong> ({notificationTypeLabel(item.type)}) — <span className={`badge ${item.is_read ? 'badge-neutral' : 'badge-in-progress'}`}>{item.is_read ? 'Đã đọc' : 'Chưa đọc'}</span>
+                    {item.content && <p style={{ margin: '0.35rem 0' }}>{item.content}</p>}
                     {stopList.length > 0 && (
                       <div className="emr-alert emr-alert--warn" style={{ margin: '0.4rem 0', padding: '0.45rem 0.65rem' }}>
                         <strong>⚠ Chỉ dẫn ngừng thuốc trước tái khám / xét nghiệm:</strong>
@@ -164,7 +163,7 @@ export function NotificationsPage({
                         {actionLink.label}
                       </Link>
                     )}
-                    {!isNotificationRead(item) && (
+                    {!item.is_read && (
                       <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => runAction(`read:${item.id}`, `/notifications/${encodeURIComponent(item.id)}/read`, 'PUT', 'Đã đánh dấu đã đọc.')}>
                         Đánh dấu đã đọc
                       </button>

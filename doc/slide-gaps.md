@@ -125,8 +125,7 @@ Không làm (xung đột hoặc không có chỗ lưu, chỉ ghi chú):
 Quy tắc áp dụng: xung đột hoặc thiếu chỗ lưu thì không làm, chỉ ghi chú (owner chốt lại 2026-12-07).
 
 Không làm:
-- `GET /medical_records/:id/answers` (Sheet 23): `created_at` không có cột (`cautraloi` chỉ có `thoi_diem_cap_nhat`), trả cùng giá trị với `updated_at`. `answered_by` lấy từ `phieutraloi.ma_nguoi_tra_loi`. Thêm `form_id` mỗi dòng; nhóm theo phiếu ở `meta.forms`.
-- `GET /medical_records/:id/answers`: câu trả lời chọn nhiều cho nhiều dòng cùng `id` (mỗi dòng một `question_option_id`), nên `id` không duy nhất theo dòng.
+- Ba endpoint đổi shape cho khớp Sheet đã hoàn tác 21/12 (owner chọn giữ cấu trúc cũ, tránh làm hỏng client khác): `GET /notifications` (Sheet: `data` là mảng), `GET /medical_records/classify-questions` (Sheet: mảng `question_id/question_text/options`), `GET /medical_records/:id/answers` (Sheet 23: mảng phẳng). API vẫn trả cấu trúc gốc: `{items,total,unread_count}`, `{ma_mau,phan}`, `{medical_record_id,forms}`.
 - Ảnh đính kèm (Sheet 37/38): `file_type` trả phần mở rộng (`png`), Sheet ví dụ `image/jpeg`. Chưa đổi vì chưa có quyết định của owner.
 - Mẫu phiếu (slide 11, F20): Sheet dùng `code_template`, `is_active` chuỗi, `question_id` do client đặt, `type_question` text/number/radio/checkbox, `is_required`/`allow_image`/`placeholder`/`help_text`/`filled_by`/`trigger_image_upload`. API hiện dùng tên riêng theo DB (`code`, `status`, CHU/SO/CHON_MOT...) và từ chối tên Sheet (1004). Chưa làm vì ánh xạ enum và cờ cần owner chốt, và nhiều trường không có cột.
 - `lab01` `POST /lab-requests` và `lab02` `GET /lab-results/:record_id`: **đã làm từ 14/12 nhưng theo mô hình của DB, không theo hình dạng Sheet** (mục cũ ở đây ghi "không có bảng" là sai: DB có `chidinhcanlamsang`, `chitietchidinhcanlamsang`, `danhmuccanlamsang`). Lệch còn lại, không sửa vì sửa phải bịa giá trị hoặc đổi schema (đối chiếu live 19/12):

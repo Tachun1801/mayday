@@ -31,7 +31,7 @@ function createNotificationsRepository(pool) {
         values,
       );
       const { rows } = await pool.query(
-        `SELECT ma_thong_bao::text AS id, ma_tai_khoan::text AS user_id, ma_loai_thong_bao AS type, ma_ung_dung AS app_code,
+        `SELECT ma_thong_bao::text AS id, ma_loai_thong_bao AS type, ma_ung_dung AS app_code,
           tieu_de AS title, noi_dung AS content, du_lieu AS data,
           thoi_diem_doc AS read_at, thoi_diem_tao AS created_at
          FROM public.thongbao
@@ -41,7 +41,7 @@ function createNotificationsRepository(pool) {
         [...values, limit, offset],
       );
       return {
-        items: rows,
+        items: rows.map((row) => ({ ...row, is_read: row.read_at !== null })),
         total: Number(counts.rows[0]?.total || 0),
         unread_count: Number(counts.rows[0]?.unread_count || 0),
       };

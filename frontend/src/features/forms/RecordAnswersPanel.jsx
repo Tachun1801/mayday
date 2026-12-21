@@ -4,7 +4,6 @@ import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
-import { classifyTemplateFromApi } from './classify-template.js'
 import { buildAnswersPayload, isQuestionVisible } from './forms-payload.js'
 
 export function RecordAnswersPanel({ recordId, visitId = null, recordType = null, initialTemplateId = null, excludeBenhAn = false, writable = false }) {
@@ -30,8 +29,7 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
 
   const answersPath = recordId ? `/medical_records/${encodeURIComponent(recordId)}/answers` : ''
   const answersState = useResource(answersPath, { enabled: Boolean(session?.token && answersPath), refreshKey: revision })
-  // `data` is the Sheet's flat answer list; the per-form grouping (status, template, visit) is in `meta.forms`.
-  const forms = Array.isArray(answersState.data?.meta?.forms) ? answersState.data.meta.forms : []
+  const forms = Array.isArray(answersState.data?.forms) ? answersState.data.forms : []
   const customDraft = forms.find((f) => f.type === 'BENH_AN' && f.status !== 'DA_NOP') || null
   const customTemplateId = initialTemplateId || customDraft?.template_id || forms.find((f) => f.type === 'BENH_AN')?.template_id || null
   const useCustomTemplate = Boolean(session?.user?.staff_id && (recordType === 'TUY_CHINH' || customTemplateId))
@@ -48,8 +46,7 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
   )
 
   const templateSourceState = useCustomTemplate ? customTplState : classifyState
-  const sourceTemplate = classifyTemplateFromApi(templateSourceState.data)
-  const activeTemplate = sourceTemplate?.ma_mau ? sourceTemplate : null
+  const activeTemplate = templateSourceState.data?.ma_mau ? templateSourceState.data : null
   const sections = Array.isArray(activeTemplate?.phan) ? activeTemplate.phan : []
   const allQuestions = sections.flatMap((section) => section.cau_hoi || [])
   const questionLabels = new Map(allQuestions.map((q) => [q.ma_code, q.noi_dung]))

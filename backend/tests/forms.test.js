@@ -42,10 +42,6 @@ function setup({
     if (sql.includes('FROM public.hosobenhan h WHERE h.ma_ho_so = $1')) return { rows: recordRow ? [recordRow] : [] };
     if (sql.includes('SELECT 1 FROM public.phienkham WHERE ma_ho_so = $1 AND ma_bac_si = $2')) return { rows: mine ? [{}] : [] };
     if (sql.includes('fn_doc_cau_tra_loi(p.ma_phieu)')) return { rows: formRow ? [{ form_id: '50', template_id: '1', type: 'PHAN_LOAI', status: 'DANG_TRA_LOI', created_at: '2026-12-14T10:00:00Z', submitted_at: null, answers: { DURATION_WEEKS: 8 } }] : [] };
-    if (sql.includes('FROM public.cautraloi c')) return { rows: [
-      { id: '900', medical_record_id: '5', question_id: '7', question_option_id: null, answer_text: null, answer_value: '8', answered_by: '3', updated_at: '2026-12-14T10:05:00Z', form_id: '50' },
-      { id: '901', medical_record_id: '5', question_id: '8', question_option_id: '31', answer_text: null, answer_value: null, answered_by: '3', updated_at: '2026-12-14T10:06:00Z', form_id: '50' },
-    ] };
     if (sql.includes('FROM public.phieutraloi WHERE ma_phieu = $1 AND ma_ho_so = $2')) return { rows: formRow ? [formRow] : [] };
     if (sql.includes('FROM public.phieutraloi WHERE ma_ho_so = $1 AND ma_mau = $2')) return { rows: formRow ? [formRow] : [] };
     if (sql.includes('INSERT INTO public.phieutraloi')) return { rows: [{ id: '50', template_id: '1', type: 'PHAN_LOAI', status: 'DANG_TRA_LOI' }] };
@@ -148,15 +144,10 @@ test('medrec01, medrec08, medrec10 read classify questions and read/write record
   const ok = setup();
   const call = await serve(t, ok.app);
   const emptyClassify = await call('GET', '/medical_records/classify-questions', undefined, 'patient');
-  assert.deepEqual([emptyClassify.status, emptyClassify.body.data, emptyClassify.body.meta.template_id], [200, [], null]);
+  assert.deepEqual([emptyClassify.status, emptyClassify.body.data], [200, { ma_mau: null, phan: [] }]);
 
   const getAns = await call('GET', '/medical_records/5/answers', undefined, 'patient');
-  // Sheet 23: `data` is a flat list, one row per stored answer; the grouped-by-form view travels in `meta.forms`.
-  assert.deepEqual([getAns.status, getAns.body.meta.medical_record_id, getAns.body.meta.forms.length], [200, '5', 1]);
-  assert.deepEqual(getAns.body.data, [
-    { id: '900', medical_record_id: '5', question_id: '7', question_option_id: null, answer_text: null, answer_value: '8', answered_by: '3', created_at: '2026-12-14T10:05:00Z', updated_at: '2026-12-14T10:05:00Z', form_id: '50' },
-    { id: '901', medical_record_id: '5', question_id: '8', question_option_id: '31', answer_text: null, answer_value: null, answered_by: '3', created_at: '2026-12-14T10:06:00Z', updated_at: '2026-12-14T10:06:00Z', form_id: '50' },
-  ]);
+  assert.deepEqual([getAns.status, getAns.body.data.medical_record_id, getAns.body.data.forms.length], [200, '5', 1]);
   assert.deepEqual(pair(await call('GET', '/medical_records/5/answers', undefined, 'other')), [403, pc('3106')]);
 
   const putAns = await call('PUT', '/medical_records/5/answers', { form_id: '50', answers: { DURATION_WEEKS: 8 } });

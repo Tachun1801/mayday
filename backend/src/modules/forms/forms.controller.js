@@ -1,5 +1,3 @@
-const { toSheetClassifyQuestions } = require('./classify-questions.mapper');
-const { toSheetAnswers } = require('./record-answers.mapper');
 const ok = (res, data, status = 200) => res.status(status).json({ code: '1000', message: 'OK', data });
 
 function createFormsController(service) {
@@ -19,17 +17,11 @@ function createFormsController(service) {
     async createQuestion(req, res) { ok(res, await service.createQuestion(req.auth, req.params.section_id, req.body), 201); },
     async updateQuestion(req, res) { ok(res, await service.updateQuestion(req.auth, req.params.id, req.body)); },
     async deleteQuestion(req, res) { ok(res, await service.deleteQuestion(req.auth, req.params.id)); },
-    async classifyQuestions(_req, res) {
-      const { data, meta } = toSheetClassifyQuestions(await service.getClassifyQuestions());
-      res.json({ code: '1000', message: 'OK', data, meta });
-    },
+    async classifyQuestions(_req, res) { ok(res, await service.getClassifyQuestions()); },
     async classify(req, res) { ok(res, await service.classifyRecord(req.auth, req.body)); },
     async confirmClassification(req, res) { ok(res, await service.confirmClassification(req.auth, req.params.id, req.body)); },
     async listClassifications(req, res) { ok(res, await service.listClassifications(req.auth, req.params.id)); },
-    async getAnswers(req, res) {
-      const { data, meta } = toSheetAnswers(await service.getRecordAnswers(req.auth, req.params.id));
-      res.json({ code: '1000', message: 'OK', data, meta });
-    },
+    async getAnswers(req, res) { ok(res, await service.getRecordAnswers(req.auth, req.params.id)); },
     async putAnswers(req, res) { ok(res, await service.putRecordAnswers(req.auth, req.params.id, req.body)); },
     async submitForm(req, res) { ok(res, await service.submitRecordForm(req.auth, req.params.id, req.params.formId)); },
   };

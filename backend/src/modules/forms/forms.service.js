@@ -389,8 +389,8 @@ function createFormsService(pool) {
       if (!auth?.staff_id && String(auth?.patient_id) !== String(record.patient_id)) {
         throw new HttpError(403, '3106', "Cannot access another user's data");
       }
-      const [forms, rows] = await Promise.all([repository.listRecordAnswers(recordId), repository.listRecordAnswerRows(recordId)]);
-      return { medical_record_id: recordId, forms, rows };
+      const forms = await repository.listRecordAnswers(recordId);
+      return { medical_record_id: recordId, forms };
     },
 
     async putRecordAnswers(auth, rawRecordId, body) {

@@ -377,7 +377,7 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 
 ## Cập nhật theo đợt sửa 19/12/2026
 
-- `GET /api/v1/medical_records/:id/answers`: `data` là mảng phẳng theo Sheet 23 (`id, medical_record_id, question_id, question_option_id, answer_text, answer_value, answered_by, created_at, updated_at`, thêm `form_id`); nhóm theo phiếu (`form_id, template_id, type, visit_id, status, answers`) ở `meta.forms`. `PUT`/`POST` answers trả thêm `count` (giữ `saved_count`).
+- `PUT`/`POST /api/v1/medical_records/:id/answers` trả thêm `count` (giữ `saved_count`). Các shape của `GET /notifications`, `classify-questions` và `GET .../answers` giữ nguyên như trước (đã thử đổi theo Sheet rồi hoàn tác 21/12).
 - `GET /doctor/patients/search`: mỗi dòng có thêm `patient_id` (bằng `user_id`).
 - `DELETE /medical_records/:id`: hồ sơ `completed` trả 409/1004.
 - `POST /notifications/register_token`: nhận `device_type` (bí danh của `platform`), trả thêm `id, user_id, fcm_token, device_type, created_at, updated_at`.
