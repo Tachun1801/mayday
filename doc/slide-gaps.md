@@ -81,7 +81,7 @@ Slide 5 là "Phần 4: Quản lý Bệnh nhân và Hồ sơ Bệnh án" (`docpat
 
 | Mục trong slide/Sheet | Thiếu gì | API hiện tại |
 |---|---|---|
-| ~~`medrec01` `GET /medical_records/classify-questions`~~ | **Đã làm 14/12:** `fn_bo_cau_hoi_phan_loai()`. **19/12:** `data` là mảng đúng Sheet `17`; `options[].id` (Sheet: int) là chuỗi mã lựa chọn vì hàm DB không trả khóa số | `GET /api/v1/medical_records/classify-questions` |
+| ~~`medrec01` `GET /medical_records/classify-questions`~~ | **Đã làm 14/12:** `fn_bo_cau_hoi_phan_loai()`. Sau khi hoàn tác thay đổi theo Sheet 17 ngày 21/12, `data` giữ dạng nhóm `{ma_mau, phan}`. | `GET /api/v1/medical_records/classify-questions` |
 | ~~`medrec02` `POST /medical_records/classify`~~ | **Đã làm 16/12:** lưu phiếu `PHAN_LOAI` + gợi ý vào `phieuphanloai`, bác sĩ chốt qua `confirm-classification` (`v_doi_chieu_phan_loai`) | `POST /api/v1/medical_records/classify`, `POST /:id/confirm-classification`, `GET /:id/classifications` |
 | ~~`medrec08` `GET /:id/answers`, `medrec10` `PUT /:id/answers`~~ | **Đã làm 14/12 & 16/12:** `phieutraloi` + `fn_doc_cau_tra_loi` / `fn_luu_cau_tra_loi` / `fn_nop_phieu` | `GET|PUT|POST /api/v1/medical_records/:id/answers`, `POST /:id/forms/:formId/submit` |
 | ~~`medrec03` `POST /medical_records`~~ | **Đã làm 16/12:** mẫu `BENH_AN` (`DANG_DUNG`) tạo hồ sơ `loai_benh_an = 'TUY_CHINH'`, `ma_mau_ban_dau = ma_mau` kèm `answers` (cũng hỗ trợ `"CAP"`/`"MAN"`) | `POST /api/v1/medical_records` |
@@ -232,7 +232,7 @@ Khác biệt so với Sheet:
 
 | Mục | Sheet | Thực tế |
 |---|---|---|
-| Mã lỗi refresh | `1002/1003/1004/9998` (bảng cũ) | `2001` thiếu, `2002` sai kiểu, `2003` sai dạng, `3001` token sai/đã thu hồi/dùng lại, `3002` hết hạn |
+| Mã lỗi refresh | `1002/1003/1004/9998` (bảng cũ) | `400/1002` khi thiếu token, `400/1003` khi sai kiểu, `401/9998` khi chuỗi token sai dạng, không hợp lệ, đã thu hồi, dùng lại hoặc hết hạn. Body có trường dư trả `400/1004`. |
 | Header Authorization khi refresh | Mô tả mâu thuẫn (vừa cần vừa "không yêu cầu") | Không yêu cầu |
 | Trường thiết bị khi đăng nhập | Không có | Thêm tùy chọn `platform` (`ANDROID`/`IOS`/`WEB`, mặc định `WEB`) và `device_name`, vì bảng phiên bắt buộc nền tảng |
 | `expired` | Chuỗi giây | `expired: "900"`, giữ thêm `expires_in: 900` cho client cũ |

@@ -7,7 +7,7 @@
 | **Học phần** | **IT4409 — Công nghệ Web và Dịch vụ trực tuyến** (HUST — SoICT) |
 | **Phân công trong đề gốc** | IT4409 phụ trách Web và Backend REST API. Slide tổng quan giao ứng dụng Mobile cho lớp IT4788. |
 | **Phiên bản tài liệu** | v1.1 — Phạm vi và tiêu chí nghiệm thu BA |
-| **Baseline đối chiếu** | Bản gộp `main` (`6d74d28` + `origin/main` `f7e3c5f`, 21/12/2026). Bằng chứng kiểm thử chi tiết ghi theo từng mốc tại mục 8.3 và [uat-checklist-it4409.md](uat-checklist-it4409.md). |
+| **Baseline đối chiếu** | Merge `3eb30df` trên `main` (21/12/2026), gộp `6d74d28` và `f7e3c5f`. Bằng chứng kiểm thử chi tiết ghi theo từng mốc tại mục 8.3 và [uat-checklist-it4409.md](uat-checklist-it4409.md). |
 | **Cơ sở dữ liệu** | PostgreSQL dùng chung — **62 bảng / 671 cột / 6 view** ([mayday.sql](mayday.sql), tuyệt đối không thay đổi DDL) |
 | **Tài liệu nguồn đối chiếu** | [11 deck gốc và Google Sheet API](context/13_SOURCES.md), [API hiện hành](current-api.md), [đối chiếu Sheet conformance](spec-conformance.md), [điểm lệch](slide-gaps.md), [quy tắc lâm sàng](clinical-policy.md), [kiểm thử](testing.md) |
 
@@ -394,7 +394,7 @@ flowchart LR
 | **Ảnh gắn với câu trả lời (deck 8)** | `ansimg01/03/04` để gắn, đọc và gỡ liên kết ảnh. | Chưa có các route này. Upload ảnh hồ sơ và ảnh tổn thương chạy theo luồng riêng. `question_id` gửi vào API upload ảnh bị từ chối `400/1004`. | DB thiếu bảng nối `answer_images`. BA ghi điểm lệch riêng. |
 | **Mô hình RBAC (deck 1, 3)** | Vai trò có `parent_role_id`, và đề mô tả bảng `permissions_endpoints`. | Vai trò và quyền lưu ở DB, ánh xạ quyền sang action thực hiện trong backend. `parent_role_id` chưa được hỗ trợ. | DB thiếu cột/bảng tương ứng. |
 | **Phạm vi đọc hồ sơ (deck 1, 5)** | Deck tổng quan mô tả phạm vi theo phân công. Quyết định triển khai adapter deck 5 cho phép nhân viên có capability đọc tra cứu rộng hơn. | Các route chuẩn vẫn áp dụng ownership/phân công theo nghiệp vụ. Adapter `GET /medical_records/all`, `GET /doctor/patients/search` và lịch sử UAS theo bệnh nhân có phạm vi đọc rộng hơn. | Có ghi nhận quyết định triển khai trong repo. BA cần xác nhận phạm vi chấp nhận cho bản bàn giao và dùng đúng route khi test chặn truy cập. |
-| **Hủy hồ sơ `medrec14` (deck 5)** | Tài liệu nguồn mô tả xóa và xử lý dây chuyền dữ liệu liên quan. | `DELETE /medical_records/:id` gọi hủy mềm, giữ dữ liệu lịch sử. Ca kiểm dùng hồ sơ tổng hợp. | Theo triển khai DB hiện tại và luồng giữ lịch sử. |
+| **Hủy hồ sơ `medrec14` (deck 5)** | Tài liệu nguồn mô tả xóa và xử lý dây chuyền dữ liệu liên quan. | `DELETE /medical_records/:id` hủy mềm hồ sơ đủ điều kiện và giữ lịch sử. Hồ sơ `completed` trả `409/1004`. Ca kiểm dùng hồ sơ tổng hợp. | Xem các bước chạy lại sau merge trong [UAT](uat-checklist-it4409.md). |
 | **Trường không được hỗ trợ** | Ví dụ `work_place`, `year_of_birth` (PUT), `phongkham.description`, `uas.note`, `rx.frequency`/`instruction`, `context_tags`/`context_other`. | Dùng [điểm lệch theo từng API](slide-gaps.md) để biết trường nào bị từ chối và mã dự kiến. | Quy tắc Database-First, cấm sửa DDL DB chung. |
 | **Đơn thuốc (`dosage`, `duration`) & Tổn thương (`taken_at`)** | Sheet ghi tùy chọn. | API **bắt buộc** gửi đầy đủ. | Cột DB là `NOT NULL`, không tự bịa dữ liệu. |
 | **Xóa bác sĩ giữ bệnh án (`created_by = NULL`)** | Deck 1/3 mô tả `ON DELETE SET NULL`. | Chặn xóa `409` (`1004`) nếu bác sĩ đã có phiên khám/dữ liệu. | FK trong DB chung là `ON DELETE RESTRICT`. |

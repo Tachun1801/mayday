@@ -6,7 +6,7 @@
 | **Tài liệu nghiệp vụ gốc** | [BRD Chi tiết IT4409 (brd-it4409.md)](brd-it4409.md) |
 | **Bàn giao BA** | [Hướng dẫn chạy](ba-handoff-it4409.md) · [Tài khoản test](ba-test-accounts-it4409.md) |
 | **Đặc tả API đính kèm** | [current-api.md](current-api.md) · [openapi.json](openapi.json) (`169` paths) · [postman-collection.json](postman-collection.json) (`215` requests) |
-| **Baseline đối chiếu** | Bản gộp `main` (`6d74d28` + `origin/main` `f7e3c5f`, 21/12/2026): gồm giao diện Bạch Mai, phiên Web `HttpOnly`, bản sửa SYS-07/AUTH-03/FAC-05/FAC-06 và chuẩn hóa Sheet conformance |
+| **Baseline đối chiếu** | Merge `3eb30df` trên `main` (21/12/2026), gộp `6d74d28` và `f7e3c5f`: giao diện Bạch Mai, phiên Web `HttpOnly`, các bản sửa từ lượt UAT trước và cập nhật theo đối chiếu Sheet |
 | **Người thực hiện UAT (BA)** | *(Điền tên BA)* |
 | **Ngày kiểm thử** | *(DD/MM/YYYY)* |
 | **Đợt chạy kỹ thuật** | 21/12/2026, múi giờ Việt Nam. Lượt đầu `UAT_20261221_A`, lượt chạy lại gồm Chrome headless và API local trên bản sửa SYS-07. |
@@ -100,6 +100,18 @@ Kết quả bên dưới dùng dữ liệu tổng hợp qua API thật. Bằng c
 - Ghi kết quả theo từng ca: vai trò, bước thực hiện, ID tổng hợp, HTTP status / `code` nếu test API, kết quả thực tế và ảnh/log đã bỏ token, OTP, mật khẩu và dữ liệu định danh. HTTP và `code` được kiểm riêng; ảnh binary thành công đối chiếu status, kiểu nội dung và header.
 
 ---
+
+### 2.5. Đối chiếu lại trên bản gộp `3eb30df`
+
+Giữ kết quả live trước đây trong từng ca để truy vết. Các bước đối chiếu bổ sung dưới đây chưa chạy UAT live trên bản gộp. Kiểm thử kỹ thuật chọn lọc cho auth, phiên, biểu mẫu, thông báo và hồ sơ đạt 37/37 bài.
+
+| Ca liên quan | Điểm kiểm tra bổ sung trên bản gộp |
+|---|---|
+| Phiên đăng nhập và `AUTH-07` | Gửi chuỗi `refresh_token` sai định dạng, kỳ vọng `401/9998`. Với phiên hợp lệ, gọi đổi mật khẩu thiếu `old_password` hoặc `new_password`, kỳ vọng `400/1002`. |
+| `QUE-03` | Gọi lại `POST /medical_records/:id/accept` trên hồ sơ tổng hợp đã được nhận. Cả bác sĩ đang giữ ca và bác sĩ khác nhận `409/1010`, với thông báo phân biệt người đã nhận. Luồng hàng đợi `/patient-consultations/:id/accept` vẫn dùng mã theo ca QUE-03. |
+| `EMR-02`, `EMR-05` | Đọc câu hỏi phân loại với `data` gồm `ma_mau` và `phan`. Đọc đáp án với `data.medical_record_id` và `data.forms`. Khi lưu đáp án hợp lệ bằng `option_value`, kiểm tra `count` và `saved_count` cùng phản ánh số đáp án đã lưu. |
+| `EMR-07`, `EMR-10`, `EMR-12` | Kết quả tìm kiếm có `patient_id` bằng `user_id` cũ của endpoint tìm kiếm. Thử `DELETE /medical_records/:id` bằng Admin trên hồ sơ tổng hợp `completed`, kỳ vọng `409/1004` và hồ sơ vẫn `completed`. |
+| `SYS-01`, `SYS-02` | Danh sách thông báo giữ `data.items`, `total`, `unread_count`, `page`, `limit`. Đăng ký bằng token thử với `device_type: "web"`, đối chiếu cả các trường bổ sung và `device_id`. Chỉ kiểm token thử trong phản hồi đăng ký. |
 
 ## 3. Danh sách kịch bản kiểm thử chi tiết
 
