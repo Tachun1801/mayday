@@ -1,5 +1,5 @@
 // Slide 7 (prescriptions) adapter: POST /api/v1/prescriptions. Layers: controller -> service -> repository.
-// lab01 (POST /lab-requests) and lab02 (GET /lab-results/:record_id) are NOT built: the DB has no lab request/item/result tables (doc/slide-gaps.md).
+// lab01/lab02 live in sheet-labs.routes.js (catalog-code based, not the Sheet's free-text shape; see doc/slide-gaps.md).
 const { Router } = require('express');
 const { createSheetPrescriptionService } = require('./sheet-prescriptions.service');
 const { createSheetPrescriptionController } = require('./sheet-prescriptions.controller');

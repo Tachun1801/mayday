@@ -95,6 +95,8 @@ test('list validates the status filter, hides cancelled by default, and allows e
   assert.equal((await call('GET', '/doctor/patients/search?keyword=09&min_year=1990')).status, 200);
   const minOnly = calls.findLast((c) => c.sql?.includes('FROM public.benhnhan p JOIN public.nguoi n'));
   assert.match(minOnly.sql, /n\.ngay_sinh >= make_date\(\$\d+::int, 1, 1\)/);
+  // F17: search rows carry `patient_id` (same value as user_id) so clients use one id for POST /medical_records.
+  assert.match(minOnly.sql, /n\.ma_nguoi::text AS patient_id/);
   assert.doesNotMatch(minOnly.sql, /n\.ngay_sinh < make_date/);
 });
 
@@ -116,6 +118,12 @@ test('accept: pending only, one winner, completed/cancelled and already-accepted
   }
   const gone = await serve(t, setup({ lockRow: null }).app);
   assert.deepEqual(pair(await gone('POST', '/medical_records/5/accept')), [404, pc('4001')]);
+  // Same 409/1010, but the message says whether the caller already holds the record.
+  const heldRow = { id: '5', patient_id: '3', kind: 'MAN', status: 'in_progress', has_visit: true };
+  const mineRes = await (await serve(t, setup({ lockRow: heldRow, mine: true }).app))('POST', '/medical_records/5/accept');
+  const otherRes = await (await serve(t, setup({ lockRow: heldRow, mine: false }).app))('POST', '/medical_records/5/accept');
+  assert.deepEqual([mineRes.status, mineRes.body.code, mineRes.body.message], [409, pc('4005'), 'Medical record already accepted by you']);
+  assert.deepEqual([otherRes.status, otherRes.body.message], [409, 'Medical record already accepted by another doctor']);
 });
 
 test('finalize: only the assigned doctor (3105), status required, completed records locked (4003)', async (t) => {
@@ -158,6 +166,8 @@ test('delete is admin-only soft-cancel via fn_huy_ho_so with actor and optional 
   assert.ok(plain.calls.some((entry) => entry.authorize === 'accounts.write'));
   const already = await serve(t, setup({ lockRow: { id: '5', patient_id: '3', kind: 'MAN', status: 'cancelled', has_visit: false } }).app);
   assert.deepEqual(pair(await already('DELETE', '/medical_records/5')), [409, pc('4009')]);
+  const closed = await serve(t, setup({ lockRow: { id: '5', patient_id: '3', kind: 'MAN', status: 'completed', has_visit: true } }).app);
+  assert.deepEqual(pair(await closed('DELETE', '/medical_records/5')), [409, pc('4009')]);
   assert.deepEqual(pair(await call('DELETE', '/medical_records/5', { unknown: 1 })), [400, pc('2003')]);
   assert.deepEqual(pair(await (await serve(t, setup({ lockRow: null }).app))('DELETE', '/medical_records/5')), [404, pc('4001')]);
 });

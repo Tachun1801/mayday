@@ -257,7 +257,7 @@ function parseAnswersMap(rawAnswers, { emptyCode = '2001' } = {}) {
       if (rawKey === undefined || rawKey === null || rawKey === '') throw fail(400, emptyCode, 'Missing question identifier');
       const keyText = String(rawKey).trim();
       const key = isBigintId(keyText) ? keyText : upperCode(keyText, 50, 'question_code');
-      answersMap[key] = item.value !== undefined ? item.value : (item.answer_value ?? item.answer_text ?? null);
+      answersMap[key] = item.value !== undefined ? item.value : (item.option_value ?? item.answer_value ?? item.answer_text ?? null);
     }
   } else if (typeof rawAnswers === 'object') {
     for (const [rawKey, value] of Object.entries(rawAnswers)) {

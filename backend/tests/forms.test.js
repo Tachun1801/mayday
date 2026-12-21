@@ -151,7 +151,7 @@ test('medrec01, medrec08, medrec10 read classify questions and read/write record
   assert.deepEqual(pair(await call('GET', '/medical_records/5/answers', undefined, 'other')), [403, pc('3106')]);
 
   const putAns = await call('PUT', '/medical_records/5/answers', { form_id: '50', answers: { DURATION_WEEKS: 8 } });
-  assert.deepEqual([putAns.status, putAns.body.data], [200, { medical_record_id: '5', form_id: '50', saved_count: 1, answers: { DURATION_WEEKS: 8 } }]);
+  assert.deepEqual([putAns.status, putAns.body.data], [200, { medical_record_id: '5', form_id: '50', count: 1, saved_count: 1, answers: { DURATION_WEEKS: 8 } }]);
 
   const putArray = await call('PUT', '/medical_records/5/answers', { form_id: '50', answers: [{ question_code: 'DURATION_WEEKS', value: 8 }] });
   assert.equal(putArray.status, 200);

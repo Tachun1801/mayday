@@ -191,7 +191,8 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       if (!Object.keys(input).every((key) => key === 'refresh_token')) throw authError(400, '2003', 'Invalid parameter value');
       if (input.refresh_token == null || input.refresh_token === '') throw authError(400, '2001', 'Missing required parameter');
       if (typeof input.refresh_token !== 'string') throw authError(400, '2002', 'Invalid parameter type');
-      if (!REFRESH_TOKEN_SHAPE.test(input.refresh_token)) throw authError(400, '2003', 'Invalid parameter value');
+      // Slide 2: a forged or malformed refresh token is "Token is invalid" (9998), not a bad parameter.
+      if (!REFRESH_TOKEN_SHAPE.test(input.refresh_token)) throw authError(401, '3001', 'Token is invalid');
       const replacement = newRefreshToken();
       const replacementHash = hashRefreshToken(replacement);
       const status = await repository.rotateRefreshToken(hashRefreshToken(input.refresh_token), replacementHash, clientIp(ip));
@@ -228,6 +229,10 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       return { user_info: safeUserInfo(await currentAccount(accountId), actionPermissions) };
     },
     async changePassword(accountId, input) {
+      if (input && typeof input === 'object' && !Array.isArray(input) &&
+          ['old_password', 'new_password'].some((field) => input[field] === undefined || input[field] === null || input[field] === '')) {
+        throw authError(400, '2001', 'Missing required parameter');
+      }
       if (!input || typeof input !== 'object' || Array.isArray(input) ||
           !Object.keys(input).every((field) => ['old_password', 'new_password', 'confirm_password'].includes(field)) ||
           (input.confirm_password !== undefined && input.confirm_password !== input.new_password) ||

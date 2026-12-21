@@ -61,6 +61,15 @@ test('register_token validates token (9101), normalizes platform/provider, and b
   assert.equal(res.body.data.device_id, '77');
   assert.equal(res.body.data.platform, 'IOS');
   assert.equal(res.body.data.provider, 'FCM');
+  // Sheet token01: `device_type` (lowercase) is accepted and echoed with the Sheet field names.
+  const sheet = await call('POST', '/notifications/register_token', { fcm_token: 'fcm-sheet-1', device_type: 'android' });
+  assert.deepEqual([sheet.status, sheet.body.code], [201, '1000']);
+  assert.deepEqual(
+    [sheet.body.data.id, sheet.body.data.user_id, sheet.body.data.fcm_token, sheet.body.data.device_type, sheet.body.data.platform],
+    ['77', '20', 'fcm-sheet-1', 'android', 'ANDROID'],
+  );
+  assert.ok('created_at' in sheet.body.data && 'updated_at' in sheet.body.data);
+  assert.deepEqual(pair(await call('POST', '/notifications/register_token', { fcm_token: 'x', device_type: 'zzz' })), [400, pc('2003')]);
   const fnCall = calls.find((c) => c.sql.includes('fn_dang_ky_thiet_bi'));
   assert.deepEqual(fnCall.values, ['20', 'DRMAYDAY_WEB', 'FCM', 'fcm-abc-123', 'IOS', '99', null]);
 

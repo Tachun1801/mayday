@@ -8,6 +8,14 @@ function createNotificationsRepository(pool) {
       return rows[0].device_id;
     },
 
+    async deviceTimes(deviceId) {
+      const { rows } = await pool.query(
+        'SELECT thoi_diem_tao AS created_at, thoi_diem_cap_nhat AS updated_at FROM public.thietbinhanthongbao WHERE ma_thiet_bi = $1::bigint',
+        [deviceId],
+      );
+      return rows[0] || {};
+    },
+
     async listForAccount(accountId, { limit, offset, unreadOnly, type }) {
       const values = [accountId];
       const where = ['ma_tai_khoan = $1', 'thoi_diem_xoa IS NULL'];

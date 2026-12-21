@@ -83,8 +83,12 @@ test('nullable birth date/gender and single-field patches preserve untouched pro
 test('wrong old password and invalid new passwords cannot change credentials', async () => {
   const { auth, account, calls } = fixture();
   await assert.rejects(auth.service.changePassword(account.account_id, { old_password: 'wrong', new_password: NEW_PASSWORD }), { status: 400, code: '3009' });
+  // Missing required fields are "parameter is not enough" (2001 -> 1002), not an invalid value.
+  for (const body of [{}, { old_password: PASSWORD }, { new_password: NEW_PASSWORD }, { old_password: '', new_password: NEW_PASSWORD }]) {
+    await assert.rejects(auth.service.changePassword(account.account_id, body), { status: 400, code: '2001' });
+  }
   for (const body of [
-    {}, { old_password: PASSWORD, new_password: 'short' },
+    { old_password: PASSWORD, new_password: 'short' },
     { old_password: PASSWORD, new_password: '            ' },
     { old_password: PASSWORD, new_password: '\t\n\r \u00a0\u2003\t\n\r \u00a0\u2003' },
     { old_password: PASSWORD, new_password: 'x'.repeat(73) },
