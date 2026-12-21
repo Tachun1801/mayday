@@ -32,7 +32,16 @@ function createNotificationsService(pool) {
           sessionId: sessionId ? String(sessionId) : null,
           ...input,
         });
+        const times = await repository.deviceTimes(deviceId);
+        const iso = (value) => (value instanceof Date ? value.toISOString() : value ?? null);
         return {
+          // Sheet token01 fields next to the native ones.
+          id: deviceId,
+          user_id: String(auth.account_id),
+          fcm_token: input.token,
+          device_type: input.platform ? input.platform.toLowerCase() : null,
+          created_at: iso(times.created_at),
+          updated_at: iso(times.updated_at),
           device_id: deviceId,
           account_id: String(auth.account_id),
           app_code: input.appCode,
@@ -61,11 +70,11 @@ function createNotificationsService(pool) {
       const accountId = String(auth.account_id);
       const existing = await assertOwnNotification(id, accountId);
       if (existing.read_at !== null && existing.read_at !== undefined) {
-        return { id, is_read: true };
+        return { id, is_read: '1' };
       }
       const updated = await repository.markRead(id, accountId);
       if (!updated) throw new HttpError(404, '9102', 'Notification not found');
-      return { id, is_read: true };
+      return { id, is_read: '1' };
     },
 
     async markAllRead(auth, body) {

@@ -56,7 +56,10 @@ export async function performRequest(client, path, { token, signal, method = 'GE
     if (response.data?.code !== '1000') {
       throw new ApiError(response.status || 500, { code: response.data?.code, path })
     }
-    return response.data.data
+    // List endpoints answer with an array in `data` (Sheet shape) and paging/counters in `meta`; keep it reachable.
+    const { data: payload, meta } = response.data
+    if (Array.isArray(payload) && meta && typeof meta === 'object') Object.defineProperty(payload, 'meta', { value: meta })
+    return payload
   } catch (error) {
     if (signal?.aborted) throw error
     if (error instanceof ApiError) throw error

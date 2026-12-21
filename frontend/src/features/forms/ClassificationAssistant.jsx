@@ -4,6 +4,7 @@ import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { RecordTypeBadge } from '../../shared/ui/StatusBadge.jsx'
 import { useSession } from '../auth/context.js'
+import { classifyTemplateFromApi } from './classify-template.js'
 import { buildAnswersPayload, isQuestionVisible } from './forms-payload.js'
 
 export function ClassificationAssistant({ patientId = null, onSuggested }) {
@@ -17,7 +18,8 @@ export function ClassificationAssistant({ patientId = null, onSuggested }) {
   const state = useResource('/medical_records/classify-questions', {
     enabled: Boolean(session?.token),
   })
-  const template = state.data?.ma_mau ? state.data : null
+  const sourceTemplate = classifyTemplateFromApi(state.data)
+  const template = sourceTemplate?.ma_mau ? sourceTemplate : null
   const sections = Array.isArray(template?.phan) ? template.phan : []
   const allQuestions = sections.flatMap((sec) => sec.cau_hoi || [])
 

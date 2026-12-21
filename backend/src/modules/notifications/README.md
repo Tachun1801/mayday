@@ -5,6 +5,7 @@ Quản lý hộp thông báo trong ứng dụng (`thongbao`, `danhmucloaithongba
 ## Cấu trúc
 - `notifications.routes.js` — khai báo route `/api/v1/notifications/*`, gắn `authenticate` (đăng ký `/devices` và `/devices/:deviceId` trước `/:id`).
 - `notifications.controller.js` — ánh xạ HTTP request/response (envelope `code/message/data`).
+- `notifications.mapper.js` — đổi một dòng `thongbao` sang dạng Sheet `61` (`body`, `is_read` "0"/"1", `updated_at`; `avatar`/`reference_id` = null vì bảng không có cột). `GET /notifications` trả `data` là mảng, còn tổng/chưa đọc/trang nằm ở `meta`.
 - `notifications.service.js` — kiểm tra quyền sở hữu tài khoản (`3106`), tồn tại (`9102`), che giấu token thiết bị thành `token_preview` (`maskPushToken`, không lộ raw push token) và gọi repository.
 - `notifications.repository.js` — truy vấn tham số hóa vào `thongbao`, view `v_thietbinhanthongbao_hieu_luc`, vô hiệu thiết bị `thietbinhanthongbao` (`ly_do_vo_hieu = 'NGUOI_DUNG_TAT'`) và các hàm DB `fn_dang_ky_thiet_bi`, `fn_danh_dau_da_doc`, `fn_danh_dau_doc_tat_ca`, `fn_xoa_thong_bao`.
 - `notifications.validation.js` — kiểm tra đầu vào (token, provider, platform, app_code, phân trang).

@@ -18,7 +18,7 @@ function notificationId(raw) {
 }
 
 function registerTokenInput(body) {
-  plainObject(body, ['fcm_token', 'token', 'provider', 'platform', 'app_code', 'metadata']);
+  plainObject(body, ['fcm_token', 'token', 'provider', 'platform', 'device_type', 'app_code', 'metadata']);
   const rawToken = body.token !== undefined ? body.token : body.fcm_token;
   if (rawToken === undefined || rawToken === null) throw invalid('Missing device token', '9101');
   if (typeof rawToken !== 'string' || rawToken.includes('\0')) throw invalid('Invalid device token', '2002');
@@ -30,9 +30,11 @@ function registerTokenInput(body) {
   if (!PROVIDERS.has(provider)) throw invalid('Invalid push provider', '2003');
 
   let platform = null;
-  if (body.platform !== undefined && body.platform !== null) {
-    if (typeof body.platform !== 'string') throw invalid('Invalid platform', '2002');
-    platform = body.platform.trim().toUpperCase();
+  // Sheet token01 sends `device_type` (android|ios|web); it is an alias of `platform`.
+  const rawPlatform = body.platform !== undefined && body.platform !== null ? body.platform : body.device_type;
+  if (rawPlatform !== undefined && rawPlatform !== null) {
+    if (typeof rawPlatform !== 'string') throw invalid('Invalid platform', '2002');
+    platform = rawPlatform.trim().toUpperCase();
     if (!PLATFORMS.has(platform)) throw invalid('Invalid platform', '2003');
   }
 

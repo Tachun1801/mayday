@@ -66,20 +66,33 @@ test('register_token validates token (9101), normalizes platform/provider, and b
 
   const alias = await call('POST', '/notifications', { token: 'web-push-1', provider: 'WEB_PUSH', platform: 'web' });
   assert.equal(alias.status, 201);
+
+  // Sheet token01: `device_type` (lowercase) is accepted and echoed with the Sheet field names.
+  const sheet = await call('POST', '/notifications/register_token', { fcm_token: 'fcm-sheet-1', device_type: 'android' });
+  assert.deepEqual([sheet.status, sheet.body.code], [201, '1000']);
+  assert.deepEqual(
+    [sheet.body.data.id, sheet.body.data.user_id, sheet.body.data.fcm_token, sheet.body.data.device_type, sheet.body.data.platform],
+    ['77', '20', 'fcm-sheet-1', 'android', 'ANDROID'],
+  );
+  assert.ok('created_at' in sheet.body.data && 'updated_at' in sheet.body.data);
+  assert.deepEqual(pair(await call('POST', '/notifications/register_token', { fcm_token: 'x', device_type: 'zzz' })), [400, pc('2003')]);
 });
 
 test('list notifications returns paginated own inbox and filters unread_only / type', async (t) => {
   const row = {
-    id: '10', type: 'DON_THUOC', app_code: 'DRMAYDAY_WEB', title: 'Don thuoc moi',
+    id: '10', user_id: '20', type: 'DON_THUOC', app_code: 'DRMAYDAY_WEB', title: 'Don thuoc moi',
     content: 'Bac si da ke don', data: { prescription_id: '5' }, read_at: null, created_at: '2026-12-14T10:00:00Z',
   };
   const { app, calls } = setup({ items: [row], total: 1, unreadCount: 1 });
   const call = await serve(t, app);
   const res = await call('GET', '/notifications?unread_only=true&type=DON_THUOC&page=1&limit=10');
   assert.deepEqual([res.status, res.body.code], [200, '1000']);
-  assert.equal(res.body.data.total, 1);
-  assert.equal(res.body.data.unread_count, 1);
-  assert.equal(res.body.data.items[0].is_read, false);
+  assert.ok(Array.isArray(res.body.data));
+  assert.deepEqual(res.body.meta, { total: 1, unread_count: 1, page: 1, limit: 10 });
+  assert.deepEqual(res.body.data[0], {
+    id: '10', user_id: '20', title: 'Don thuoc moi', body: 'Bac si da ke don', type: 'DON_THUOC', avatar: null, reference_id: null,
+    is_read: '0', created_at: '2026-12-14T10:00:00Z', updated_at: '2026-12-14T10:00:00Z', app_code: 'DRMAYDAY_WEB', data: { prescription_id: '5' },
+  });
   const listSql = calls.find((c) => c.sql.includes('ORDER BY thoi_diem_tao DESC')).sql;
   assert.match(listSql, /thoi_diem_xoa IS NULL/);
   assert.match(listSql, /thoi_diem_doc IS NULL/);
@@ -89,8 +102,8 @@ test('list notifications returns paginated own inbox and filters unread_only / t
 test('mark read (/:id/read, /:id, /read-all) and soft delete enforce ownership (3106) and existence (9102)', async (t) => {
   const own = setup({ owner: '20' });
   const call = await serve(t, own.app);
-  assert.deepEqual((await call('PUT', '/notifications/10/read')).body.data, { id: '10', is_read: true });
-  assert.deepEqual((await call('PUT', '/notifications/10')).body.data, { id: '10', is_read: true });
+  assert.deepEqual((await call('PUT', '/notifications/10/read')).body.data, { id: '10', is_read: '1' });
+  assert.deepEqual((await call('PUT', '/notifications/10')).body.data, { id: '10', is_read: '1' });
   assert.deepEqual((await call('PUT', '/notifications/read-all', {})).body.data, { marked_count: 3 });
   assert.deepEqual((await call('DELETE', '/notifications/10')).body.data, {});
 
@@ -116,7 +129,7 @@ test('mark read is idempotent on already-read items and register_token validates
     },
   };
   const service = createNotificationsService(pool);
-  assert.deepEqual(await service.markRead({ account_id: '20' }, '10'), { id: '10', is_read: true });
+  assert.deepEqual(await service.markRead({ account_id: '20' }, '10'), { id: '10', is_read: '1' });
   const reg = await service.registerToken({ account_id: '20' }, '1', { token: 'tok', provider: null });
   assert.equal(reg.provider, 'FCM');
   await assert.rejects(

@@ -389,8 +389,8 @@ function createFormsService(pool) {
       if (!auth?.staff_id && String(auth?.patient_id) !== String(record.patient_id)) {
         throw new HttpError(403, '3106', "Cannot access another user's data");
       }
-      const forms = await repository.listRecordAnswers(recordId);
-      return { medical_record_id: recordId, forms };
+      const [forms, rows] = await Promise.all([repository.listRecordAnswers(recordId), repository.listRecordAnswerRows(recordId)]);
+      return { medical_record_id: recordId, forms, rows };
     },
 
     async putRecordAnswers(auth, rawRecordId, body) {
@@ -464,7 +464,8 @@ function createFormsService(pool) {
           const resolvedAnswers = await repository.resolveAnswersQuestionCodes(client, form.template_id, answersMap);
           const savedCount = await repository.saveAnswers(client, form.id, resolvedAnswers);
           const answers = await repository.readAnswers(client, form.id);
-          return { medical_record_id: recordId, form_id: form.id, saved_count: savedCount, answers };
+          // `count` is the Sheet's field; `saved_count` is kept for existing clients.
+          return { medical_record_id: recordId, form_id: form.id, count: savedCount, saved_count: savedCount, answers };
         });
       } catch (error) {
         throw mapDbError(error, { lockCode: '4009' });

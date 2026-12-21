@@ -8,6 +8,14 @@ function createNotificationsRepository(pool) {
       return rows[0].device_id;
     },
 
+    async deviceTimes(deviceId) {
+      const { rows } = await pool.query(
+        'SELECT thoi_diem_tao AS created_at, thoi_diem_cap_nhat AS updated_at FROM public.thietbinhanthongbao WHERE ma_thiet_bi = $1::bigint',
+        [deviceId],
+      );
+      return rows[0] || {};
+    },
+
     async listForAccount(accountId, { limit, offset, unreadOnly, type }) {
       const values = [accountId];
       const where = ['ma_tai_khoan = $1', 'thoi_diem_xoa IS NULL'];
@@ -23,7 +31,7 @@ function createNotificationsRepository(pool) {
         values,
       );
       const { rows } = await pool.query(
-        `SELECT ma_thong_bao::text AS id, ma_loai_thong_bao AS type, ma_ung_dung AS app_code,
+        `SELECT ma_thong_bao::text AS id, ma_tai_khoan::text AS user_id, ma_loai_thong_bao AS type, ma_ung_dung AS app_code,
           tieu_de AS title, noi_dung AS content, du_lieu AS data,
           thoi_diem_doc AS read_at, thoi_diem_tao AS created_at
          FROM public.thongbao
@@ -33,7 +41,7 @@ function createNotificationsRepository(pool) {
         [...values, limit, offset],
       );
       return {
-        items: rows.map((row) => ({ ...row, is_read: row.read_at !== null })),
+        items: rows,
         total: Number(counts.rows[0]?.total || 0),
         unread_count: Number(counts.rows[0]?.unread_count || 0),
       };
