@@ -111,7 +111,7 @@ test('refresh validates input before touching the database', async () => {
   await assert.rejects(run({ refresh_token: '' }), { status: 400, code: '2001' });
   await assert.rejects(run({ refresh_token: 5 }), { status: 400, code: '2002' });
   await assert.rejects(run([]), { status: 400, code: '2002' });
-  await assert.rejects(run({ refresh_token: 'short' }), { status: 400, code: '2003' });
+  await assert.rejects(run({ refresh_token: 'short' }), { status: 401, code: '3001' });
   await assert.rejects(run({ refresh_token: 'a'.repeat(43), extra: 1 }), { status: 400, code: '2003' });
   assert.equal(state.rotated.length, 0);
 });

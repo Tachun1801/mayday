@@ -200,7 +200,11 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
         if (['completed', 'cancelled'].includes(record.status) || (record.status === 'pending' && !record.has_visit)) throw fail(409, '4004', 'Medical record not in pending status');
-        if (record.status !== 'draft' || record.has_visit) throw fail(409, '4005', 'Medical record already accepted by another doctor');
+        if (record.status !== 'draft' || record.has_visit) {
+          // Same 409/4005 (1010); only the message tells the caller whether they already hold the record.
+          const mine = await repository.isAssigned(client, id, staffId);
+          throw fail(409, '4005', mine ? 'Medical record already accepted by you' : 'Medical record already accepted by another doctor');
+        }
         if (record.kind === 'TUY_CHINH') {
           await setActorContext(client, auth);
         }
@@ -264,6 +268,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
         if (record.status === 'cancelled') throw fail(409, '4009', 'Medical record already cancelled');
+        if (record.status === 'completed') throw fail(409, '4009', 'Completed medical record cannot be cancelled');
         const cancelled = await repository.cancelRecord(client, id, actorPersonId, reason);
         if (!cancelled) throw fail(409, '4009', 'Medical record already cancelled');
       });

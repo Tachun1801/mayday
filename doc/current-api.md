@@ -232,7 +232,7 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 ## Cập nhật theo slide 7 (đơn thuốc, xét nghiệm) — 2026-12-07
 
 - `POST /api/v1/prescriptions` (nhân viên/bác sĩ): body `medical_record_id`, `note`, `items[]` (`medicine_name`, `dosage`, `duration`, cả ba bắt buộc; `items` rỗng/thiếu `8001`, thiếu `medicine_name` `8002`, thiếu `dosage`/`duration` `2001`). Trả 201, code `1000`, `data` = `{prescription_id, medical_record_id, created_by, note, items[{prescription_item_id, medicine_name, dosage, duration}], created_at}`. Gắn vào phiên khám mới nhất của bác sĩ trên hồ sơ.
-- Chưa có `lab01` `POST /lab-requests` và `lab02` `GET /lab-results/:record_id` (DB không có bảng phiếu/mục/kết quả xét nghiệm); xem `slide-gaps.md`.
+- `lab01` `POST /lab-requests` và `lab02` `GET /lab-results/:record_id` đã có (mục "Xét nghiệm" bên dưới) nhưng hình dạng theo DB, khác Sheet 35/36 (tên xét nghiệm tự do, `result_value` theo mục); xem `slide-gaps.md`.
 - Code: `backend/src/modules/clinical/sheet-prescriptions.{routes,controller,service,repository,validation,mapper}.js`.
 
 ## Cập nhật theo slide 8 (ảnh, tệp đính kèm) — 2026-12-08
@@ -279,7 +279,7 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 
 ### Hộp thông báo & đăng ký thiết bị (Slide 10, `thongbao` / `thietbinhanthongbao`)
 - `POST /api/v1/notifications/register_token` (và alias `POST /api/v1/notifications/`): đăng ký token thiết bị `{fcm_token | token, provider?: "FCM"|"APNS"|"WEB_PUSH", platform?: "ANDROID"|"IOS"|"WEB", app_code?, metadata?}` qua `fn_dang_ky_thiet_bi`, gắn tài khoản và phiên `sid` hiện tại. Trả `201` `{device_id, account_id, app_code, provider, platform, registered:true}`. Thiếu token `400/9101` → `1002`.
-- `GET /api/v1/notifications?page&limit&unread_only&type`: danh sách thông báo chưa bị xóa (`thoi_diem_xoa IS NULL`) của chính tài khoản đăng nhập `{items, total, unread_count, page, limit}`.
+- `GET /api/v1/notifications?page&limit&unread_only&type`: danh sách thông báo chưa bị xóa (`thoi_diem_xoa IS NULL`) của chính tài khoản đăng nhập. `data` là mảng đúng Sheet `61` (`id, user_id, title, body, type, avatar, reference_id, is_read` "0"/"1", `created_at`, `updated_at`; thêm `app_code`, `data`); `avatar` và `reference_id` luôn `null` (bảng `thongbao` không có cột), `updated_at` = thời điểm đọc, chưa đọc thì bằng `created_at`. Tổng, số chưa đọc, trang nằm ở `meta` `{total, unread_count, page, limit}`.
 - `PUT /api/v1/notifications/read-all` `{app_code?}`: đánh dấu đọc tất cả qua `fn_danh_dau_doc_tat_ca` → `{marked_count}`.
 - `PUT /api/v1/notifications/:id/read` (và alias `PUT /api/v1/notifications/:id`): đánh dấu đã đọc qua `fn_danh_dau_da_doc` → `{id, is_read:true}`. Khác chủ `403/3106` → `1009`; không thấy `404/9102` → `9992`.
 - `DELETE /api/v1/notifications/:id`: xóa mềm qua `fn_xoa_thong_bao` → `{}`.
@@ -292,7 +292,7 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 
 ### Biểu mẫu động (Slide 11) & Câu hỏi phân loại / Câu trả lời (`medrec01`, `medrec08`, `medrec10`)
 - `/api/v1/templates` (nhân viên + `catalogs.read` / `catalogs.write`): `GET /types`, `GET /all` (`GET /`), `GET /:id` (`fn_cau_truc_mau`), `POST /`, `PUT /:id`, `POST /:template_id/publish` (`fn_phat_hanh_mau`), `DELETE /:id`; `POST /:template_id/sections`, `PUT/DELETE /sections/:id`; `POST /sections/:section_id/questions` (tạo kèm `luachon` trong transaction), `PUT/DELETE /questions/:id`. Mẫu đã phát hành (`DANG_DUNG`/`NGUNG_DUNG`) bị khóa sửa/xóa cấu trúc (`409/4105` → `1010`).
-- `GET /api/v1/medical_records/classify-questions` (`medrec01`, `records.read`): gọi `fn_bo_cau_hoi_phan_loai()`, trả `{ma_mau: null, phan: []}` khi chưa có bộ câu hỏi `PHAN_LOAI` đang phát hành.
+- `GET /api/v1/medical_records/classify-questions` (`medrec01`, `records.read`): gọi `fn_bo_cau_hoi_phan_loai()`, trả `data` là mảng phẳng đúng Sheet `17` (`question_id` = mã câu hỏi, `question_text`, `type_question` radio/checkbox/text/number/date, `options[{id, option_text, option_value}]`; `id` lặp lại mã lựa chọn vì hàm DB không trả khóa số) kèm các trường gốc (`ma_code`, `bat_buoc`, `ma_phan`, `tieu_de_phan`...) để form web vẫn nhóm theo phần; thông tin mẫu nằm ở `meta` (`template_id`, `template_name`, `template_type`...). Chưa có bộ câu hỏi `PHAN_LOAI` đang phát hành: `data: []`, `meta.template_id: null`. `POST /medical_records/classify` nhận thêm `{question_id, option_value}` theo Sheet `18`.
 - `GET /api/v1/medical_records/:id/answers` (`medrec08`, `records.read`): đọc toàn bộ phiếu trả lời gắn hồ sơ qua `phieutraloi` + `fn_doc_cau_tra_loi` (chặn bệnh nhân đọc chéo `403/3106`).
 - `PUT /api/v1/medical_records/:id/answers` (`medrec10`, `records.write`): `{form_id? | template_id?, answers}` (object `{"MA_CODE": value}` hoặc mảng `[{question_code, value}]`), gọi `fn_luu_cau_tra_loi` trong transaction trên hồ sơ đang mở (bác sĩ phụ trách hoặc bệnh nhân chủ hồ sơ).
 
@@ -374,3 +374,12 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
   - `GET /api/v1/notifications/devices` (Bearer): liệt kê thiết bị push đang hiệu lực của chính người gọi từ `v_thietbinhanthongbao_hieu_luc` với `token_preview` đã che (không bao giờ trả raw token).
   - `DELETE /api/v1/notifications/devices/:deviceId` (Bearer, `DATABASE_WRITE_ENABLED=true`): tắt nhận push trên thiết bị của chính người gọi (`ly_do_vo_hieu = 'NGUOI_DUNG_TAT'`, `403/3106` → `1009` nếu thuộc tài khoản khác, `404/9102` → `9992` nếu không tìm thấy).
   - `GET /api/v1/admin/roles` trả thêm `thoi_han_refresh_token`, `han_tuyet_doi_phien`, `refresh_ttl_seconds`, `absolute_ttl_seconds`; `PATCH /api/v1/admin/roles/:id/session-policy` (nhân viên + `permissions.write`, `DATABASE_WRITE_ENABLED=true`): `{refresh_ttl_days, absolute_ttl_days}` số nguyên `1 <= refresh_ttl_days <= absolute_ttl_days <= 365`, áp dụng đầy đủ khóa an toàn cùng chi nhánh (`!roleHasOtherScope`), không sửa vai trò đang dùng (`roleId !== actor.role_id`) và tập quyền vai trò phải nằm trong quyền người gọi nắm giữ.
+
+## Cập nhật theo đợt sửa 19/12/2026
+
+- `GET /api/v1/medical_records/:id/answers`: `data` là mảng phẳng theo Sheet 23 (`id, medical_record_id, question_id, question_option_id, answer_text, answer_value, answered_by, created_at, updated_at`, thêm `form_id`); nhóm theo phiếu (`form_id, template_id, type, visit_id, status, answers`) ở `meta.forms`. `PUT`/`POST` answers trả thêm `count` (giữ `saved_count`).
+- `GET /doctor/patients/search`: mỗi dòng có thêm `patient_id` (bằng `user_id`).
+- `DELETE /medical_records/:id`: hồ sơ `completed` trả 409/1004.
+- `POST /notifications/register_token`: nhận `device_type` (bí danh của `platform`), trả thêm `id, user_id, fcm_token, device_type, created_at, updated_at`.
+- `POST /auth/refresh-token` sai định dạng trả 401/9998; `change-password` thiếu `old_password`/`new_password` trả 400/1002.
+- `POST /medical_records/:id/accept` khi chính bác sĩ đã giữ hồ sơ: 409/1010, thông báo "already accepted by you".

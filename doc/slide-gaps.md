@@ -15,7 +15,7 @@ Chi tiết đối chiếu toàn bộ nằm ở [requirements-review.md](requirem
 | Xác thực (slide 2) | ~~`forgot_password`, `reset_password`~~ **Đã làm 14/12** (`makhoiphuc` + Telegram Bot OTP; trả `503` khi chưa cấu hình Telegram). `logout` và `refresh-token` đã làm 08/12 | [Slide 2](#slide-2-xác-thực-và-profile) |
 | Profile (slide 2) | `work_place`, sửa riêng `year_of_birth`. **`department_id`/`room_id` của nhân viên, Profile v2 (`staff_info`/`patient_info`) và Avatar (`nguoi.duong_dan_anh_dai_dien`) đã làm 16/12** | [Slide 2](#slide-2-xác-thực-và-profile) |
 | Admin (slide 3) | `parent_role_id`, `role_permission_id`, `DELETE /roles`, chuyển chi nhánh. **`assign_user` (`PUT /admin/users/:id/assign` khoa/phòng cùng chi nhánh) đã làm 16/12** | [Slide 3](#slide-3-quản-trị-người-dùng-vai-trò-quyền) |
-| Topology (slide 4) | `created_at`/`updated_at`, `description` của phòng. **Phòng thuộc khoa (`department_id`, `?department_id=`), xóa khoa `SET NULL` và chặn xóa phòng còn nhân viên đã làm 16/12** | [Slide 4](#slide-4-chi-nhánh-khoa-phòng) |
+| Topology (slide 4) | `created_at`/`updated_at`, `description` của phòng. **Phòng thuộc khoa (`department_id`, `?department_id=`), chặn xóa phòng còn nhân viên đã làm 16/12 (xóa khoa kèm `SET NULL` cho phòng không làm được, xem bảng dưới)** | [Slide 4](#slide-4-chi-nhánh-khoa-phòng) |
 | Biểu mẫu động (template), xuất hiện ở slide 4, 5, 11 | **Đã làm 14/12 & 16/12** (11 API Slide 11 + `publish` + mẫu bệnh án `BENH_AN` công khai/riêng tư `pham_vi_chia_se` + sao chép `POST /templates/:id/copy`) | [Biểu mẫu động](#biểu-mẫu-động-template-section-question) |
 | Bệnh án (slide 5) | Các field không có cột (`created_by`, `completed_at`, `updated_at`, `work_place`, `chief_complaint`). **`medrec01`, `08`, `10`, `14` đã làm 14/12; `medrec02` (gợi ý + bác sĩ xác nhận trên `phieuphanloai` / `v_doi_chieu_phan_loai`) & `medrec03` (`TUY_CHINH` + `ma_mau_ban_dau`) đã làm 16/12** | [Slide 5](#slide-5-bệnh-nhân-và-hồ-sơ-bệnh-án) |
 | UAS7 (slide 6) | `note`, `created_at`; ngày chấm khác hôm nay. **Đánh giá mức độ hoạt động bệnh của bác sĩ (`danhgiamucdohoatdongbenh`) đã làm 16/12** | [Slide 6](#slide-6-điểm-uas7) |
@@ -42,6 +42,7 @@ Chi tiết đối chiếu toàn bộ nằm ở [requirements-review.md](requirem
 | `career` | Cột chỉ nhận 5 giá trị: `Cong nhan`, `Nong dan`, `Hoc sinh - Sinh vien`, `Can bo cong chuc`, `Khac` | Giá trị khác bị 400/`2003` |
 | `gender = other` | CHECK chỉ cho `Nam`/`Nu` | Nhận `other`, lưu NULL, GET trả `null` |
 | Đăng nhập bằng SĐT | `nguoi.so_dien_thoai` không UNIQUE | Tên đăng nhập = SĐT khi đăng ký; SĐT dùng chung nhiều tài khoản thì phải đăng nhập bằng username |
+| Trùng SĐT khi đăng ký (slide 2, 3, 5: `9996`) | `nguoi.so_dien_thoai` cố ý không UNIQUE ("người thân có thể dùng chung số", `mayday.sql`); chỉ `ten_dang_nhap` unique | **Không chặn trùng SĐT** (owner chọn giữ nguyên, 19/12/2026): đăng ký/tạo bệnh nhân trùng SĐT vẫn thành công. Rủi ro đã biết: tài khoản có username là chuỗi 10 số trùng SĐT người khác sẽ được chọn khi đăng nhập bằng SĐT của người đó (`auth.service.js`), nên người dùng nên đăng nhập bằng username. Muốn chặn thật cần nhóm DB thêm UNIQUE trên SĐT. |
 
 ## Slide 3: quản trị người dùng, vai trò, quyền
 
@@ -64,7 +65,7 @@ Ghi chú (không phải phần thiếu): admin thấy, sửa, xóa cả tài kho
 | `created_at`, `updated_at` của chi nhánh, khoa, phòng | `chinhanh`, `khoaphong`, `phongkham` không có cột thời gian | Không trả hai field này |
 | ~~Phòng thuộc khoa: `department_id`, lọc `GET /rooms?department_id`, đổi khoa ở `PUT`~~ | **Đã làm 16/12:** `phongkham.ma_khoa_phong` gắn `khoaphong` cùng chi nhánh | `POST /rooms` nhận `department_id` (tự suy `branch_id`) hoặc `branch_id`; `GET /rooms?department_id=`, `PUT /rooms/:id` và `/facilities/rooms` hỗ trợ đầy đủ |
 | `description` của phòng | `phongkham` không có cột mô tả | Gửi vào bị 400/`2003` |
-| ~~Xóa khoa thì phòng trực thuộc `SET NULL`~~ | **Đã làm 16/12:** FK `ON DELETE SET NULL` trên `phongkham.ma_khoa_phong` và `nhanvien.ma_khoa_phong` | `DELETE /departments/:id` xóa khoa và tự `SET NULL` |
+| Xóa khoa thì phòng trực thuộc `SET NULL` (slide 4) | **Không làm (sửa 19/12):** dòng cũ ghi "đã làm 16/12" là sai với DB chung. Khóa ngoại `fk_phong_khoa_cn` và `fk_nv_khoa_cn` là `NO ACTION` (khóa kép với `ma_chi_nhanh`), và không được đổi schema. | `DELETE /departments/:id` còn phòng hoặc nhân viên thì 409 (hiển thị `1004`); phải chuyển hoặc xóa phòng trước. Xóa chi nhánh còn khoa cũng 409 |
 | ~~Xóa phòng bị chặn khi còn nhân viên (`users.room_id`)~~ | **Đã làm 16/12:** FK `ON DELETE RESTRICT` trên `nhanvien.ma_phong_kham` | Chặn `409/2003` khi phòng còn nhân viên hoặc phiên khám |
 | Chi nhánh trùng tên → lỗi | DB không có UNIQUE tên chi nhánh | Kiểm tra trong transaction; hai yêu cầu đồng thời có thể cùng thành công |
 | `loai_khoa` (NOT NULL) không có trong Sheet | Cột bắt buộc ở DB | Nhận `department_type` tùy chọn, mặc định `Chuyen khoa` |
@@ -80,7 +81,7 @@ Slide 5 là "Phần 4: Quản lý Bệnh nhân và Hồ sơ Bệnh án" (`docpat
 
 | Mục trong slide/Sheet | Thiếu gì | API hiện tại |
 |---|---|---|
-| ~~`medrec01` `GET /medical_records/classify-questions`~~ | **Đã làm 14/12:** `fn_bo_cau_hoi_phan_loai()` | `GET /api/v1/medical_records/classify-questions` |
+| ~~`medrec01` `GET /medical_records/classify-questions`~~ | **Đã làm 14/12:** `fn_bo_cau_hoi_phan_loai()`. **19/12:** `data` là mảng đúng Sheet `17`; `options[].id` (Sheet: int) là chuỗi mã lựa chọn vì hàm DB không trả khóa số | `GET /api/v1/medical_records/classify-questions` |
 | ~~`medrec02` `POST /medical_records/classify`~~ | **Đã làm 16/12:** lưu phiếu `PHAN_LOAI` + gợi ý vào `phieuphanloai`, bác sĩ chốt qua `confirm-classification` (`v_doi_chieu_phan_loai`) | `POST /api/v1/medical_records/classify`, `POST /:id/confirm-classification`, `GET /:id/classifications` |
 | ~~`medrec08` `GET /:id/answers`, `medrec10` `PUT /:id/answers`~~ | **Đã làm 14/12 & 16/12:** `phieutraloi` + `fn_doc_cau_tra_loi` / `fn_luu_cau_tra_loi` / `fn_nop_phieu` | `GET|PUT|POST /api/v1/medical_records/:id/answers`, `POST /:id/forms/:formId/submit` |
 | ~~`medrec03` `POST /medical_records`~~ | **Đã làm 16/12:** mẫu `BENH_AN` (`DANG_DUNG`) tạo hồ sơ `loai_benh_an = 'TUY_CHINH'`, `ma_mau_ban_dau = ma_mau` kèm `answers` (cũng hỗ trợ `"CAP"`/`"MAN"`) | `POST /api/v1/medical_records` |
@@ -124,7 +125,13 @@ Không làm (xung đột hoặc không có chỗ lưu, chỉ ghi chú):
 Quy tắc áp dụng: xung đột hoặc thiếu chỗ lưu thì không làm, chỉ ghi chú (owner chốt lại 2026-12-07).
 
 Không làm:
-- `lab01` `POST /lab-requests` và `lab02` `GET /lab-results/:record_id`: DB chung không có bảng phiếu yêu cầu xét nghiệm (`lab_requests`), mục chỉ định (`lab_request_items`) hay kết quả theo mục (`lab_results`). `ketquacanlamsang` chỉ lưu kết quả cố định theo phiên khám (WBC, CRP, IgE toàn phần, ghi chú) và không có phiếu, mục, trạng thái `pending`/`in_progress`/`completed` hay người kết luận. AGENTS.md §3.1 đã ghi đây là khoảng trống đã biết. Không tạo bảng thay thế.
+- `GET /medical_records/:id/answers` (Sheet 23): `created_at` không có cột (`cautraloi` chỉ có `thoi_diem_cap_nhat`), trả cùng giá trị với `updated_at`. `answered_by` lấy từ `phieutraloi.ma_nguoi_tra_loi`. Thêm `form_id` mỗi dòng; nhóm theo phiếu ở `meta.forms`.
+- `GET /medical_records/:id/answers`: câu trả lời chọn nhiều cho nhiều dòng cùng `id` (mỗi dòng một `question_option_id`), nên `id` không duy nhất theo dòng.
+- Ảnh đính kèm (Sheet 37/38): `file_type` trả phần mở rộng (`png`), Sheet ví dụ `image/jpeg`. Chưa đổi vì chưa có quyết định của owner.
+- Mẫu phiếu (slide 11, F20): Sheet dùng `code_template`, `is_active` chuỗi, `question_id` do client đặt, `type_question` text/number/radio/checkbox, `is_required`/`allow_image`/`placeholder`/`help_text`/`filled_by`/`trigger_image_upload`. API hiện dùng tên riêng theo DB (`code`, `status`, CHU/SO/CHON_MOT...) và từ chối tên Sheet (1004). Chưa làm vì ánh xạ enum và cờ cần owner chốt, và nhiều trường không có cột.
+- `lab01` `POST /lab-requests` và `lab02` `GET /lab-results/:record_id`: **đã làm từ 14/12 nhưng theo mô hình của DB, không theo hình dạng Sheet** (mục cũ ở đây ghi "không có bảng" là sai: DB có `chidinhcanlamsang`, `chitietchidinhcanlamsang`, `danhmuccanlamsang`). Lệch còn lại, không sửa vì sửa phải bịa giá trị hoặc đổi schema (đối chiếu live 19/12):
+  - Sheet: `items:[{test_name, description}]` tên xét nghiệm tự do. DB: chỉ định theo mã danh mục `danhmuccanlamsang.ma_can_lam_sang`; API nhận `items: string[] | [{code}]` kèm `priority`, `reason`, `note`. `test_name`/`description` bị từ chối (1004). Ánh xạ tên tự do sang mã danh mục là suy đoán nên không làm.
+  - Sheet: `lab-results` trả mảng `[{id, requested_by, status, note, items:[{id, test_name, result_id, result_value, concluded_by, result_note}]}]`. DB: kết quả lưu theo cột cố định của từng phiên khám (`ketquacanlamsang`: WBC, CRP, IgE toàn phần... theo CAP/MAN), không có `result_value` theo từng mục. API trả `{medical_record_id, requests, results}`.
 - `8003` (một hồ sơ chỉ có một đơn thuốc) không áp dụng: DB cho nhiều đơn trên một hồ sơ và luồng cũ kê theo từng phiên khám.
 - `rx01`, các trường của `items` không có cột: `frequency` và `instruction` (bảng `chitietdonthuoc` chỉ có `lieu_dung`, `thoi_gian_dung`, tên thuốc). Gửi hai trường này sẽ bị từ chối 400/`2003`.
 - `rx01`, `dosage` và `duration` Sheet ghi tùy chọn nhưng DB bắt buộc (`lieu_dung`, `thoi_gian_dung` NOT NULL): API sẽ bắt buộc hai trường này, không tự điền giá trị.

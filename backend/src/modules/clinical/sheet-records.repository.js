@@ -25,7 +25,7 @@ async function searchPatients(db, { word, gender, minYear, maxYear, limit, offse
   if (minYear) { values.push(minYear); where.push(`n.ngay_sinh >= make_date($${values.length}::int, 1, 1)`); }
   if (maxYear) { values.push(maxYear); where.push(`n.ngay_sinh < make_date($${values.length}::int + 1, 1, 1)`); }
   values.push(limit, offset);
-  return (await db.query(`SELECT n.ma_nguoi::text AS user_id, n.ho_ten AS full_name, n.so_dien_thoai AS phone, n.gioi_tinh AS gender,
+  return (await db.query(`SELECT n.ma_nguoi::text AS user_id, n.ma_nguoi::text AS patient_id, n.ho_ten AS full_name, n.so_dien_thoai AS phone, n.gioi_tinh AS gender,
     EXTRACT(year FROM n.ngay_sinh)::int AS year_of_birth, count(*) OVER()::text AS total_records
     FROM public.benhnhan p JOIN public.nguoi n ON n.ma_nguoi = p.ma_benh_nhan ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY n.ma_nguoi LIMIT $${values.length - 1} OFFSET $${values.length}`, values)).rows;
