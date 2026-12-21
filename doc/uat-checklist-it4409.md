@@ -6,7 +6,7 @@
 | **Tài liệu nghiệp vụ gốc** | [BRD Chi tiết IT4409 (brd-it4409.md)](brd-it4409.md) |
 | **Bàn giao BA** | [Hướng dẫn chạy](ba-handoff-it4409.md) · [Tài khoản test](ba-test-accounts-it4409.md) |
 | **Đặc tả API đính kèm** | [current-api.md](current-api.md) · [openapi.json](openapi.json) (`169` paths) · [postman-collection.json](postman-collection.json) (`215` requests) |
-| **Baseline đối chiếu** | Môi trường UAT local `f9dfa6b` (19/12/2026) cùng bản sửa SYS-07, AUTH-03, FAC-05 và FAC-06 trong working tree |
+| **Baseline đối chiếu** | Bản gộp `main` (`6d74d28` + `origin/main` `f7e3c5f`, 21/12/2026): gồm giao diện Bạch Mai, phiên Web `HttpOnly`, bản sửa SYS-07/AUTH-03/FAC-05/FAC-06 và chuẩn hóa Sheet conformance |
 | **Người thực hiện UAT (BA)** | *(Điền tên BA)* |
 | **Ngày kiểm thử** | *(DD/MM/YYYY)* |
 | **Đợt chạy kỹ thuật** | 21/12/2026, múi giờ Việt Nam. Lượt đầu `UAT_20261221_A`, lượt chạy lại gồm Chrome headless và API local trên bản sửa SYS-07. |
@@ -38,7 +38,7 @@
 |---|---|
 | Web và API origin | Web `http://127.0.0.1:5174`, API origin `http://127.0.0.1:3100`. Cả hai trả HTTP 200 ở điểm kiểm tra. API nghiệp vụ dùng prefix `/api/v1`. Chỉ truy cập được từ máy chạy local. |
 | Truy cập từ máy BA khác | **BLOCKED ngày 21/12/2026.** Máy BA ở mạng khác và chưa có VPN hoặc điểm HTTPS riêng truy cập được. Xem điều kiện kiểm lại ở [hướng dẫn bàn giao](ba-handoff-it4409.md#dùng-máy-ba-khác-máy-chạy-dự-án). Trạng thái truy cập được theo dõi riêng với 63 ca P0. |
-| Phiên bản và kết nối | Commit `f9dfa6b`, Node 24, Chrome headless, 21/12/2026. PostgreSQL 17.10 kết nối được qua kiểm tra `READ ONLY`. HTTPS trên môi trường bàn giao từ xa chưa xác minh. |
+| Phiên bản và kết nối | Bản gộp `main` (`6d74d28` + `f7e3c5f`), Node 24, Chrome headless, 21/12/2026. PostgreSQL 17.10 kết nối được qua kiểm tra `READ ONLY`. HTTPS trên môi trường bàn giao từ xa chưa xác minh. |
 | Quyền ghi | Bật `DATABASE_WRITE_ENABLED=true` riêng trên tiến trình API UAT trong phạm vi dữ liệu tổng hợp đã cấp. Job dọn phiên tắt. |
 | Nhà cung cấp | Cloudinary private đã kiểm bằng tải ảnh tổng hợp, stream ảnh và xóa một ảnh phụ UAT. Telegram OTP và AI upstream tắt trong môi trường này; Firebase push thật chưa xác minh. |
 
@@ -264,7 +264,7 @@ Kết quả bên dưới dùng dữ liệu tổng hợp qua API thật. Bằng c
 | ID | Ưu tiên | Vai trò | Màn hình / API | Các bước thực hiện | Kết quả mong đợi | Trạng thái | Ghi chú BA |
 |---|---|---|---|---|---|---|---|
 | `UAT-SYS-01` | `P1` | Bệnh nhân 1 | `/portal/notifications` · `GET /notifications`, `PUT .../read`, `DELETE` | Mở hộp thông báo sau khi Bác sĩ 1 nhận ca/kê đơn/nhập CLS → kiểm tra badge số chưa đọc → đánh dấu đã đọc 1 thông báo → đánh dấu đã đọc tất cả → xóa 1 thông báo. | Thấy đủ thông báo tự động phát ra; badge giảm tương ứng; bấm vào thông báo mở đúng deep-link (`/portal/records/:id` hoặc `/portal/uas`); xóa thành công. | — | |
-| `UAT-SYS-02` | `P1` | Bệnh nhân 1 | Postman · `POST /notifications/register_token` | Gửi `{ "fcm_token": "UAT_TEST_DEVICE_<ma_dot>", "provider": "FCM", "platform": "WEB" }` bằng Bearer của bệnh nhân. Dùng token thử khác nhau theo đợt. | `201/1000`, trả `device_id` và metadata đăng ký, không trả nguyên token. Ghi ID để chạy SYS-09. | — | |
+| `UAT-SYS-02` | `P1` | Bệnh nhân 1 | Postman · `POST /notifications/register_token` | Gửi `{ "fcm_token": "UAT_TEST_DEVICE_<ma_dot>", "provider": "FCM", "platform": "WEB" }` bằng Bearer của bệnh nhân (cũng chấp nhận alias `device_type`). Dùng token thử khác nhau theo đợt. | `201/1000`, trả `device_id`, `registered: true` cùng các trường Sheet (`id`, `user_id`, `fcm_token`, `device_type`, `created_at`, `updated_at`). Ghi `device_id` để chạy `SYS-09` (màn hình liệt kê `GET /notifications/devices` chỉ trả `token_preview` đã che). | — | |
 | `UAT-SYS-03` | `P1` | Admin & Bác sĩ 1 | `/analytics` · `GET /analytics/overview` | Mở trang **Thống kê** bằng Admin và Bác sĩ 1; kiểm tra 4 nhóm biểu đồ SVG. | Tải nhanh, số liệu khớp thực tế các hồ sơ/CLS/phân loại/UAS7, **tuyệt đối không lộ họ tên/SĐT/PII bệnh nhân**. | — | |
 | `UAT-SYS-04` | `P1` | Admin, Bác sĩ và Bệnh nhân | `/system` · `GET /api/v1/openapi.json` | Mở `/system` bằng từng vai trò. Gọi API OpenAPI riêng bằng Bearer Admin, bác sĩ và bệnh nhân. | Admin xem trạng thái HTTP và duyệt đặc tả. Bác sĩ và bệnh nhân thấy thông báo trang chỉ dành cho Admin. Gọi API trực tiếp: nhân viên nhận `200/1000`, bệnh nhân nhận `403/1009`. Đối chiếu số paths với build đang test (baseline 169). | — | |
 | `UAT-SYS-05` | `P0 / NEG` | Bệnh nhân 2 | Chặn truy cập chéo (IDOR) | Lấy `record_id`, `attachment_id`, `patient_id` của **Bệnh nhân 1** → dùng phiên **Bệnh nhân 2** gọi đọc hồ sơ, tải ảnh binary (`view/:id`), xem lịch sử UAS7 hoặc sửa khai báo của Bệnh nhân 1. | Tất cả đều bị chặn `403` (`1009`) hoặc `404` (`9992`), tuyệt đối không lộ dữ liệu hay ảnh của Bệnh nhân 1. | **PASS** | Bệnh nhân B: hồ sơ A `404/9992`, binary ảnh A `403/1009`, UAS A `403/1009`, sửa tự khai A với thời gian hợp lệ `404/9992`. Đọc lại tự khai A giữ nguyên. |

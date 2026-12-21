@@ -7,9 +7,9 @@
 | **Học phần** | **IT4409 — Công nghệ Web và Dịch vụ trực tuyến** (HUST — SoICT) |
 | **Phân công trong đề gốc** | IT4409 phụ trách Web và Backend REST API. Slide tổng quan giao ứng dụng Mobile cho lớp IT4788. |
 | **Phiên bản tài liệu** | v1.1 — Phạm vi và tiêu chí nghiệm thu BA |
-| **Baseline đối chiếu** | Mã nguồn `f9dfa6b` + bản cập nhật UAT & giao diện Bạch Mai (21/12/2026). Bằng chứng kiểm thử chi tiết ghi theo từng mốc tại mục 8.3 và [uat-checklist-it4409.md](uat-checklist-it4409.md). |
+| **Baseline đối chiếu** | Bản gộp `main` (`6d74d28` + `origin/main` `f7e3c5f`, 21/12/2026). Bằng chứng kiểm thử chi tiết ghi theo từng mốc tại mục 8.3 và [uat-checklist-it4409.md](uat-checklist-it4409.md). |
 | **Cơ sở dữ liệu** | PostgreSQL dùng chung — **62 bảng / 671 cột / 6 view** ([mayday.sql](mayday.sql), tuyệt đối không thay đổi DDL) |
-| **Tài liệu nguồn đối chiếu** | [11 deck gốc và Google Sheet API](context/13_SOURCES.md), [API hiện hành](current-api.md), [điểm lệch](slide-gaps.md), [quy tắc lâm sàng](clinical-policy.md), [kiểm thử](testing.md) |
+| **Tài liệu nguồn đối chiếu** | [11 deck gốc và Google Sheet API](context/13_SOURCES.md), [API hiện hành](current-api.md), [đối chiếu Sheet conformance](spec-conformance.md), [điểm lệch](slide-gaps.md), [quy tắc lâm sàng](clinical-policy.md), [kiểm thử](testing.md) |
 
 ---
 
@@ -487,7 +487,7 @@ flowchart LR
 |---|---|
 | 16/12/2026 | Tài liệu kiểm thử ghi **82/82** bước HTTP E2E trên PostgreSQL, chạy với savepoint/rollback. |
 | 18/12/2026, Phase 2 | Tài liệu kiểm thử ghi **342/342** backend tests, **130/130** frontend tests, **5/5** luồng browser synthetic, lint và build sạch. `db:verify` ghi nhận cột schema khớp khi kiểm tra chỉ đọc. |
-| Mã nguồn `f9dfa6b` + cập nhật 21/12/2026 | Bộ unit test tự động đạt **358/358** backend và **155/155** frontend, ESLint sạch ở cả 2 gói, [OpenAPI](openapi.json) có **169 paths** và [Postman collection](postman-collection.json) có **215 requests**. |
+| Bản gộp `main` (`6d74d28` + `f7e3c5f`, 21/12/2026) | Bộ unit test tự động đạt **358/358** backend và **155/155** frontend, ESLint sạch ở cả 2 gói, [OpenAPI](openapi.json) có **169 paths** và [Postman collection](postman-collection.json) có **215 requests**. |
 | Đợt UAT trên môi trường bàn giao (21/12/2026) | Ghi nhận tại [uat-checklist-it4409.md](uat-checklist-it4409.md) (`60/63` P0 PASS, `3` P0 BLOCKED cần điều kiện dữ liệu/tài khoản chi nhánh B & quyền chuẩn; `32` ca P1 chờ chạy tiếp). HTTPS, Cloudinary/Telegram/AI upstream thật, push FCM và cách ly nhóm ở tầng SQL cần ghi tình trạng riêng khi bàn giao. |
 
 Xem [lịch sử kiểm thử](testing.md) để đối chiếu cách chạy và loại môi trường.
