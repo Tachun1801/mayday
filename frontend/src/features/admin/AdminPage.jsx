@@ -4,9 +4,10 @@ import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useState } from 'react'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
-import { AccountEditor, RoleCreateForm, RolePermissionEditor, RoleSessionPolicyForm, StaffAssignForm, StaffCreateForm } from './AdminForms.jsx'
+import { AccountEditor, RoleCreateForm, StaffAssignForm, StaffCreateForm } from './AdminForms.jsx'
 import { AccountSessionsPanel } from './SessionPanel.jsx'
 import { PermissionCreateForm, PermissionEditor } from './PermissionAdminForms.jsx'
+import { RoleManagementPanel } from './RoleManagementPanel.jsx'
 import { PatientUsersPanel } from './PatientUsersPanel.jsx'
 import { DoctorCreatePatientForm } from '../patients/DoctorPatientTools.jsx'
 
@@ -60,9 +61,7 @@ export function AdminPage() {
       <PatientUsersPanel refreshKey={accountsRevision} onChanged={reloadAccounts} />
     </div>}
     {canPermissionsRead && <div id="adm-rbac" className="jump-section" hidden={activeSection !== '__all__' && activeSection !== 'adm-rbac'}>
-      <RemoteTable title="Vai trò" path="/admin/roles" refreshKey={rolesRevision} idField="ma_vai_tro" columns={[
-        ['ma_vai_tro', 'Mã vai trò'], ['ten_vai_tro', 'Tên vai trò'], ['ten_hien_thi', 'Tên hiển thị'], ['thoi_han_refresh_token', 'Refresh TTL'], ['han_tuyet_doi_phien', 'Hạn tuyệt đối phiên'],
-      ]} renderDetails={(role) => <><RoleSessionPolicyForm role={role} reload={reloadRoles} /><RolePermissionEditor roleId={role.ma_vai_tro} /></>} />
+      <RoleManagementPanel refreshKey={rolesRevision} reload={reloadRoles} />
       <RemoteTable title="Quyền" path="/admin/permissions" refreshKey={permissionsRevision} idField="ma_quyen_han" columns={[
         ['ma_quyen_han', 'Mã quyền'], ['ten_quyen_han', 'Tên quyền'], ['nhom_quyen', 'Nhóm'],
       ]} renderDetails={(permission) => <PermissionEditor permission={permission} reload={reloadPermissions} />} />

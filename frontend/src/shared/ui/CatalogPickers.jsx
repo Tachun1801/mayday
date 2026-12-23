@@ -176,15 +176,13 @@ export function RolePicker({ id: externalId, name = 'role_id', defaultValue = ''
   const selectId = `${inputId}-picker`
   const { session } = useSession()
   const canReadRoles = hasAllowedAction(session?.user, 'permissions.read')
-  const [page, setPage] = useState(1)
   const [value, setValue] = useState(defaultValue == null ? '' : String(defaultValue))
   const [selectedLabel, setSelectedLabel] = useState('')
-  const state = useResource(`/admin/roles?page=${page}&limit=20`, { enabled: canReadRoles })
-  const items = Array.isArray(state.data?.items) ? state.data.items : []
-  const total = Number(state.data?.total || 0)
+  const state = useResource('/roles', { enabled: canReadRoles })
+  const items = Array.isArray(state.data) ? state.data : []
 
   const useSelectControl = Boolean(canReadRoles && !state.error && items.length > 0)
-  const { selectValue, fallbackOption } = resolvePickerSelection(items, 'ma_vai_tro', value, selectedLabel, '#')
+  const { selectValue, fallbackOption } = resolvePickerSelection(items, 'id', value, selectedLabel, '#')
 
   return <div className="resource-picker">
     {useSelectControl ? (
@@ -197,29 +195,22 @@ export function RolePicker({ id: externalId, name = 'role_id', defaultValue = ''
             value={selectValue}
             onChange={(event) => {
               const nextVal = event.target.value
-              const matched = items.find((item) => String(item.ma_vai_tro) === nextVal)
+              const matched = items.find((item) => String(item.id) === nextVal)
               setValue(nextVal)
-              setSelectedLabel(matched ? `#${matched.ma_vai_tro} · ${matched.ten_hien_thi || matched.ten_vai_tro}` : '')
+              setSelectedLabel(matched ? `#${matched.id} · ${matched.display_name || matched.name}` : '')
             }}
           >
-            <option value="" disabled>-- Chọn vai trò (trang {page}) --</option>
+            <option value="" disabled>-- Chọn vai trò --</option>
             {fallbackOption && (
               <option value={fallbackOption.value}>{fallbackOption.label}</option>
             )}
             {items.map((role) => (
-              <option key={role.ma_vai_tro} value={String(role.ma_vai_tro)}>
-                #{role.ma_vai_tro} · {role.ten_hien_thi || role.ten_vai_tro}
+              <option key={role.id} value={String(role.id)}>
+                #{role.id} · {role.display_name || role.name}
               </option>
             ))}
           </select>
         </label>
-        {total > 20 && (
-          <div className="pagination">
-            <button type="button" disabled={page <= 1 || state.loading} onClick={() => setPage((p) => p - 1)}>Trang vai trò trước</button>
-            <span>Trang {page}</span>
-            <button type="button" disabled={page * 20 >= total || state.loading} onClick={() => setPage((p) => p + 1)}>Trang vai trò sau</button>
-          </div>
-        )}
       </div>
     ) : (
       <label htmlFor={inputId}>Mã vai trò
