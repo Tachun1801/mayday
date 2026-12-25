@@ -229,6 +229,9 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       return tx(async (client) => {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
+        if (String(record.patient_id) === staffId || (auth?.patient_id && String(record.patient_id) === String(auth.patient_id))) {
+          throw fail(403, '3101', 'Cannot accept your own medical record');
+        }
         if (['completed', 'cancelled'].includes(record.status) || (record.status === 'pending' && !record.has_visit)) throw fail(409, '4004', 'Medical record not in pending status');
         if (record.status !== 'draft' || record.has_visit) {
           // Same 409/4005 (1010); only the message tells the caller whether they already hold the record.

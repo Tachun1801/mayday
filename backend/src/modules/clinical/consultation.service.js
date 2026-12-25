@@ -81,6 +81,9 @@ function createConsultationService(ports) {
       return uow.run(async ({ records, staff, visits, notifications }) => {
         const record = await records.lockUnassigned(recordId);
         if (!record) throw new HttpError(404, '4001', 'Medical record not found');
+        if (String(record.patientId) === String(staffId) || (principal?.patient_id && String(record.patientId) === String(principal.patient_id))) {
+          throw new HttpError(403, '3101', 'Cannot accept your own medical record');
+        }
         if (!['CAP', 'MAN', 'TUY_CHINH'].includes(record.kind)) throw new Error('Invalid persisted consultation record type');
         if (record.status !== 'draft' || await records.hasAnyVisit(recordId)) {
           throw new HttpError(

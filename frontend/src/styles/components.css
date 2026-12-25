@@ -446,6 +446,7 @@ details > :not(summary) {
 }
 
 .table-scroll {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--dm-border);
   border-radius: var(--dm-radius-md);
@@ -533,6 +534,7 @@ tbody tr:hover {
 
 td a,
 td a:visited {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 2.25rem;

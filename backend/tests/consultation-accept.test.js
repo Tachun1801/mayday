@@ -113,3 +113,30 @@ test('two doctors competing to accept the same queued record serialize under par
   assert.equal(calls.filter((c) => c.text.startsWith('INSERT INTO public.phienkham ')).length, 1);
   assert.ok(calls.some((c) => c.text.includes("SET trang_thai = 'in_progress'")));
 });
+
+test('dual-identity doctor cannot accept their own queued consultation (403/3101)', async () => {
+  let visitInserted = false;
+  const service = createConsultationService({
+    reads: { listQueue: async () => ({ items: [], total: 0, page: 1, limit: 20 }) },
+    uow: {
+      async run(work) {
+        return work({
+          records: {
+            async lockUnassigned() {
+              return { id: '402', patientId: '77', kind: 'MAN', status: 'draft', firstExamAt: null };
+            },
+            async hasAnyVisit() { return false; },
+          },
+          staff: { async assertOwnBranchRoom() {} },
+          visits: { async createInitial() { visitInserted = true; return { visitId: '502' }; } },
+        });
+      },
+    },
+  });
+
+  await assert.rejects(
+    service.accept({ staff_id: '77', patient_id: '77', role_name: 'bac_si' }, '402', { visit: { ngay_kham: '2026-12-26' } }),
+    (err) => err.status === 403 && err.code === '3101',
+  );
+  assert.equal(visitInserted, false);
+});
