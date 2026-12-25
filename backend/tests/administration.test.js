@@ -60,3 +60,24 @@ test('administration HTTP reloads capability, denies patient-only users and scop
   assert.equal((await fetch(`${base}/admin/accounts`, { headers })).status, 403);
   assert.equal(calls.length, 2);
 });
+
+test('S2-03 & S3-#1: admin lists accounts across branches and roles/permissions ORDER BY table-qualified bigint column', async () => {
+  const calls = [];
+  const pool = { async query(sql, values) {
+    calls.push({ sql, values });
+    return sql.startsWith('SELECT count') ? { rows: [{ total: '0' }] } : { rows: [] };
+  } };
+  const repo = createAdministrationRepository(pool);
+  await repo.list('accounts', 1, 20, { staff_id: '7', role_name: 'admin' });
+  assert.doesNotMatch(calls[0].sql, /actor\.ma_chi_nhanh/);
+  assert.deepEqual(calls[0].values, []);
+  assert.deepEqual(calls[1].values, [20, 0]);
+
+  calls.length = 0;
+  await repo.list('roles', 1, 20, { staff_id: '7', role_name: 'admin' });
+  assert.match(calls[1].sql, /ORDER BY public\.vaitro\.ma_vai_tro\b/);
+
+  calls.length = 0;
+  await repo.list('permissions', 1, 20, { staff_id: '7', role_name: 'admin' });
+  assert.match(calls[1].sql, /ORDER BY public\.quyenhan\.ma_quyen_han\b/);
+});

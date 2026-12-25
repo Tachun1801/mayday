@@ -254,6 +254,9 @@ test('/facilities/rooms supports ma_khoa_phong on create/patch and department_id
   const run = async (sql, values = []) => {
     calls.push({ sql, values });
     if (sql.includes('SELECT ma_chi_nhanh::text AS id FROM public.nhanvien')) return { rows: [{ id: '9' }] };
+    if (sql.includes('FROM public.khoaphong WHERE ma_khoa_phong = $1 AND ma_chi_nhanh = $2')) {
+      return values[0] === '10' && values[1] === '9' ? { rows: [{ '?column?': 1 }] } : { rows: [] };
+    }
     if (sql.startsWith('SELECT count(*)')) return { rows: [{ total: '1' }] };
     if (sql.includes('FROM public.phongkham f')) return { rows: [{ ma_phong_kham: '20', ten_phong_kham: 'Phòng 101', ma_chi_nhanh: '9', ma_khoa_phong: '10', ten_khoa_phong: 'Khoa Da liễu' }] };
     if (sql.startsWith('INSERT INTO public.phongkham') || sql.startsWith('UPDATE public.phongkham')) return { rows: [{ id: '20' }] };
@@ -272,6 +275,12 @@ test('/facilities/rooms supports ma_khoa_phong on create/patch and department_id
 
   const created = await call('POST', '/api/v1/facilities/rooms', { ten_phong_kham: 'Phòng 101', ma_khoa_phong: '10' });
   assert.equal(created.status, 201);
+
+  // S3-#7: reject room creation/update when ma_khoa_phong does not belong to staff's branch
+  const crossBranch = await call('POST', '/api/v1/facilities/rooms', { ten_phong_kham: 'Phòng X', ma_khoa_phong: '99' });
+  assert.equal(crossBranch.status, 400);
+  const crossPatch = await call('PATCH', '/api/v1/facilities/rooms/20', { ma_khoa_phong: '99' });
+  assert.equal(crossPatch.status, 400);
 
   const listed = await call('GET', '/api/v1/facilities/rooms?department_id=10');
   assert.equal(listed.status, 200);

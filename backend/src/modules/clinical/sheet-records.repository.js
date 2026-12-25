@@ -9,6 +9,7 @@ const STATUS = `CASE WHEN h.trang_thai = 'draft' AND NOT EXISTS (SELECT 1 ${VISI
   WHEN h.trang_thai = 'draft' THEN 'in_progress' ELSE h.trang_thai END`;
 const RECORD = `SELECT h.ma_ho_so::text AS medical_record_id, h.ma_benh_nhan::text AS patient_id,
   (SELECT v.ma_bac_si::text ${VISIT} ORDER BY v.lan_kham_thu, v.ma_phien_kham LIMIT 1) AS assigned_doctor_id,
+  (SELECT dn.ho_ten FROM public.phienkham v JOIN public.nguoi dn ON dn.ma_nguoi = v.ma_bac_si WHERE v.ma_ho_so = h.ma_ho_so ORDER BY v.lan_kham_thu, v.ma_phien_kham LIMIT 1) AS assigned_doctor_name,
   ${STATUS} AS status, h.loai_benh_an AS record_type,
   h.ma_mau_ban_dau::text AS template_id,
   (SELECT m.ten_mau FROM public.maubieu m WHERE m.ma_mau = h.ma_mau_ban_dau) AS template_name,
@@ -17,8 +18,11 @@ const RECORD = `SELECT h.ma_ho_so::text AS medical_record_id, h.ma_benh_nhan::te
   COALESCE(h.thoi_diem_kham_lan_dau, (SELECT min(v.ngay_kham)::timestamptz ${VISIT})) AS created_at
   FROM public.hosobenhan h JOIN public.nguoi n ON n.ma_nguoi = h.ma_benh_nhan`;
 
-async function searchPatients(db, { word, gender, minYear, maxYear, limit, offset }) {
-  const values = [], where = [];
+async function searchPatients(db, { word, gender, minYear, maxYear, limit, offset, staffId }) {
+  const values = [staffId];
+  const where = [
+    'EXISTS (SELECT 1 FROM public.hosobenhan scope_h JOIN public.phienkham scope_v ON scope_v.ma_ho_so = scope_h.ma_ho_so WHERE scope_h.ma_benh_nhan = p.ma_benh_nhan AND scope_v.ma_bac_si = $1::bigint)',
+  ];
   if (word) { values.push(`%${word.replace(/[\\%_]/g, '\\$&')}%`); where.push(`(n.ho_ten ILIKE $${values.length} ESCAPE '\\' OR n.so_dien_thoai ILIKE $${values.length} ESCAPE '\\')`); }
   if (gender === 'other') where.push('n.gioi_tinh IS NULL');
   else if (gender !== undefined) { values.push(gender === 'male' ? 'Nam' : 'Nu'); where.push(`n.gioi_tinh = $${values.length}`); }
@@ -27,21 +31,27 @@ async function searchPatients(db, { word, gender, minYear, maxYear, limit, offse
   values.push(limit, offset);
   return (await db.query(`SELECT n.ma_nguoi::text AS user_id, n.ma_nguoi::text AS patient_id, n.ho_ten AS full_name, n.so_dien_thoai AS phone, n.gioi_tinh AS gender,
     EXTRACT(year FROM n.ngay_sinh)::int AS year_of_birth, count(*) OVER()::text AS total_records
-    FROM public.benhnhan p JOIN public.nguoi n ON n.ma_nguoi = p.ma_benh_nhan ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    FROM public.benhnhan p JOIN public.nguoi n ON n.ma_nguoi = p.ma_benh_nhan WHERE ${where.join(' AND ')}
     ORDER BY n.ma_nguoi LIMIT $${values.length - 1} OFFSET $${values.length}`, values)).rows;
 }
 
-async function listRecords(db, { status, patientId, limit, offset }) {
-  const values = [], where = [];
+async function listRecords(db, { status, patientId, limit, offset, staffId }) {
+  const values = [staffId], where = [];
   if (status !== undefined) { values.push(status); where.push(`r.status = $${values.length}`); }
   else where.push("r.status <> 'cancelled'");
   if (patientId !== undefined) { values.push(patientId); where.push(`r.patient_id = $${values.length}`); }
   values.push(limit, offset);
-  return (await db.query(`SELECT r.* FROM (${RECORD}) r ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+  return (await db.query(`SELECT r.* FROM (${RECORD} WHERE EXISTS (SELECT 1 FROM public.phienkham scope_v WHERE scope_v.ma_ho_so = h.ma_ho_so AND scope_v.ma_bac_si = $1::bigint)) r ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY r.medical_record_id::bigint DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values)).rows;
 }
 
-async function recordsOfPatient(db, patientId) {
+async function recordsOfPatient(db, patientId, staffId = null) {
+  if (staffId != null) {
+    return (await db.query(
+      `SELECT r.* FROM (${RECORD} WHERE h.ma_benh_nhan = $1 AND EXISTS (SELECT 1 FROM public.phienkham scope_v WHERE scope_v.ma_ho_so = h.ma_ho_so AND scope_v.ma_bac_si = $2::bigint)) r WHERE r.status <> 'cancelled' ORDER BY r.created_at DESC NULLS LAST, r.medical_record_id::bigint DESC LIMIT 1000`,
+      [patientId, staffId],
+    )).rows;
+  }
   return (await db.query(`SELECT r.* FROM (${RECORD}) r WHERE r.patient_id = $1 AND r.status <> 'cancelled' ORDER BY r.created_at DESC NULLS LAST, r.medical_record_id::bigint DESC LIMIT 1000`, [patientId])).rows;
 }
 
@@ -61,6 +71,13 @@ async function lockRecord(client, id) {
 
 async function isAssigned(client, id, staffId) {
   return (await client.query('SELECT 1 FROM public.phienkham WHERE ma_ho_so = $1 AND ma_bac_si = $2 LIMIT 1', [id, staffId])).rows.length > 0;
+}
+
+async function isAssignedToPatient(db, patientId, staffId) {
+  return (await db.query(
+    'SELECT 1 FROM public.hosobenhan h JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so WHERE h.ma_benh_nhan = $1 AND pk.ma_bac_si = $2 LIMIT 1',
+    [patientId, staffId],
+  )).rows.length > 0;
 }
 
 async function createFirstVisit(client, { recordId, staffId, kind, initialTemplateId = null, roomId = null, date }) {
@@ -145,6 +162,7 @@ module.exports = {
   readRecord,
   lockRecord,
   isAssigned,
+  isAssignedToPatient,
   createFirstVisit,
   patientExists,
   resolveBenhAnTemplate,

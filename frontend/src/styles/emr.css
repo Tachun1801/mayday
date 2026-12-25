@@ -188,7 +188,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 960px) {
   .emr-shell {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -207,7 +207,7 @@
   gap: 0.6rem;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 960px) {
   .emr-worklist {
     position: static;
     height: auto;
@@ -237,7 +237,8 @@
 }
 
 .emr-stage__body {
-  padding: 0.9rem 1.2rem 1.4rem;
+  padding: 0.9rem 1.2rem 5.25rem;
+  scroll-padding-bottom: 5.5rem;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
@@ -245,7 +246,7 @@
 
 @media (max-width: 768px) {
   .emr-stage__body {
-    padding: 0.75rem 0.75rem 1.15rem;
+    padding: 0.75rem 0.75rem 5.5rem;
   }
 }
 
@@ -1548,4 +1549,13 @@ label.emr-field > textarea {
 /* Print sheet hidden on screen */
 .emr-print-sheet {
   display: none;
+}
+
+.emr-print-sheet--preview {
+  display: block;
+  background-color: #ffffff;
+  color: var(--dm-text);
+  border: 1px solid var(--dm-border);
+  border-radius: var(--dm-radius-md);
+  padding: 1.25rem;
 }

@@ -64,7 +64,7 @@ function createSheetAdminReadService(pool) {
       const roleId = query.role_id === undefined ? null : identifier(query.role_id);
       const userType = query.user_type === undefined || query.user_type === '' ? null : query.user_type;
       if (userType !== null && !['patient', 'staff'].includes(userType)) throw new HttpError(400, '2003', 'Invalid user_type filter');
-      const result = await repository.users(auth.staff_id, number, limit, roleId, userType);
+      const result = await repository.users(auth.staff_id, number, limit, roleId, userType, { anyBranch: auth?.role_name === 'admin' });
       return { items: result.items.map(basic), total: result.total };
     },
     listRoles: () => repository.roleList(),
@@ -79,8 +79,8 @@ function createSheetAdminReadService(pool) {
       const role = (await repository.roleList()).find((item) => item.id === roleId);
       return { id: roleId, name: role?.name ?? null, description: role?.description ?? null };
     },
-    async userDetail(staffId, id) {
-      const row = await repository.user(staffId, id);
+    async userDetail(staffId, id, { anyBranch = false } = {}) {
+      const row = await repository.user(staffId, id, { anyBranch });
       if (!row) throw new HttpError(404, '3007', 'User account not found');
       if (!row.is_patient) return staffDetail(row);
       const profile = await profiles.read(row.person_id);

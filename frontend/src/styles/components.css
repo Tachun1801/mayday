@@ -467,6 +467,12 @@ td {
   vertical-align: middle;
 }
 
+.facilities-page td {
+  max-width: 24rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 td input:not([type="checkbox"]):not([type="radio"]),
 td select,
 td textarea {
@@ -476,6 +482,38 @@ td textarea {
 
 tbody tr:last-child td {
   border-bottom: 0;
+}
+
+.col-stt {
+  width: 3rem;
+  text-align: right;
+  color: var(--dm-text-muted);
+}
+
+.table-detail-row td.table-detail-cell {
+  background-color: var(--dm-surface-subtle);
+  padding: 0.4rem 0.7rem;
+}
+
+.pagination-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.pagination-limit select {
+  min-height: 2rem;
+  padding: 0.2rem 0.45rem;
+}
+
+.details-danger > summary {
+  color: var(--dm-danger-fg);
+  border-color: var(--dm-danger-border);
+}
+
+.details-danger > summary:hover {
+  background-color: var(--dm-danger-bg);
 }
 
 th {

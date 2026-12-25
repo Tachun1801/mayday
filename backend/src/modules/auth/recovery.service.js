@@ -57,9 +57,10 @@ function createRecoveryService({ pool, smsSender = null, otpGenerator = defaultO
       const clientIp = normalizeIp(ip);
 
       return withTransaction(pool, async (client) => {
+        const channel = smsSender.channel || 'SMS';
         const username = await resolveUsername(client, identity);
         const created = await repository.createRecoveryCode(client, { username, hash, ip: clientIp });
-        if (created.ket_qua === 'KHONG_TIM_THAY') throw new HttpError(404, '3007', 'Account not found or inactive');
+        if (created.ket_qua === 'KHONG_TIM_THAY') return { sent: true, channel, expires_in: 300 };
         if (created.ket_qua === 'CHO_GUI_LAI') throw new HttpError(429, '3101', 'Please wait before requesting a new verification code');
         if (created.ket_qua === 'QUA_GIOI_HAN') throw new HttpError(429, '3101', 'Too many verification code requests');
         if (created.ket_qua !== 'OK') throw new HttpError(500, '9901', 'Unable to issue verification code');
@@ -71,7 +72,7 @@ function createRecoveryService({ pool, smsSender = null, otpGenerator = defaultO
           if (error instanceof HttpError) throw error;
           throw new HttpError(503, '9903', 'Unable to deliver verification code');
         }
-        return { sent: true, channel: created.kenh || 'SMS', expires_in: 300 };
+        return { sent: true, channel: smsSender.channel || created.kenh || 'SMS', expires_in: 300 };
       });
     },
 

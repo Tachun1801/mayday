@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 import { CatalogForm } from './CatalogForm.jsx'
+import { WhealShapeSvg } from '../../shared/ui/WhealShapeSvg.jsx'
+import { matchWhealMorphology } from '../../shared/ui/clinical-labels.js'
 
 export function DrugsPage() {
   const { session } = useSession()
@@ -42,13 +44,21 @@ export function DrugsPage() {
       {canWrite && <CatalogForm kind="drugs" reload={reloadDrugs} recovery={drugLatch} />}
       <RemoteTable path="/catalogs/drugs" refreshKey={drugsRevision} title="Thuốc" idField="ma_thuoc" search columns={[
         ['ma_thuoc', 'Mã thuốc'], ['ten_thuoc', 'Tên thuốc'], ['hoat_chat', 'Hoạt chất'], ['nhom_dieu_tri', 'Nhóm điều trị'],
-      ]} renderDetails={canWrite ? ((initial) => <CatalogForm kind="drugs" id={initial.ma_thuoc} initial={initial} reload={reloadDrugs} />) : undefined} />
+      ]} renderDetails={canWrite ? ((initial) => <CatalogForm kind="drugs" id={initial.ma_thuoc} initial={initial} reload={reloadDrugs} inline />) : undefined} />
     </section>
     <section id="cat-wheal" className="jump-section" hidden={activeSection !== '__all__' && activeSection !== 'cat-wheal'}>
       {canWrite && <CatalogForm kind="wheal-characteristics" reload={reloadWheal} recovery={whealLatch} />}
       <RemoteTable path="/catalogs/wheal-characteristics" refreshKey={whealRevision} title="Đặc điểm sẩn phù" idField="ma_dac_diem_san_phu" columns={[
-        ['ma_dac_diem_san_phu', 'Mã'], ['ten_dac_diem', 'Đặc điểm'], ['mo_ta', 'Mô tả'],
-      ]} renderDetails={canWrite ? ((initial) => <CatalogForm kind="wheal-characteristics" id={initial.ma_dac_diem_san_phu} initial={initial} reload={reloadWheal} />) : undefined} />
+        ['ma_dac_diem_san_phu', 'Mã'],
+        ['_svg', 'Minh họa', {
+          render: (_v, row) => {
+            const key = matchWhealMorphology(row.ten_dac_diem)
+            return key ? <WhealShapeSvg shapeKey={key} size={32} /> : '—'
+          },
+        }],
+        ['ten_dac_diem', 'Đặc điểm'],
+        ['mo_ta', 'Mô tả'],
+      ]} renderDetails={canWrite ? ((initial) => <CatalogForm kind="wheal-characteristics" id={initial.ma_dac_diem_san_phu} initial={initial} reload={reloadWheal} inline />) : undefined} />
     </section>
   </section>
 }

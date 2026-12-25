@@ -97,7 +97,7 @@ test('clinical-labels exports lab reference flags, clinical scale interpretation
   // Friendly Vietnamese enum & byte display
   assert.equal(mod.formatEnumDisplay('test_huyet_thanh_tu_than', 'Duong tinh'), 'Dương tính')
   assert.equal(mod.formatEnumDisplay('chan_doan_chinh', 'Phu mach don thuan'), 'Phù mạch đơn thuần')
-  assert.equal(mod.formatEnumDisplay('loai_benh_an', 'MAN'), 'Mày đay mạn tính')
+  assert.equal(mod.formatEnumDisplay('loai_benh_an', 'MAN'), 'Mề đay mạn tính')
   assert.equal(mod.formatEnumDisplay('loai_benh_an', 'CAP'), 'Mề đay cấp tính')
   assert.equal(mod.formatBytes(1536), '1.5 KB')
 
@@ -116,6 +116,9 @@ test('clinical-labels exports lab reference flags, clinical scale interpretation
   assert.equal(mod.formatEnumDisplay(null, 'KHONG_HOP_LE'), 'Không hợp lệ')
   assert.equal(mod.formatEnumDisplay(null, 'BENH_AN'), 'Bệnh án chuyên khoa')
   assert.equal(mod.formatEnumDisplay(null, 'DANG_TRA_LOI'), 'Đang trả lời (nháp)')
+  assert.equal(mod.formatEnumDisplay('gioi_tinh', 'male'), 'Nam')
+  assert.equal(mod.formatEnumDisplay('gioi_tinh', 'female'), 'Nữ')
+  assert.equal(mod.formatEnumDisplay('gioi_tinh', 'other'), 'Khác')
   assert.equal(mod.formatEnumDisplay('nhom_dieu_tri', 'Khang histamine H1 TH2'), 'Kháng histamine H1 thế hệ 2')
   assert.equal(mod.formatEnumDisplay('nhom_dieu_tri', 'Sinh hoc/dich'), 'Sinh học / đích')
   assert.equal(mod.formatEnumDisplay('nhom_dieu_tri', 'Uc che mien dich'), 'Ức chế miễn dịch')

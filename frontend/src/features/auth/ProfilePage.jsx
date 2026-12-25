@@ -6,11 +6,13 @@ import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { UserAvatarBadge } from '../../shared/ui/UserAvatarBadge.jsx'
 import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
+import { showValue } from '../../shared/ui/format-value.js'
 import { requestApi } from '../../shared/api/business.js'
 import { uploadAvatar, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../shared/api/media.js'
 import { useSession } from './context.js'
 import { isValidClientPassword } from './session.js'
 import { CAREER_OPTIONS, buildExtendedProfilePatch } from './profile-payload.js'
+import { NotificationDevicesPanel, OwnSessionsPanel } from './ProfileSecurityPanels.jsx'
 
 export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
   const { session, signOut, updateUser } = useSession()
@@ -21,6 +23,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
   const [notice, setNotice] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const fileInputRef = useRef(null)
 
   function handleSelect(event) {
     const file = event.currentTarget.files?.[0] || null
@@ -31,6 +34,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
     if (!IMAGE_TYPES.includes(file.type) || file.size < 1 || file.size > MAX_IMAGE_BYTES) {
       setError('Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP tối đa 5 MB.')
       setSelectedFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
     setError('')
@@ -55,6 +59,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
         }, requestSessionId)
       }
       setSelectedFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
       setRevision((v) => v + 1)
       setNotice('Đã cập nhật ảnh đại diện.')
       onChanged?.()
@@ -105,7 +110,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
       </div>
       <form onSubmit={handleUpload} className="profile-avatar-actions" aria-busy={Boolean(pending)}>
         <div className="confirm-actions-row">
-          <input id={`${id}-avatar`} name="avatar" type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={Boolean(pending)} onChange={handleSelect} />
+          <input ref={fileInputRef} id={`${id}-avatar`} name="avatar" type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={Boolean(pending)} onChange={handleSelect} />
           <label htmlFor={`${id}-avatar`} className="button-link secondary">
             Chọn ảnh từ máy…
           </label>
@@ -126,7 +131,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
                 </button>
               </>
             ) : (
-              <button type="button" className="secondary" disabled={Boolean(pending)} onClick={() => setConfirmRemove(true)}>
+              <button type="button" className="danger-outline" disabled={Boolean(pending)} onClick={() => setConfirmRemove(true)}>
                 Gỡ ảnh đại diện
               </button>
             )
@@ -160,7 +165,7 @@ export function ProfileSummaryCard({ profile }) {
       {patient && (
         <dl className="details" style={{ margin: 0 }}>
           {patient.health_insurance_number && <div><dt>Số thẻ BHYT</dt><dd>{patient.health_insurance_number}{patient.health_insurance_validate ? ` (đến ${patient.health_insurance_validate})` : ''}</dd></div>}
-          <div><dt>Khám lần đầu</dt><dd>{patient.first_visit || 'Chưa ghi nhận'}</dd></div>
+          <div><dt>Khám lần đầu</dt><dd>{patient.first_visit ? showValue(patient.first_visit) : 'Chưa ghi nhận'}</dd></div>
           <div><dt>Bắt đầu ngoại trú</dt><dd>{patient.outpatient_start_date || '—'}</dd></div>
           <div><dt>Kết thúc ngoại trú</dt><dd>{patient.outpatient_end_date || '—'}</dd></div>
         </dl>
@@ -240,6 +245,7 @@ export function ProfilePage() {
   const [message, setMessage] = useState('')
   const [extendedMessage, setExtendedMessage] = useState('')
   const [error, setError] = useState('')
+  const [passwordError, setPasswordError] = useState('')
   const activeControllerRef = useRef(null)
   const sessionRef = useRef(session)
   useEffect(() => {
@@ -256,7 +262,10 @@ export function ProfilePage() {
     const requestToken = session.token
     const form = new FormData(event.currentTarget)
     const data = { full_name: String(form.get('full_name')).trim() }
-    if ('phone' in user) data.phone = String(form.get('phone')).trim()
+    if ('phone' in user) {
+      const trimmedPhone = String(form.get('phone') || '').trim()
+      if (trimmedPhone) data.phone = trimmedPhone
+    }
     if ('birth_date' in user) data.birth_date = form.get('birth_date') || null
     if ('gender' in user) data.gender = form.get('gender') || null
     const controller = new AbortController()
@@ -287,11 +296,11 @@ export function ProfilePage() {
     const form = new FormData(event.currentTarget)
     const oldPassword = String(form.get('old_password'))
     const newPassword = String(form.get('new_password'))
-    if (!isValidClientPassword(newPassword)) { setError('Mật khẩu mới cần từ 6 ký tự trở lên và không chỉ gồm khoảng trắng.'); return }
-    if (newPassword !== form.get('confirm_password')) { setError('Xác nhận mật khẩu chưa khớp.'); return }
+    if (!isValidClientPassword(newPassword)) { setPasswordError('Mật khẩu mới cần từ 6 ký tự trở lên và không chỉ gồm khoảng trắng.'); return }
+    if (newPassword !== form.get('confirm_password')) { setPasswordError('Xác nhận mật khẩu chưa khớp.'); return }
     const controller = new AbortController()
     activeControllerRef.current = controller
-    setPending('password'); setError(''); setMessage('')
+    setPending('password'); setPasswordError(''); setMessage('')
     try {
       const result = await requestApi('/auth/change-password', {
         method: 'POST', token: requestToken, signal: controller.signal, webSession: true, data: { old_password: oldPassword, new_password: newPassword },
@@ -304,7 +313,7 @@ export function ProfilePage() {
     } catch (failure) {
       if (controller.signal.aborted || sessionRef.current?.id !== requestSessionId) return
       if (failure.status === 401) signOut(requestSessionId)
-      else setError(failure.message)
+      else setPasswordError(failure.message)
     } finally {
       if (activeControllerRef.current === controller) activeControllerRef.current = null
       if (!controller.signal.aborted && sessionRef.current?.id === requestSessionId) setPending('')
@@ -328,7 +337,7 @@ export function ProfilePage() {
         <fieldset disabled={Boolean(pending)}>
           <legend>Thông tin cá nhân</legend>
           <label htmlFor="full-name">Họ và tên<input id="full-name" name="full_name" defaultValue={user.full_name || ''} required maxLength={150} /></label>
-          {'phone' in user && <label htmlFor="profile-phone">Số điện thoại<input id="profile-phone" name="phone" defaultValue={user.phone || ''} type="tel" pattern="[0-9]{10}" maxLength={10} required /></label>}
+          {'phone' in user && <label htmlFor="profile-phone">Số điện thoại<input id="profile-phone" name="phone" defaultValue={user.phone || ''} type="tel" pattern="[0-9]{10}" maxLength={10} placeholder="09xxxxxxxx (10 chữ số)" title="Số điện thoại gồm đúng 10 chữ số" /></label>}
           {'birth_date' in user && <label htmlFor="profile-birth">Ngày sinh<input id="profile-birth" name="birth_date" type="date" defaultValue={user.birth_date || ''} /></label>}
           {'gender' in user && <label htmlFor="profile-gender">Giới tính<select id="profile-gender" name="gender" defaultValue={user.gender || ''}><option value="">Chưa nhập</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>}
           <button type="submit" disabled={Boolean(pending)}>{pending === 'profile' ? 'Đang lưu…' : 'Lưu thông tin cá nhân'}</button>
@@ -355,7 +364,10 @@ export function ProfilePage() {
           <p id="password-help"><small>Sử dụng mật khẩu từ 6 ký tự trở lên và không chỉ gồm khoảng trắng.</small></p>
           <button type="submit" disabled={Boolean(pending)}>{pending === 'password' ? 'Đang đổi…' : 'Đổi mật khẩu'}</button>
         </fieldset>
+        {passwordError && <p role="alert" className="error">{passwordError}</p>}
       </form>
+      <OwnSessionsPanel />
+      <NotificationDevicesPanel />
     </>}
   </section>
 }

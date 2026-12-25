@@ -11,7 +11,9 @@ function createFirstContactService(pool, patientRoleId) {
   function available() { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); }
   return {
     async lookup(principal, body) {
-      staff(principal); const input = validate.contact(body); available();
+      staff(principal);
+      assertTreatingDoctorRole(principal);
+      const input = validate.contact(body); available();
       const result = await repository.lookup(pool, input, patientRoleId);
       if (!result) throw new HttpError(404, null, 'No matching first-contact patient');
       return result;

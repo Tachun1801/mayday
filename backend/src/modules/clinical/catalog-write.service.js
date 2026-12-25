@@ -31,6 +31,9 @@ function createCatalogWriteService(pool) {
       return await withTransaction(pool, async (client) => {
         const repository = createCatalogWriteRepository(client), branchId = await repository.branch(identifier(String(principal.staff_id)));
         if (!branchId) throw new HttpError(403, '3101', 'Permission denied');
+        if (kind === 'rooms' && input.ma_khoa_phong != null && !await repository.departmentInBranch(input.ma_khoa_phong, branchId)) {
+          throw invalid();
+        }
         const result = await repository.save(kind, id, input, branchId);
         if (!result) throw new HttpError(404, null, 'Catalogue resource not found');
         return result;

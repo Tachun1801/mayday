@@ -8,11 +8,9 @@ export function TemplateLivePreview({ template, initialAnswers = {} }) {
   const sections = Array.isArray(template?.phan) ? template.phan : []
   if (sections.length === 0) return null
 
-  const totalQuestions = sections.reduce((acc, s) => acc + (Array.isArray(s.cau_hoi) ? s.cau_hoi.length : 0), 0)
-  const visibleCount = sections.reduce(
-    (acc, s) => acc + (Array.isArray(s.cau_hoi) ? s.cau_hoi.filter((q) => isQuestionVisible(q, answers)).length : 0),
-    0,
-  )
+  const allQuestions = sections.flatMap((s) => (Array.isArray(s.cau_hoi) ? s.cau_hoi : []))
+  const totalQuestions = allQuestions.length
+  const visibleCount = allQuestions.filter((q) => isQuestionVisible(q, answers, allQuestions)).length
 
   function setAnswer(code, val) {
     setAnswers((prev) => ({ ...prev, [code]: val }))
@@ -33,11 +31,16 @@ export function TemplateLivePreview({ template, initialAnswers = {} }) {
       </div>
 
       {sections.map((section) => {
-        const visibleQs = (section.cau_hoi || []).filter((q) => isQuestionVisible(q, answers))
+        const allSectionQs = Array.isArray(section.cau_hoi) ? section.cau_hoi : []
+        const visibleQs = allSectionQs.filter((q) => isQuestionVisible(q, answers, allQuestions))
         return (
           <div key={section.ma_phan} style={{ marginBottom: '0.85rem' }}>
             <h4 style={{ margin: '0 0 0.5rem' }}>{section.tieu_de}</h4>
-            {visibleQs.length === 0 ? (
+            {allSectionQs.length === 0 ? (
+              <p style={{ fontSize: '0.82rem', color: 'var(--dm-text-muted)' }}>
+                Phần này chưa có câu hỏi nào.
+              </p>
+            ) : visibleQs.length === 0 ? (
               <p style={{ fontSize: '0.82rem', color: 'var(--dm-text-muted)' }}>
                 Các câu hỏi trong phần này đang ẩn theo điều kiện câu hỏi cha.
               </p>

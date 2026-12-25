@@ -61,13 +61,14 @@ test('register_token validates token (9101), normalizes platform/provider, and b
   assert.equal(res.body.data.device_id, '77');
   assert.equal(res.body.data.platform, 'IOS');
   assert.equal(res.body.data.provider, 'FCM');
-  // Sheet token01: `device_type` (lowercase) is accepted and echoed with the Sheet field names.
+  // Sheet token01: `device_type` (lowercase) is accepted; raw fcm_token is replaced by token_preview (S3-#4 Option A).
   const sheet = await call('POST', '/notifications/register_token', { fcm_token: 'fcm-sheet-1', device_type: 'android' });
   assert.deepEqual([sheet.status, sheet.body.code], [201, '1000']);
   assert.deepEqual(
-    [sheet.body.data.id, sheet.body.data.user_id, sheet.body.data.fcm_token, sheet.body.data.device_type, sheet.body.data.platform],
-    ['77', '20', 'fcm-sheet-1', 'android', 'ANDROID'],
+    [sheet.body.data.id, sheet.body.data.user_id, sheet.body.data.token_preview, sheet.body.data.device_type, sheet.body.data.platform],
+    ['77', '20', 'fc***-1', 'android', 'ANDROID'],
   );
+  assert.equal(Object.hasOwn(sheet.body.data, 'fcm_token'), false);
   assert.ok('created_at' in sheet.body.data && 'updated_at' in sheet.body.data);
   assert.deepEqual(pair(await call('POST', '/notifications/register_token', { fcm_token: 'x', device_type: 'zzz' })), [400, pc('2003')]);
   const fnCall = calls.find((c) => c.sql.includes('fn_dang_ky_thiet_bi'));
@@ -103,8 +104,8 @@ test('mark read (/:id/read, /:id, /read-all) and soft delete enforce ownership (
   assert.deepEqual((await call('PUT', '/notifications/read-all', {})).body.data, { marked_count: 3 });
   assert.deepEqual((await call('DELETE', '/notifications/10')).body.data, {});
 
-  assert.deepEqual(pair(await call('PUT', '/notifications/10/read', undefined, '99')), [403, pc('3106')]);
-  assert.deepEqual(pair(await call('DELETE', '/notifications/10', undefined, '99')), [403, pc('3106')]);
+  assert.deepEqual(pair(await call('PUT', '/notifications/10/read', undefined, '99')), [404, pc('9102')]);
+  assert.deepEqual(pair(await call('DELETE', '/notifications/10', undefined, '99')), [404, pc('9102')]);
   assert.deepEqual(pair(await call('PUT', '/notifications/abc/read')), [400, pc('2003')]);
 
   const missing = await serve(t, setup({ found: false }).app);
@@ -145,4 +146,43 @@ test('Task 4: notifications listInput rejects huge page numbers that would overf
     (err) => err.status === 400 && err.code === '2003',
   );
   assert.equal(listInput({ page: '1000000', limit: '20' }).page, 1000000);
+});
+
+test('S2-20 & S3-#21: publishPatientNotification fans out with DRMAYDAY_WEB and publishPatientNotificationSafely rolls back savepoint on error', async () => {
+  const { publishPatientNotification, publishPatientNotificationSafely } = require('../src/modules/notifications/notifications.publisher');
+  const inserts = [];
+  const dbOk = {
+    async query(sql, values = []) {
+      if (sql.includes('FROM public.taikhoan')) return { rows: [{ id: '20' }, { id: '21' }] };
+      if (sql.includes('INSERT INTO public.thongbao')) {
+        inserts.push(values);
+        return { rows: [{ id: String(100 + inserts.length) }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const res = await publishPatientNotification(dbOk, { patientId: '5', type: 'DON_THUOC', title: 'Đơn mới' });
+  assert.equal(inserts.length, 2);
+  assert.equal(inserts[0][2], 'DRMAYDAY_WEB');
+  assert.deepEqual(res.account_ids, ['20', '21']);
+
+  const txLog = [];
+  const dbFail = {
+    async query(sql) {
+      txLog.push(sql.trim());
+      if (sql.includes('FROM public.taikhoan')) return { rows: [{ id: '20' }] };
+      if (sql.includes('INSERT INTO public.thongbao')) throw new Error('trigger boom');
+      return { rows: [] };
+    },
+  };
+  let caught = null;
+  const safeRes = await publishPatientNotificationSafely(
+    dbFail,
+    { patientId: '5', type: 'HE_THONG', title: 'Test' },
+    { onError: (e) => { caught = e; } },
+  );
+  assert.equal(safeRes, null);
+  assert.match(caught?.message || '', /trigger boom/);
+  assert.ok(txLog.some((s) => s.includes('SAVEPOINT sp_patient_notif')));
+  assert.ok(txLog.some((s) => s.includes('ROLLBACK TO SAVEPOINT sp_patient_notif')));
 });

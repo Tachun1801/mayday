@@ -5,9 +5,11 @@ function timestamp(value) {
   date(value.slice(0, 10)); return value;
 }
 function context(body) {
+  const rawContext = text(body.hoan_canh_xuat_hien, 255);
+  const normalizedContext = rawContext && rawContext.trim() === 'Khác' ? 'Khac' : rawContext;
   const result = {
     thoi_diem_xuat_hien: body.thoi_diem_xuat_hien == null ? null : timestamp(body.thoi_diem_xuat_hien),
-    hoan_canh_xuat_hien: text(body.hoan_canh_xuat_hien, 255), hoan_canh_xuat_hien_khac: text(body.hoan_canh_xuat_hien_khac),
+    hoan_canh_xuat_hien: normalizedContext, hoan_canh_xuat_hien_khac: text(body.hoan_canh_xuat_hien_khac),
     thoi_gian_dung_thuoc_truoc_khi_xuat_hien: text(body.thoi_gian_dung_thuoc_truoc_khi_xuat_hien, 100), don_vi_thoi_gian: text(body.don_vi_thoi_gian, 50),
   };
   if (result.hoan_canh_xuat_hien === 'Khac' ? !result.hoan_canh_xuat_hien_khac?.trim() : result.hoan_canh_xuat_hien_khac !== null) throw invalid();

@@ -259,3 +259,51 @@ test('Task 9: shared RBAC predicates align session.js/App/QuickSearch/VisitPage/
   assert.match(loginSrc, /lastSignedOut\.userInitiated/)
   assert.match(loginSrc, /lastSignedOut\.accountId/)
 })
+
+test('S1-08: AdminPage and FacilitiesPage block bac_si and dieu_duong even if over-granted accounts/facilities permissions', () => {
+  const overGrantedDoctor = {
+    id: 's-doc-over',
+    token: 't',
+    expiresAt: Date.now() + 60000,
+    user: {
+      account_id: '5', staff_id: '5', branch_id: '1', role_name: 'bac_si',
+      allowed_actions: ['accounts.read', 'accounts.write', 'permissions.read', 'permissions.write', 'facilities.read', 'facilities.write'],
+    },
+  }
+  const adminHtml = render('AdminPage', {}, overGrantedDoctor)
+  assert.match(adminHtml, /role="alert"/)
+  assert.doesNotMatch(adminHtml, /Tài khoản nhân viên/)
+  assert.doesNotMatch(adminHtml, /Vai trò &amp; Quyền hạn/)
+
+  const facHtml = render('FacilitiesPage', {}, overGrantedDoctor)
+  assert.match(facHtml, /Chế độ tra cứu danh bạ/)
+  assert.doesNotMatch(facHtml, /Thêm chi nhánh mới|Tạo khoa\/phòng|Tạo phòng khám/)
+
+  const nurseOverGranted = {
+    ...overGrantedDoctor,
+    user: { ...overGrantedDoctor.user, role_name: 'dieu_duong', allowed_actions: ['accounts.read', 'accounts.write', 'facilities.write'] },
+  }
+  assert.match(render('FacilitiesPage', {}, nurseOverGranted), /role="alert"/)
+
+  // S3-#22 & S3-#2: accounts.write without accounts.read does NOT grant admin mode on FacilitiesPage, and wrapper uses facilities-page class
+  const writeOnlySession = {
+    ...overGrantedDoctor,
+    user: { account_id: '6', staff_id: '6', branch_id: '1', role_name: 'custom_clerk', allowed_actions: ['accounts.write', 'facilities.read'] },
+  }
+  const writeOnlyHtml = render('FacilitiesPage', {}, writeOnlySession)
+  assert.match(writeOnlyHtml, /class="facilities-page"/)
+  assert.doesNotMatch(writeOnlyHtml, /Thêm chi nhánh mới/)
+  assert.equal(render('BranchCreateForm', { reload() {} }, overGrantedDoctor), '')
+
+  // S2-01 (Option A): Admin with records.read/patients.read does NOT see clinical Ctrl+K quick-search trigger
+  const adminWithClinicalPerms = {
+    id: 's-admin-full',
+    token: 't',
+    expiresAt: Date.now() + 60000,
+    user: {
+      account_id: '1', staff_id: '1', branch_id: '1', role_name: 'admin',
+      allowed_actions: ['accounts.read', 'accounts.write', 'permissions.read', 'patients.read', 'records.read'],
+    },
+  }
+  assert.doesNotMatch(render('Workspace', {}, adminWithClinicalPerms), /quick-search-trigger/)
+})

@@ -1,4 +1,5 @@
 import { businessPath } from '../../shared/api/business-path.js'
+import { handleUnauthorized } from '../../shared/api/auth-bridge.js'
 
 export function revokeTrackedObjectUrls(
   urlMap,
@@ -26,21 +27,33 @@ export function resolveBusinessFetchUrl(path, baseUrl = '/') {
   return `${withSlash}${rel.replace(/^\/+/, '')}`
 }
 
-export async function analyzeAttachmentAi(path, { token, itchSeverity = null, signal } = {}) {
+export async function analyzeAttachmentAi(
+  path,
+  { token, itchSeverity = null, signal, fetchImpl = fetch, onUnauthorized = handleUnauthorized } = {},
+) {
   const url = resolveBusinessFetchUrl(path, import.meta.env?.VITE_API_BASE_URL || '/')
   const body = itchSeverity === null || itchSeverity === '' || itchSeverity === undefined
     ? {}
     : { itch_severity: Number(itchSeverity) }
 
-  const res = await fetch(url, {
+  const send = (authToken) => fetchImpl(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
     },
     body: JSON.stringify(body),
     signal,
   })
+
+  let res = await send(token)
+  if (res.status === 401 && token && typeof onUnauthorized === 'function') {
+    const freshToken = await onUnauthorized(token, { signal })
+    if (signal?.aborted) throw Object.assign(new Error('Request aborted'), { aborted: true })
+    if (freshToken) {
+      res = await send(freshToken)
+    }
+  }
 
   const ct = (res.headers.get('content-type') || '').toLowerCase()
   if (res.ok && ct.startsWith('image/')) {

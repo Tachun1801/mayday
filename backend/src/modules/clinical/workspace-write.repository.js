@@ -5,20 +5,29 @@ const {
   insertUasAssessment,
   insertProvocationSession,
 } = require('./chronic-scales.repository');
-const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
 
-async function findRecordPatientId(client, recordId) {
+async function findRecordPatientId(client, recordId, staffId) {
   const { rows } = await client.query(
-    'SELECT ma_benh_nhan::text AS patient_id FROM public.hosobenhan WHERE ma_ho_so = $1',
-    [recordId],
+    `SELECT ma_benh_nhan::text AS patient_id FROM public.hosobenhan
+     WHERE ma_ho_so = $1
+       AND EXISTS (SELECT 1 FROM public.phienkham v WHERE v.ma_ho_so = public.hosobenhan.ma_ho_so AND v.ma_bac_si = $2)`,
+    [recordId, staffId],
   );
   return rows[0]?.patient_id || null;
 }
 
-async function lockPatientForWorkspace(client, patientId) {
+async function lockPatientForWorkspace(client, patientId, recordId, staffId) {
   const { rows } = await client.query(
-    'SELECT p.ma_benh_nhan FROM public.benhnhan p WHERE p.ma_benh_nhan = $1 FOR NO KEY UPDATE OF p',
-    [patientId],
+    `SELECT p.ma_benh_nhan FROM public.benhnhan p
+     WHERE p.ma_benh_nhan = $1
+       AND EXISTS (
+         SELECT 1 FROM public.hosobenhan h
+         JOIN public.phienkham v ON v.ma_ho_so = h.ma_ho_so
+         WHERE h.ma_ho_so = $2 AND h.ma_benh_nhan = p.ma_benh_nhan AND v.ma_bac_si = $3
+       )
+     FOR NO KEY UPDATE OF p`,
+    [patientId, recordId, staffId],
   );
   return rows[0] || null;
 }
@@ -116,6 +125,14 @@ async function upsertUasAssessment(client, visitId, assessorId, input) {
   }
   const created = await insertUasAssessment(client, visitId, assessorId, input);
   return created.assessment_id;
+}
+
+async function deleteUasAssessment(client, visitId) {
+  await client.query('DELETE FROM public.danhgiamucdohoatdongbenh WHERE ma_phien_kham_man = $1', [visitId]);
+}
+
+async function deleteProms(client, visitId) {
+  await client.query('DELETE FROM public.ketquaproms WHERE ma_phien_kham_man = $1', [visitId]);
 }
 
 async function upsertProms(client, visitId, input) {
@@ -256,7 +273,7 @@ function isLabCatalogItemSatisfied(resultColumns, mergedResultRow) {
   return true;
 }
 
-async function fulfillPendingLabOrders(client, { recordId, resultId, subtypeTable }) {
+async function fulfillPendingLabOrders(client, { recordId, visitId, staffId, resultId, subtypeTable }) {
   const { rows: resultRows } = await client.query(
     `SELECT k.*, sub.*
      FROM public.ketquacanlamsang k
@@ -277,10 +294,12 @@ async function fulfillPendingLabOrders(client, { recordId, resultId, subtypeTabl
      JOIN public.chitietchidinhcanlamsang i ON i.ma_chi_dinh = c.ma_chi_dinh
      JOIN public.danhmuccanlamsang d ON d.ma_can_lam_sang = i.ma_can_lam_sang
      WHERE pk.ma_ho_so = $1
+       AND c.ma_phien_kham = $2
+       AND c.ma_bac_si = $3
        AND c.trang_thai IN ('CHO_KET_QUA', 'MOT_PHAN')
        AND i.trang_thai = 'CHO_KET_QUA'
      ORDER BY c.ma_chi_dinh ASC, i.ma_chi_tiet ASC`,
-    [recordId],
+    [recordId, visitId, staffId],
   );
 
   const codesByRequest = new Map();
@@ -332,7 +351,7 @@ async function publishFollowUpNotification(client, { patientId, recordId, visitI
     follow_up_date: followUpDate,
     ...(stopRows.length ? { stop_instructions: stopRows } : {}),
   };
-  return publishPatientNotification(client, {
+  return publishPatientNotificationSafely(client, {
     patientId,
     type: 'NHAC_TAI_KHAM',
     title: 'Lịch hẹn tái khám mới',
@@ -349,7 +368,6 @@ async function hasDiaryReminderToday(client, patientId, recordId) {
      JOIN public.taikhoan tk ON tk.ma_tai_khoan = tb.ma_tai_khoan
      WHERE tk.ma_nguoi = $1
        AND tb.ma_loai_thong_bao = 'NHAC_NHAT_KY'
-       AND tb.thoi_diem_xoa IS NULL
        AND tb.du_lieu->>'medical_record_id' = $2
        AND (tb.thoi_diem_tao AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
      LIMIT 1`,
@@ -365,7 +383,9 @@ module.exports = {
   syncChronicWhealLesions,
   syncAcuteLesions,
   upsertUasAssessment,
+  deleteUasAssessment,
   upsertProms,
+  deleteProms,
   upsertProvocationSession,
   upsertLabResult,
   isLabCatalogItemSatisfied,

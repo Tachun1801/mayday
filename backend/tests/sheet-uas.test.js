@@ -8,7 +8,7 @@ const { errorHandler } = require('../src/shared/http');
 const { publicCode: pc } = require('../src/shared/response-codes');
 
 // Fake pool only: no test here touches a real database.
-function setup({ eligible = [], owner = { patient_id: '3', kind: 'MAN', status: 'in_progress' }, record = { status: 'in_progress' }, fail = null, history = [] } = {}) {
+function setup({ eligible = [], owner = { patient_id: '3', kind: 'MAN', status: 'in_progress' }, record = { status: 'in_progress' }, fail = null, history = [], assigned = true } = {}) {
   const calls = [];
   const stored = { patient_id: '3', medical_record_id: '7', score_date: scoreDate(), diem_ngua_iss: 2, diem_san_phu_hss: 1, diem_uas_ngay: 3, updated_at: new Date('2026-12-07T01:00:00Z') };
   const run = async (sql, values) => {
@@ -16,6 +16,7 @@ function setup({ eligible = [], owner = { patient_id: '3', kind: 'MAN', status: 
     if (fail && sql.includes(fail.match)) throw Object.assign(new Error('synthetic private SQL'), { code: fail.code });
     if (sql.includes("h.loai_benh_an = 'MAN' AND h.trang_thai IN")) return { rows: eligible };
     if (sql.includes('h.ma_benh_nhan::text AS patient_id, h.loai_benh_an AS kind')) return { rows: owner ? [owner] : [] };
+    if (sql.includes('JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so')) return { rows: assigned ? [{}] : [] };
     if (sql.includes('FOR UPDATE OF h')) return { rows: record ? [record] : [] };
     if (sql.startsWith('INSERT INTO public.nhatkyuashangngay')) return { rows: [{ id: '55' }] };
     if (sql.includes('WHERE ma_nhat_ky_uas = $1')) return { rows: [stored] };
@@ -27,7 +28,10 @@ function setup({ eligible = [], owner = { patient_id: '3', kind: 'MAN', status: 
   const pool = { query: run, async connect() { return client; } };
   const authenticate = (req, _res, next) => {
     const who = req.get('x-who');
-    req.auth = who === 'patient' ? { patient_id: '3' } : who === 'other' ? { patient_id: '4' } : { staff_id: '2' };
+    req.auth = who === 'patient' ? { patient_id: '3' }
+      : who === 'other' ? { patient_id: '4' }
+        : who === 'dual' ? { staff_id: '2', patient_id: '3' }
+          : { staff_id: '2' };
     next();
   };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
@@ -140,4 +144,28 @@ test('week/:patient_id sums 7-day UAS7 scores, classifies severity, handles star
   assert.deepEqual(pair(await call('GET', '/uas7-scores/week/3?start_date=9999-12-30')), [400, pc('2006')]);
   assert.deepEqual(pair(await call('GET', '/uas7-scores/week/3?extra=1')), [400, pc('2003')]);
   assert.deepEqual(pair(await call('GET', '/uas7-scores/week/abc')), [400, pc('2003')]);
+});
+
+test('S1-10: staff reads on sheet-uas enforce doctor assignment (3105), filter scores by assigned record, and allow dual-identity own access', async (t) => {
+  const unassigned = setup({ assigned: false });
+  const callUnassigned = await serve(t, unassigned.app);
+  assert.deepEqual(pair(await callUnassigned('GET', '/uas7-scores/patient/3', undefined, 'staff')), [403, pc('3105')]);
+  assert.deepEqual(pair(await callUnassigned('GET', '/uas7-scores/week/3', undefined, 'staff')), [403, pc('3105')]);
+
+  // Dual-identity user reading own UAS7 still succeeds even when not assigned doctor
+  assert.equal((await callUnassigned('GET', '/uas7-scores/patient/3', undefined, 'dual')).status, 200);
+  assert.equal((await callUnassigned('GET', '/uas7-scores/week/3', undefined, 'dual')).status, 200);
+
+  // Assigned staff query filters nhatkyuashangngay by assigned ma_ho_so_man
+  const assigned = setup({ assigned: true });
+  const callAssigned = await serve(t, assigned.app);
+  assert.equal((await callAssigned('GET', '/uas7-scores/patient/3', undefined, 'staff')).status, 200);
+  const histCall = assigned.calls.findLast((c) => c.sql?.includes('FROM public.nhatkyuashangngay'));
+  assert.match(histCall.sql, /phienkham[\s\S]*ma_ho_so = u\.ma_ho_so_man[\s\S]*ma_bac_si = \$\d+/);
+  assert.ok(histCall.values.includes('2'));
+
+  assert.equal((await callAssigned('GET', '/uas7-scores/week/3?start_date=2026-12-01', undefined, 'staff')).status, 200);
+  const weekCall = assigned.calls.findLast((c) => c.sql?.includes('FROM public.nhatkyuashangngay'));
+  assert.match(weekCall.sql, /phienkham[\s\S]*ma_ho_so = u\.ma_ho_so_man[\s\S]*ma_bac_si = \$\d+/);
+  assert.ok(weekCall.values.includes('2'));
 });

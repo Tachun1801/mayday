@@ -44,6 +44,9 @@ function createAnalyticsService({ pool, actionPermissions = DEFAULT_ACTION_PERMI
     async overview(principal) {
       if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
       if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
+      if (!['bac_si', 'admin'].includes(principal?.role_name)) {
+        throw new HttpError(403, '3103', 'Analytics access requires doctor or admin role');
+      }
 
       const staffId = identifier(String(principal.staff_id));
       const canRecords = hasCapability(principal, 'records.read', actionPermissions);
@@ -63,7 +66,7 @@ function createAnalyticsService({ pool, actionPermissions = DEFAULT_ACTION_PERMI
         const repo = createAnalyticsRepository(client);
 
         let clinicalCohort = null;
-        if (canRecords) {
+        if (canRecords && principal.role_name !== 'admin') {
           const summaryRows = await repo.readRecordsSummary(staffId);
           const { total, byType, byStatus } = summarizeRecords(summaryRows);
           const subtypeRows = await repo.readChronicSubtypes(staffId);
@@ -111,15 +114,26 @@ function createAnalyticsService({ pool, actionPermissions = DEFAULT_ACTION_PERMI
             const labTurnaround = canLabs ? await repo.readLabTurnaround(branchId) : null;
             const classificationConcordance = await repo.readClassificationConcordance(branchId);
 
+            const totalRooms = Number(counts.total_rooms || 0);
+            const assignedRooms = counts.assigned_rooms_count != null
+              ? Number(counts.assigned_rooms_count)
+              : departmentsWorkload.reduce((sum, d) => sum + Number(d.room_count || 0), 0);
+            const unassignedRooms = counts.unassigned_rooms_count != null
+              ? Number(counts.unassigned_rooms_count)
+              : Math.max(0, totalRooms - assignedRooms);
+
             branchOperations = {
               branch_summary: {
                 branch_id: branchId,
                 branch_name: branchInfo.branch_name,
                 total_departments: Number(counts.total_departments || 0),
-                total_rooms: Number(counts.total_rooms || 0),
+                total_rooms: totalRooms,
+                assigned_rooms_count: assignedRooms,
+                unassigned_rooms_count: unassignedRooms,
                 active_staff_count: Number(counts.active_staff_count || 0),
                 active_records_count: Number(counts.active_records_count || 0),
                 pending_queue_count: canQueue ? Number(counts.pending_queue_count || 0) : null,
+                pending_queue_scope: canQueue ? 'system' : null,
               },
               departments_workload: departmentsWorkload,
               lab_turnaround: labTurnaround,

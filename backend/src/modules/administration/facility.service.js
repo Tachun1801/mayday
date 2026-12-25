@@ -38,9 +38,12 @@ function createFacilityService(pool) {
       const definition = FACILITY_KINDS[kind];
       const values = parseFacilityBody(kind, body, true);
       return transact(async (client) => {
-        if (kind === 'rooms' && !values.ma_chi_nhanh) {
+        if (kind === 'rooms' && values.ma_khoa_phong != null) {
           const branchId = await repository.findDepartmentBranch(client, values.ma_khoa_phong);
           if (!branchId) throw new HttpError(400, '2003', 'Referenced resource does not exist');
+          if (values.ma_chi_nhanh && String(values.ma_chi_nhanh) !== String(branchId)) {
+            throw new HttpError(400, '2003', 'Department does not belong to the specified branch');
+          }
           values.ma_chi_nhanh = branchId;
         }
         if (definition.uniqueName && await repository.facilityNameTaken(client, kind, values[definition.uniqueName])) throw duplicate();
@@ -51,6 +54,14 @@ function createFacilityService(pool) {
       const definition = FACILITY_KINDS[kind];
       const id = identifier(rawId), values = parseFacilityBody(kind, body, false);
       return transact(async (client) => {
+        if (kind === 'rooms' && values.ma_khoa_phong != null) {
+          const current = await repository.findFacility(client, 'rooms', id);
+          if (!current) throw notFound(definition.label);
+          const deptBranch = await repository.findDepartmentBranch(client, values.ma_khoa_phong);
+          if (!deptBranch || String(deptBranch) !== String(current.branch_id)) {
+            throw new HttpError(400, '2003', 'Department does not belong to the room branch');
+          }
+        }
         if (definition.uniqueName && values[definition.uniqueName] !== undefined && await repository.facilityNameTaken(client, kind, values[definition.uniqueName], id)) throw duplicate();
         if (!await repository.updateFacility(client, kind, id, values)) throw notFound(definition.label);
         return repository.findFacility(client, kind, id);

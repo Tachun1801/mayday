@@ -11,7 +11,7 @@ const { errorHandler } = require('../src/shared/http');
 const { HttpError } = require('../src/shared/errors');
 const validate = require('../src/modules/clinical/clinical-write.validation');
 const fields = require('../src/modules/clinical/clinical-fields');
-const doctor = { staff_id: '7' }, id = '9007199254740993', visitId = '55';
+const doctor = { staff_id: '7', role_name: 'bac_si' }, id = '9007199254740993', visitId = '55';
 function fixture({ type = 'CAP', status = 'in_progress', assigned = true, ownVisit = true, knownPatient = true, room = true, fail = '' } = {}) {
   const calls = [], committed = [];
   let tail = Promise.resolve(), current = status, visitNumber = 1;

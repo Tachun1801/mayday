@@ -64,9 +64,11 @@ function createAuthRepository(pool) {
       });
     },
     // Single autocommit statement: a reuse revocation (TAI_SU_DUNG) is committed even though the caller then rejects the request.
-    async rotateRefreshToken(oldHash, newHash, ip) {
-      const { rows } = await pool.query('SELECT public.fn_lam_moi_refresh_token($1::bytea, $2::bytea, $3::inet) AS status',
-        [oldHash, newHash, ip]);
+    // Passing '-1 second' when graceSeconds === 0 disables the 30s DB default grace window for strict replay detection.
+    async rotateRefreshToken(oldHash, newHash, ip, graceSeconds = 0) {
+      const graceInterval = graceSeconds > 0 ? `${graceSeconds} seconds` : '-1 second';
+      const { rows } = await pool.query('SELECT public.fn_lam_moi_refresh_token($1::bytea, $2::bytea, $3::inet, $4::interval) AS status',
+        [oldHash, newHash, ip, graceInterval]);
       return rows[0].status;
     },
     async findSessionByTokenHash(tokenHash) {

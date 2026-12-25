@@ -1,4 +1,4 @@
-async function listPatientRecordsSummary(client, patientId) {
+async function listPatientRecordsSummary(client, patientId, todayDate) {
   const { rows } = await client.query(
     `SELECT h.ma_ho_so::text AS ma_ho_so,
             h.loai_benh_an,
@@ -7,12 +7,12 @@ async function listPatientRecordsSummary(client, patientId) {
             (SELECT MAX(v.ngay_kham)::text FROM public.phienkham v WHERE v.ma_ho_so = h.ma_ho_so) AS latest_visit_date,
             (SELECT MIN(v.ngay_hen_tai_kham)::text
              FROM public.phienkham v
-             WHERE v.ma_ho_so = h.ma_ho_so AND v.ngay_hen_tai_kham IS NOT NULL) AS next_follow_up_date
+             WHERE v.ma_ho_so = h.ma_ho_so AND v.ngay_hen_tai_kham IS NOT NULL AND v.ngay_hen_tai_kham >= $2::date) AS next_follow_up_date
      FROM public.hosobenhan h
      WHERE h.ma_benh_nhan = $1 AND h.trang_thai <> 'cancelled'
      ORDER BY h.ma_ho_so DESC
      LIMIT 20`,
-    [patientId],
+    [patientId, todayDate],
   );
   return rows;
 }
@@ -45,7 +45,7 @@ async function readActiveUasCycle(client, patientId, todayDate) {
      WHERE c.ma_benh_nhan = $1
        AND (
          c.trang_thai_chu_ky = 'DANG_THEO_DOI'
-         OR ($2::date BETWEEN c.ngay_bat_dau AND c.ngay_ket_thuc)
+         AND ($2::date BETWEEN c.ngay_bat_dau AND c.ngay_ket_thuc)
        )
      ORDER BY c.ngay_bat_dau DESC, c.ma_chu_ky DESC
      LIMIT 1`,

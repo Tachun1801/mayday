@@ -11,13 +11,19 @@ function image(buffer, mime) {
     if (buffer.length < 45 || !buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || buffer.readUInt32BE(8) !== 13 || buffer.toString('ascii', 12, 16) !== 'IHDR' || buffer.toString('ascii', buffer.length - 8, buffer.length - 4) !== 'IEND') throw invalidImage();
     width = buffer.readUInt32BE(16); height = buffer.readUInt32BE(20);
   } else if (mime === 'image/jpeg') {
-    if (buffer.length < 16 || buffer.readUInt16BE(0) !== 0xffd8 || buffer.readUInt16BE(buffer.length - 2) !== 0xffd9) throw invalidImage();
+    if (buffer.length < 16 || buffer.readUInt16BE(0) !== 0xffd8) throw invalidImage();
     let offset = 2;
+    let foundEoi = false;
     while (offset + 4 <= buffer.length) {
       if (buffer[offset++] !== 0xff) throw invalidImage();
-      while (buffer[offset] === 0xff) offset++;
+      while (offset < buffer.length && buffer[offset] === 0xff) offset++;
+      if (offset >= buffer.length) throw invalidImage();
       const marker = buffer[offset++];
-      if (marker === 0xda || marker === 0xd9) break;
+      if (marker === 0xd9) { foundEoi = true; break; }
+      if (marker === 0xda) {
+        foundEoi = buffer.indexOf(Buffer.from([0xff, 0xd9]), offset) !== -1;
+        break;
+      }
       if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
       if (offset + 2 > buffer.length) throw invalidImage();
       const length = buffer.readUInt16BE(offset);
@@ -28,6 +34,7 @@ function image(buffer, mime) {
       }
       offset += length;
     }
+    if (!foundEoi) throw invalidImage();
   } else {
     if (buffer.length < 30 || buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.readUInt32LE(4) + 8 !== buffer.length || buffer.toString('ascii', 8, 12) !== 'WEBP') throw invalidImage();
     const chunk = buffer.toString('ascii', 12, 16);

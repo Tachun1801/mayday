@@ -9,7 +9,7 @@ const { readConfig } = require('../src/config/env');
 const { DEFAULT_ACTION_PERMISSIONS } = require('../src/config/auth');
 const { errorHandler } = require('../src/shared/http');
 
-function fakePool({ visible = true, revokeThrows = null, oneRevoked = true } = {}) {
+function fakePool({ visible = true, revokeThrows = null, oneRevoked = true, rolePerms = { '1': ['manage_users_v2', 'manage_clinical', 'THU_HOI_PHIEN_DANG_NHAP'], '2': ['manage_clinical'] }, targetRoleId = '2' } = {}) {
   const calls = [];
   return {
     calls,
@@ -18,7 +18,11 @@ function fakePool({ visible = true, revokeThrows = null, oneRevoked = true } = {
       if (/fn_thu_hoi_moi_phien/.test(sql)) { if (revokeThrows) throw revokeThrows; return { rows: [{ revoked: 2 }] }; }
       if (/fn_thu_hoi_phien/.test(sql)) { if (revokeThrows) throw revokeThrows; return { rows: [{ revoked: oneRevoked }] }; }
       if (/v_phiendangnhap_hieu_luc/.test(sql)) return { rows: [{ session_id: '5', platform: 'WEB', device_name: null, last_ip: '203.0.113.1', created_at: 'c', last_active_at: 'l', expires_at: 'e' }] };
-      return { rows: visible ? [{ user_id: params[1] ?? params[0], is_patient: false, person_id: '9', role_id: '2', is_active: true }] : [] };
+      if (/FROM public\.vaitroquyenhan/.test(sql)) {
+        const list = rolePerms[String(params[0])] || [];
+        return { rows: list.map((ten_quyen_han, idx) => ({ ma_quyen_han: String(idx + 1), ten_quyen_han, nhom_quyen: null })) };
+      }
+      return { rows: visible ? [{ user_id: params[1] ?? params[0], is_patient: false, person_id: '9', role_id: targetRoleId, is_active: true }] : [] };
     },
   };
 }
@@ -43,6 +47,21 @@ test('session admin refuses invisible accounts (404/3007), bad ids, unknown sess
   await assert.rejects(createSessionAdminService(denied).revokeAll(admin, '12'), { status: 403, code: '3101' });
   const broken = fakePool({ revokeThrows: Object.assign(new Error('down'), { code: '08006' }) });
   await assert.rejects(createSessionAdminService(broken).revokeAll(admin, '12'), { code: '08006' });
+});
+
+test('S2-02: session admin enforces grantable permission subset on non-patient targets and allows admin cross-branch lookup', async () => {
+  const manager = { account_id: '2', person_id: '31', staff_id: '31', role_id: '2', role_name: 'branch_manager' };
+  const higherTargetPool = fakePool({ targetRoleId: '1' });
+  const svc = createSessionAdminService(higherTargetPool);
+  await assert.rejects(svc.list(manager, '1'), { status: 403, code: '3101' });
+  await assert.rejects(svc.revokeAll(manager, '1'), { status: 403, code: '3101' });
+  await assert.rejects(svc.revokeOne(manager, '1', '5'), { status: 403, code: '3101' });
+
+  // Global admin (role_name === 'admin') queries without branch restriction
+  const adminPrincipal = { account_id: '1', person_id: '30', staff_id: '30', role_id: '1', role_name: 'admin' };
+  const adminPool = fakePool({ targetRoleId: '2' });
+  assert.equal((await createSessionAdminService(adminPool).list(adminPrincipal, '12'))[0].session_id, '5');
+  assert.doesNotMatch(adminPool.calls[0].sql, /actor\.ma_chi_nhanh/);
 });
 
 test('HTTP: session routes sit behind the sessions.revoke action and staff-only access', async (t) => {

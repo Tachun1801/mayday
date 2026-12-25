@@ -3,6 +3,7 @@ const multer = require('multer');
 const { HttpError } = require('../../shared/errors');
 const { MAX_IMAGE_BYTES, types } = require('../media/media.validation');
 const { createCapacity } = require('../media/capacity');
+const { assertTreatingDoctorRole } = require('../clinical/record-access');
 const { createAiPredictService } = require('./ai-predict.service');
 
 function parsePredictMultipart() {
@@ -40,15 +41,34 @@ function parsePredictMultipart() {
   };
 }
 
-function createAiPredictRouter({ aiConfig = null, authenticate, capacity }) {
+function createAiPredictRouter({ aiConfig = null, authenticate, authorize, capacity }) {
+  if (typeof authorize !== 'function') {
+    throw new Error('AI predict router requires authorize middleware');
+  }
   const service = createAiPredictService(aiConfig);
   const limiter = capacity ?? createCapacity();
   const leaseKey = limiter.leaseKey;
   const router = Router();
+  const requireDoctor = (req, _res, next) => {
+    if (!req.auth?.staff_id) return next(new HttpError(403, '3103', 'Doctor role required'));
+    try {
+      assertTreatingDoctorRole(req.auth);
+    } catch (error) {
+      return next(error);
+    }
+    return next();
+  };
 
   router.use(authenticate);
 
-  router.post('/predict/image', limiter.middleware, parsePredictMultipart(), async (req, res) => {
+  router.post(
+    '/predict/image',
+    requireDoctor,
+    authorize('records.write'),
+    authorize('media.read'),
+    limiter.middleware,
+    parsePredictMultipart(),
+    async (req, res) => {
     const lease = req[leaseKey];
     lease.running = true;
     try {

@@ -104,7 +104,7 @@ export function RecordsPage() {
   const showEmrLink = !isAdminRole(session?.user) && !isNurseRole(session?.user)
   const filterPath = applied ? (() => {
     const params = new URLSearchParams({ page: String(page), limit: '20' })
-    if (applied.status) params.set('status', applied.status)
+    if (applied.status && applied.status !== 'all') params.set('status', applied.status)
     if (applied.patientId) params.set('patient_id', applied.patientId)
     return `/medical_records/all?${params.toString()}`
   })() : ''
@@ -137,11 +137,19 @@ export function RecordsPage() {
         {showEmrLink && <Link className="button-link" to="/emr">Mở Bàn khám EMR</Link>}
       </div>
       <CustomRecordCreateForm onCreated={() => setRevision((v) => v + 1)} />
+      {!showEmrLink && (
+        <p role="status" className="muted">
+          Hồ sơ bệnh án chỉ hiển thị cho bác sĩ trực tiếp phụ trách phiên khám.
+          {isNurseRole(session?.user) ? <> Điều dưỡng theo dõi ca chờ tại <Link to="/consultations/queue">Hàng đợi khám</Link>.</> : null}
+          {isAdminRole(session?.user) ? <> Quản trị viên thao tác tài khoản và phân quyền tại <Link to="/admin">Quản trị</Link>.</> : null}
+        </p>
+      )}
       {canRead && (
         <form onSubmit={applyFilters} className="filters" style={{ marginBottom: '0.85rem' }}>
           <label htmlFor={`${id}-status`}>Trạng thái
             <select id={`${id}-status`} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">Mặc định (hồ sơ được phân công)</option>
+              <option value="all">Tất cả trạng thái hiệu lực</option>
               <option value="pending">Chờ tiếp nhận</option>
               <option value="in_progress">Đang khám</option>
               <option value="completed">Hoàn tất</option>
@@ -208,7 +216,7 @@ export function RecordsPage() {
           </>}
         </>
       ) : (
-        <RemoteTable path="/medical-records" refreshKey={revision} idField="ma_ho_so" detailBase={showEmrLink ? '/emr' : '/medical-records'} columns={columns} />
+        <RemoteTable path="/medical-records" refreshKey={revision} idField="ma_ho_so" detailBase={showEmrLink ? '/emr' : undefined} columns={columns} />
       )}
     </section>
   )

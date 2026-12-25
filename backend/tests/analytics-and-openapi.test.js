@@ -23,6 +23,7 @@ function makeAccountRow({
   staffId = '7',
   branchId = '1',
   patientId = null,
+  roleName = 'bac_si',
   permissions = ['manage_medical_records', 'manage_clinical', 'manage_users_v2'],
 } = {}) {
   return {
@@ -32,6 +33,7 @@ function makeAccountRow({
     password_hash: DUMMY_BCRYPT_HASH,
     is_active: true,
     role_id: '2',
+    role_name: roleName,
     full_name: 'BS. Lê Gia Bảo',
     phone: '0901112233',
     birth_date: '1985-05-10',
@@ -360,6 +362,9 @@ test('GET /api/v1/analytics/overview gates sub-keys by uas.read / prescriptions.
   const adminOnlyData = (await adminOnlyRes.json()).data;
   assert.equal(adminOnlyData.clinical_cohort, null);
   assert.equal(adminOnlyData.branch_operations.branch_summary.branch_id, '1');
+  assert.equal(adminOnlyData.branch_operations.branch_summary.pending_queue_scope, null);
+  assert.equal(typeof adminOnlyData.branch_operations.branch_summary.assigned_rooms_count, 'number');
+  assert.equal(typeof adminOnlyData.branch_operations.branch_summary.unassigned_rooms_count, 'number');
   assert.equal(adminOnlyData.branch_operations.lab_turnaround, null);
 
   // 2. Staff without records.read / facilities.read / accounts.read -> 403 (1009)
@@ -377,6 +382,14 @@ test('GET /api/v1/analytics/overview gates sub-keys by uas.read / prescriptions.
   });
   assert.equal(patientRes.status, 403);
   assert.equal((await patientRes.json()).code, pc('3101'));
+
+  // S2-23: Nurse (dieu_duong) is blocked from analytics overview (403/3103)
+  const { createAnalyticsService } = require('../src/modules/clinical/analytics.service');
+  const nurseSvc = createAnalyticsService({ pool: rawPool, actionPermissions: DEFAULT_ACTION_PERMISSIONS });
+  await assert.rejects(
+    nurseSvc.overview({ staff_id: '9', role_name: 'dieu_duong', permissions: ['manage_medical_records'] }),
+    { status: 403, code: '3103' },
+  );
 });
 
 test('GET /api/v1/openapi.json serves live OpenAPI metadata, tags_summary, and paths for staff and rejects patients or unauthenticated callers', async (t) => {

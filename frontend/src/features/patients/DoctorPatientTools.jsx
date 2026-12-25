@@ -4,7 +4,7 @@ import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useResource } from '../../shared/use-resource.js'
 import { useSession } from '../auth/context.js'
-import { hasAllowedAction } from '../auth/session.js'
+import { hasAllowedAction, isDoctorRole, isNurseRole } from '../auth/session.js'
 import { CAREER_OPTIONS } from '../auth/profile-payload.js'
 import { buildAdminCreatePatientUserPayload, buildDoctorCreatePatientPayload, buildDoctorSearchPath } from './doctor-patient-tools.js'
 
@@ -69,7 +69,15 @@ export function DoctorPatientSearchPanel() {
           title="Kết quả tìm kiếm bệnh nhân"
           items={items}
           idField="user_id"
-          detailBase="/patients"
+          detailBase={isDoctorRole(session?.user) ? '/patients' : undefined}
+          renderDetails={!isDoctorRole(session?.user) ? (row) => (
+            <dl className="detail-grid">
+              <div><dt>Mã bệnh nhân</dt><dd>#{row.user_id}</dd></div>
+              <div><dt>Họ tên</dt><dd>{row.full_name || '—'}</dd></div>
+              <div><dt>Số điện thoại</dt><dd>{row.phone || '—'}</dd></div>
+              <div><dt>Năm sinh</dt><dd>{row.year_of_birth || '—'}</dd></div>
+            </dl>
+          ) : undefined}
           columns={[
             ['user_id', 'Mã bệnh nhân'],
             ['full_name', 'Họ tên'],
@@ -87,20 +95,26 @@ export function DoctorPatientSearchPanel() {
 export function DoctorCreatePatientForm({ onCreated, showSearchHint = true }) {
   const { session } = useSession()
   const id = useId()
-  const canAccountsWrite = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'accounts.write'))
-  const canPatientsWrite = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'patients.write'))
-  const canPermissionsRead = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'permissions.read'))
-  const rolesState = useResource('/admin/roles', { enabled: Boolean(canAccountsWrite && !canPatientsWrite && canPermissionsRead) })
-  const patientRoleId = (Array.isArray(rolesState.data?.items) ? rolesState.data.items : [])
-    .find((r) => r.ten_vai_tro === 'benh_nhan')?.ma_vai_tro || '4'
-  const endpoint = canPatientsWrite ? '/doctor/patients' : '/admin/users'
+  const user = session?.user
+  const canAccountsWrite = Boolean(user?.staff_id && hasAllowedAction(user, 'accounts.write'))
+  const canPatientsWrite = Boolean(user?.staff_id && hasAllowedAction(user, 'patients.write'))
+  const canPermissionsRead = Boolean(user?.staff_id && hasAllowedAction(user, 'permissions.read'))
+  const useDoctorEndpoint = Boolean(isDoctorRole(user) && canPatientsWrite)
+  const useAdminEndpoint = Boolean(!useDoctorEndpoint && !isDoctorRole(user) && !isNurseRole(user) && canAccountsWrite)
+  const rolesState = useResource('/roles', { enabled: Boolean(useAdminEndpoint && canPermissionsRead) })
+  const roleRows = Array.isArray(rolesState.data)
+    ? rolesState.data
+    : (Array.isArray(rolesState.data?.items) ? rolesState.data.items : [])
+  const patientRole = roleRows.find((r) => (r.name || r.ten_vai_tro) === 'benh_nhan')
+  const patientRoleId = String(patientRole?.id ?? patientRole?.ma_vai_tro ?? '4')
+  const endpoint = useDoctorEndpoint ? '/doctor/patients' : '/admin/users'
   const [validationError, setValidationError] = useState('')
   const [createdNotice, setCreatedNotice] = useState('')
   const mutation = useMutation(endpoint, 'POST', (data) => {
     const pid = data?.patient_id || data?.account_id || data?.user_id || ''
     const phone = data?.phone || ''
     setCreatedNotice(
-      showSearchHint && canPatientsWrite
+      showSearchHint && useDoctorEndpoint
         ? `Đã tạo bệnh nhân #${pid} (${phone}). Bạn có thể tra cứu ở khung Tìm kiếm bệnh nhân toàn viện.`
         : `Đã tạo tài khoản bệnh nhân #${pid}${phone ? ` (${phone})` : ''}.`,
     )
@@ -110,17 +124,17 @@ export function DoctorCreatePatientForm({ onCreated, showSearchHint = true }) {
     context: (payload) => ({ full_name: payload.full_name, phone: payload.phone }),
     validateResponse: (data) => Boolean(data && typeof data === 'object' && (data.patient_id || data.account_id || data.user_id)),
   })
-  if (!canAccountsWrite) return null
+  if (!useDoctorEndpoint && !useAdminEndpoint) return null
 
   const contextPhone = mutation.recovery.context?.phone
-  const readbackPath = canPatientsWrite
+  const readbackPath = useDoctorEndpoint
     ? (contextPhone ? `/doctor/patients/search?keyword=${encodeURIComponent(contextPhone)}` : '/doctor/patients/search')
     : '/admin/users?user_type=patient'
 
   function submit(event) {
     event.preventDefault()
     const raw = Object.fromEntries(new FormData(event.currentTarget))
-    const { payload, error } = canPatientsWrite
+    const { payload, error } = useDoctorEndpoint
       ? buildDoctorCreatePatientPayload(raw)
       : buildAdminCreatePatientUserPayload(raw, patientRoleId)
     if (error) {
@@ -147,7 +161,7 @@ export function DoctorCreatePatientForm({ onCreated, showSearchHint = true }) {
             <option value="other">Khác / chưa ghi nhận</option>
           </select>
         </label>
-        {canPatientsWrite && <>
+        {useDoctorEndpoint && <>
           <label htmlFor={`${id}-career`}>Nghề nghiệp
             <select id={`${id}-career`} name="career" defaultValue="">
               <option value="">Chưa ghi nhận</option>
@@ -161,12 +175,12 @@ export function DoctorCreatePatientForm({ onCreated, showSearchHint = true }) {
       </fieldset>
       {createdNotice && <p role="status">{createdNotice}</p>}
       {validationError && <p role="alert" className="error">{validationError}</p>}
-      <MutationStatus mutation={mutation} reload={onCreated} readback={{
+      <MutationStatus mutation={mutation} reload={onCreated} hideCreateNotice={Boolean(createdNotice)} readback={{
         path: readbackPath,
         paginated: true,
         mode: 'create',
         idField: 'user_id',
-        columns: canPatientsWrite
+        columns: useDoctorEndpoint
           ? [['user_id', 'Mã bệnh nhân'], ['full_name', 'Họ tên'], ['phone', 'Số điện thoại']]
           : [['user_id', 'Mã tài khoản'], ['full_name', 'Họ tên'], ['phone', 'Số điện thoại']],
         normalize: normalizeSearchRows,

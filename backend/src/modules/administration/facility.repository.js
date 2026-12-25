@@ -55,10 +55,9 @@ async function deleteFacility(client, kind, id) {
 }
 
 async function deleteDepartment(client, id) {
-  // Block new foreign-key references while detaching existing rooms and deleting the department.
+  // Lock the department and let PostgreSQL FK constraints (rooms/staff) block deletion with 23503 -> 409.
   const lock = await client.query('SELECT 1 FROM public.khoaphong WHERE ma_khoa_phong = $1 FOR UPDATE', [id]);
   if (!lock.rows.length) return 0;
-  await client.query('UPDATE public.phongkham SET ma_khoa_phong = NULL WHERE ma_khoa_phong = $1', [id]);
   return deleteFacility(client, 'departments', id);
 }
 

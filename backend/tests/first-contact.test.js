@@ -6,7 +6,7 @@ const { once } = require('node:events');
 const { createApp } = require('../src/app/app');
 const { withSessions } = require('./session-fake');
 const { publicCode: pc } = require('../src/shared/response-codes');
-const doctor = { staff_id: '7', account_id: '1' }, contact = { username: 'synthetic-patient', phone: '0000000000' };
+const doctor = { staff_id: '7', account_id: '1', role_name: 'bac_si' }, contact = { username: 'synthetic-patient', phone: '0000000000' };
 const input = { ...contact, record: { loai_benh_an: 'CAP' }, visit: { ngay_kham: '2026-11-07', ma_phong_kham: '3' } };
 function fixture({ candidate = true, occupied = false, room = true, failCommit = false } = {}) {
   const calls = []; let tail = Promise.resolve(), received = occupied, committed = 0;
@@ -48,7 +48,7 @@ test('first intake uses explicit READ COMMITTED, locks identity before fresh occ
   assert.ok(!db.calls.some(({ sql }) => /INSERT INTO public\.(nguoi|benhnhan|taikhoan)\b/.test(sql))); assert.equal(db.committed(), 1);
 });
 test('competing doctors can accept first contact only once under the queued patient lock', async () => {
-  const db = fixture(); const results = await Promise.allSettled([db.service.intake(doctor, '11', input), db.service.intake({ staff_id: '8', account_id: '2' }, '11', input)]);
+  const db = fixture(); const results = await Promise.allSettled([db.service.intake(doctor, '11', input), db.service.intake({ staff_id: '8', account_id: '2', role_name: 'bac_si' }, '11', input)]);
   assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1); assert.equal(results.find((result) => result.status === 'rejected').reason.status, 409); assert.equal(db.committed(), 1);
 });
 test('wrong identity, existing record, wrong branch and COMMIT failure cannot claim a first intake', async () => {
@@ -69,7 +69,7 @@ test('first-contact limiter bounds actor attempts and memory, and expires withou
 
 async function httpFixture(t, options = {}, { enabled = true } = {}) {
   const db = fixture(options), originalQuery = db.pool.query.bind(db.pool);
-  const account = { account_id: '1', person_id: '7', staff_id: '7', patient_id: null, role_id: '3', branch_id: '9',
+  const account = { account_id: '1', person_id: '7', staff_id: '7', patient_id: null, role_id: '3', role_name: 'bac_si', branch_id: '9',
     username: 'synthetic-doctor', full_name: 'Synthetic Staff', is_active: true, password_hash: 'synthetic-private-hash', permissions: ['patients-write', 'records-write'] };
   db.pool.query = async (sql, values) => sql.includes('a.mat_khau_ma_hoa AS password_hash') ? { rows: [account] } : originalQuery(sql, values);
   const server = createApp({ pool: withSessions(db.pool), databaseWriteEnabled: true, authConfig: {
@@ -103,6 +103,10 @@ test('first-contact HTTP uses both capabilities, staff subtype and safe exact-ma
   assert.equal((await db.post(path, { ...contact, patient_id: '12' })).status, 400);
   assert.equal(db.calls.length, 0);
   const found = await db.post(path, contact);
+  // S2-23: Nurse cannot call first-contact lookup
+  db.account.role_name = 'dieu_duong';
+  assert.equal((await db.post(path, contact)).status, 403);
+  db.account.role_name = 'bac_si';
   assert.equal(found.status, 200);
   assert.deepEqual(await found.json(), { code: pc('1000'), message: 'OK', data: { patient_id: '11', full_name: 'Synthetic Patient', birth_date: null, gender: null } });
   assert.equal(db.calls.length, 1);

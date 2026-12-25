@@ -1,7 +1,14 @@
 const { HttpError } = require('../../shared/errors');
+const { DEFAULT_ACTION_PERMISSIONS } = require('../../config/auth');
 const { withTransaction } = require('../../database/transaction');
 const { isBigintId } = require('../../shared/ids');
 const { image } = require('../media/media.validation');
+
+function hasAccountsRead(auth, actionPermissions = DEFAULT_ACTION_PERMISSIONS) {
+  if (Array.isArray(auth?.allowed_actions) && auth.allowed_actions.includes('accounts.read')) return true;
+  const required = actionPermissions['accounts.read'] || [];
+  return Array.isArray(auth?.permissions) && required.some((perm) => auth.permissions.includes(perm));
+}
 
 // Must satisfy PostgreSQL ck_nguoi_anh_dai_dien:
 // CHECK (duong_dan_anh_dai_dien IS NULL OR btrim(...) <> '' AND !~ '(^/|://|[?#]|(^|/)[.][.](/|$)|[[:cntrl:]])')
@@ -176,6 +183,14 @@ function createAvatarService({ pool, storage, warn = () => console.warn('Avatar 
         throw new HttpError(403, '3106', "Cannot access another user's data");
       }
       const isSelf = targetAccountId === accountId;
+      const canReadAllPatients = hasAccountsRead(auth);
+      const patientClause = canReadAllPatients
+        ? 'nv.ma_nhan_vien IS NULL'
+        : `(nv.ma_nhan_vien IS NULL AND EXISTS (
+             SELECT 1 FROM public.hosobenhan h
+             JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so
+             WHERE h.ma_benh_nhan = a.ma_nguoi AND pk.ma_bac_si = $2
+           ))`;
       const { rows } = await db().query(
         isSelf
           ? `SELECT a.ma_tai_khoan::text AS account_id, n.duong_dan_anh_dai_dien AS avatar_path
@@ -186,7 +201,7 @@ function createAvatarService({ pool, storage, warn = () => console.warn('Avatar 
              JOIN public.nguoi n ON n.ma_nguoi = a.ma_nguoi
              LEFT JOIN public.nhanvien nv ON nv.ma_nhan_vien = a.ma_nguoi
              WHERE a.ma_tai_khoan = $1
-               AND (nv.ma_nhan_vien IS NULL OR nv.ma_chi_nhanh = (
+               AND (${patientClause} OR nv.ma_chi_nhanh = (
                  SELECT actor.ma_chi_nhanh FROM public.nhanvien actor WHERE actor.ma_nhan_vien = $2
                ))`,
         isSelf ? [targetAccountId] : [targetAccountId, String(auth.staff_id)],

@@ -289,3 +289,31 @@ test('POST /api/v1/templates/:id/copy clones a BENH_AN template via fn_sao_chep_
   const dupRes = await callDup('POST', '/api/v1/templates/12/copy', { new_code: 'BA_MEDAY_BS1' }, 'doc2');
   assert.deepEqual([dupRes.status, dupRes.body.code], [409, pc('4102')]);
 });
+
+test('S2-19 & S3-#18: BENH_AN draft mutators enforce owner check, updateQuestionInput validates partial patches, and POST /classify requires records.write', async (t) => {
+  const { updateQuestionInput } = require('../src/modules/forms/forms.validation');
+  const { readFileSync } = require('node:fs');
+  const { resolve } = require('node:path');
+
+  // 1) POST /classify route requires records.write
+  const routesSrc = readFileSync(resolve(__dirname, '../src/modules/clinical/sheet-records.routes.js'), 'utf8');
+  assert.match(routesSrc, /records\.post\('\/classify',\s*anyone,\s*authorize\('records\.write'\)/);
+
+  // 2) updateQuestionInput checks partial patch min_value > existing.max_value & self-parent
+  assert.throws(
+    () => updateQuestionInput({ min_value: 20 }, 'SO', { id: '5', min_value: 0, max_value: 10 }),
+    { status: 400, code: '2003' },
+  );
+  assert.throws(
+    () => updateQuestionInput({ parent_question_id: '5' }, 'CHU', { id: '5' }),
+    { status: 400, code: '2003' },
+  );
+
+  // 3) Another doctor trying to publish/delete BENH_AN draft is blocked 403/3103 at service layer
+  const h = buildHarness();
+  const call = await serve(t, h.app);
+  const pubDenied = await call('POST', '/api/v1/templates/12/publish', {}, 'doc2');
+  assert.deepEqual([pubDenied.status, pubDenied.body.code], [403, pc('3103')]);
+  const delDenied = await call('DELETE', '/api/v1/templates/12', undefined, 'doc2');
+  assert.deepEqual([delDenied.status, delDenied.body.code], [403, pc('3103')]);
+});

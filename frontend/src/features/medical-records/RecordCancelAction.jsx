@@ -22,7 +22,7 @@ export function RecordCancelAction({ record, onCancelled, adminMode = false }) {
   }, [])
 
   const allowed = adminMode
-    ? Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'accounts.write') && record && record.trang_thai !== 'cancelled')
+    ? Boolean(session?.user?.staff_id && hasAllowedAction(session.user, 'accounts.write') && record && !['completed', 'cancelled'].includes(record.trang_thai))
     : canCancelRecord(session?.user, record)
   if (!allowed) return null
 
@@ -89,7 +89,7 @@ export function RecordCancelAction({ record, onCancelled, adminMode = false }) {
         </div>
       </div>
     ) : (
-      <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(true)}>{triggerLabel}</button>
+      <button type="button" className="danger-outline" disabled={pending} onClick={() => setConfirming(true)}>{triggerLabel}</button>
     )}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="error">{error}</p>}

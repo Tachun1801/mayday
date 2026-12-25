@@ -22,12 +22,14 @@ export function DetailView({ path, fields, children, dataKey }) {
   return <><FieldDetails record={record} fields={fields} />{typeof children === 'function' ? children(record, state.refetch, { applyData: state.applyData, refetch: state.refetch, retry: state.retry }) : children}</>
 }
 
-export function DataTable({ items, columns, idField, detailBase, title = 'Danh sách dữ liệu', renderDetails }) {
+export function DataTable({ items, columns, idField, detailBase, title = 'Danh sách dữ liệu', renderDetails, rowNumberOffset = null }) {
   if (!Array.isArray(items)) return <p role="alert">Phản hồi danh sách không hợp lệ.</p>
   if (items.length === 0) return <p>Chưa có dữ liệu phù hợp.</p>
-  return <div className="table-scroll"><table><caption className="sr-only">{title}</caption><thead><tr>{columns.map(([field, label]) => <th key={field} scope="col">{label}</th>)}{detailBase && <th scope="col">Chi tiết</th>}</tr></thead>
-    <tbody>{items.map((item) => <Fragment key={String(item[idField])}><tr>{columns.map(([field, , meta]) => <td key={field}>{showValue(item[field], meta)}</td>)}{detailBase && <td><Link to={`${detailBase}/${encodeURIComponent(item[idField])}`}>Xem <span className="sr-only">{showValue(item[idField])}</span></Link></td>}</tr>
-      {renderDetails && <tr><td colSpan={columns.length + (detailBase ? 1 : 0)}><DeferredDetails summary={`Xem chi tiết ${showValue(item[idField])}`}>{() => renderDetails(item)}</DeferredDetails></td></tr>}
+  const showIndex = Number.isInteger(rowNumberOffset) && rowNumberOffset >= 0
+  const colSpan = columns.length + (showIndex ? 1 : 0) + (detailBase ? 1 : 0)
+  return <div className="table-scroll"><table><caption className="sr-only">{title}</caption><thead><tr>{showIndex && <th scope="col" className="col-stt">STT</th>}{columns.map(([field, label]) => <th key={field} scope="col">{label}</th>)}{detailBase && <th scope="col">Chi tiết</th>}</tr></thead>
+    <tbody>{items.map((item, idx) => <Fragment key={String(item[idField])}><tr>{showIndex && <td className="col-stt tabular-nums">{rowNumberOffset + idx + 1}</td>}{columns.map(([field, , meta]) => <td key={field}>{typeof meta?.render === 'function' ? meta.render(item[field], item) : showValue(item[field], meta)}</td>)}{detailBase && <td><Link to={`${detailBase}/${encodeURIComponent(item[idField])}`}>Xem <span className="sr-only">{showValue(item[idField])}</span></Link></td>}</tr>
+      {renderDetails && <tr className="table-detail-row"><td className="table-detail-cell" colSpan={colSpan}><DeferredDetails summary={`Xem chi tiết ${showValue(item[idField])}`}>{() => renderDetails(item)}</DeferredDetails></td></tr>}
     </Fragment>)}</tbody>
   </table></div>
 }
@@ -38,19 +40,31 @@ export function RemoteTable(props) {
   return <ResourceTable key={props.path} {...props} />
 }
 
-export function Pagination({ page, total, limit = 20, title = 'danh sách', onChange }) {
+export function Pagination({ page, total, limit = 20, title = 'danh sách', onChange, onLimitChange = null }) {
+  const numericTotal = total === null || total === undefined || total === '' ? NaN : Number(total)
+  const totalPages = Number.isFinite(numericTotal) && limit > 0 ? Math.max(1, Math.ceil(numericTotal / limit)) : null
+  const nextDisabled = !Number.isFinite(numericTotal) || page * limit >= numericTotal
   return <nav aria-label={`Phân trang ${title}`} className="pagination">
     <button type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>Trước</button>
-    <span>Trang {page} · {showValue(total)} bản ghi</span>
-    <button type="button" disabled={page * limit >= Number(total)} onClick={() => onChange(page + 1)}>Sau</button>
+    <span className="tabular-nums">Trang {totalPages ? `${page}/${totalPages}` : page} · {showValue(total)} bản ghi</span>
+    <button type="button" disabled={nextDisabled} onClick={() => onChange(page + 1)}>Sau</button>
+    {typeof onLimitChange === 'function' && (
+      <label className="pagination-limit">
+        <span>Hiển thị</span>
+        <select value={limit} onChange={(e) => onLimitChange(Number(e.target.value))}>
+          {[10, 20, 50].map((size) => <option key={size} value={size}>{size}/trang</option>)}
+        </select>
+      </label>
+    )}
   </nav>
 }
 
 function ResourceTable({ path, columns, idField, detailBase, search = false, title, renderDetails, refreshKey = 0 }) {
   const searchId = useId()
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
   const [keyword, setKeyword] = useState('')
-  const query = new URLSearchParams({ page: String(page), limit: '20' })
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) })
   if (keyword) query.set('keyword', keyword)
   const state = useResource(`${path}?${query}`, { refreshKey })
   const items = state.data?.items
@@ -64,8 +78,8 @@ function ResourceTable({ path, columns, idField, detailBase, search = false, tit
     {search && <form className="search" onSubmit={submit}><label htmlFor={searchId}>Tìm kiếm<input id={searchId} name="keyword" placeholder="Nhập từ khóa" maxLength={100} /></label><button type="submit" disabled={state.loading}>Tìm</button></form>}
     <ResourceState {...state} />
     {!state.loading && !state.error && <>
-      <DataTable items={items} columns={columns} idField={idField} detailBase={detailBase} title={title} renderDetails={renderDetails} />
-      {Array.isArray(items) && <Pagination page={page} total={state.data.total} onChange={setPage} title={title} />}
+      <DataTable items={items} columns={columns} idField={idField} detailBase={detailBase} title={title} renderDetails={renderDetails} rowNumberOffset={(page - 1) * limit} />
+      {Array.isArray(items) && <Pagination page={page} total={state.data.total} limit={limit} onChange={setPage} onLimitChange={(next) => { setLimit(next); setPage(1) }} title={title} />}
     </>}
   </div>
 }

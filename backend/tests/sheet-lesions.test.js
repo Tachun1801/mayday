@@ -187,3 +187,12 @@ test('episodes by record: returns record episodes for owner or assigned doctor, 
   assert.deepEqual(pair(await (await serve(t, setup({ visit: false }).app))('GET', '/lesion-episodes/record/5', undefined, 'dual')), [200, pc('1000')]);
   assert.deepEqual(pair(await (await serve(t, setup({ visit: false, recordOwner: '9' }).app))('GET', '/lesion-episodes/record/5', undefined, 'dual')), [403, pc('3105')]);
 });
+
+test('S3-#20: sheet-lesions allows null NRS/hives_count and lesion-write normalizes accented Khác -> Khac', () => {
+  const sheetVal = require('../src/modules/clinical/sheet-lesions.validation');
+  const writeVal = require('../src/modules/clinical/lesion-write.validation');
+  const patched = sheetVal.patchPhoto({ itch_score: null, pain_score: null, burn_score: null, hives_count: null });
+  assert.deepEqual(patched, { diem_ngua_nrs: null, diem_dau_nrs: null, diem_bong_rat_nrs: null, so_luong_not_san: null });
+  const ep = writeVal.episode({ ten_dot_ton_thuong_da: 'Đợt 1', hoan_canh_xuat_hien: 'Khác', hoan_canh_xuat_hien_khac: 'Sau khi tắm' });
+  assert.equal(ep.hoan_canh_xuat_hien, 'Khac');
+});

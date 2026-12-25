@@ -33,7 +33,7 @@ const readEpisode = (db, id) => one(db, `${EPISODE} WHERE e.ma_dot_ton_thuong_da
 const readLocation = (db, id) => one(db, `${LOCATION} WHERE l.ma_vi_tri_ton_thuong = $1`, [id]);
 const readPhoto = (db, id) => one(db, `${PHOTO} WHERE a.ma_anh = $1`, [id]);
 const activeChronicRecord = (db, patientId) => one(db, `SELECT h.ma_ho_so::text AS id FROM public.hosobenhan h
-  WHERE h.ma_benh_nhan = $1 AND h.loai_benh_an = 'MAN' AND h.trang_thai IN ('draft', 'in_progress') LIMIT 1`, [patientId]);
+  WHERE h.ma_benh_nhan = $1 AND h.loai_benh_an = 'MAN' AND h.trang_thai IN ('draft', 'in_progress', 'completed') LIMIT 1`, [patientId]);
 async function listEpisodesOfPatient(db, patientId, recordId) {
   const values = [patientId];
   if (recordId) values.push(recordId);

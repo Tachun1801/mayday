@@ -204,6 +204,20 @@ function stripVietnameseDiacritics(rawText = '') {
     .toLowerCase()
 }
 
+export function matchWhealMorphology(rawName = '') {
+  const norm = stripVietnameseDiacritics(rawName).trim()
+  if (!norm) return null
+  if (/dut doan|khong lien tuc|cung/.test(norm)) return 'dut_doan'
+  if (/ban do|geograph/.test(norm)) return 'ban_do'
+  if (/halo|quang trang|quang nhat/.test(norm)) return 'halo'
+  if (/dat san|mang|ban/.test(norm)) return 'dat_san'
+  if (/cham|nho li ti|diem/.test(norm)) return 'cham'
+  if (/dai|vet|thang|da ve/.test(norm)) return 'dai'
+  if (/vong|khuyen|annular/.test(norm)) return 'vong'
+  if (/tron|bau duc|oval/.test(norm)) return 'tron'
+  return null
+}
+
 export function inferCinduKeyFromProvocationName(rawName = '') {
   const norm = stripVietnameseDiacritics(rawName)
   if (!norm.trim()) return null
@@ -301,8 +315,16 @@ const ENUM_DISPLAY_MAP = Object.freeze({
   'Hoc sinh - Sinh vien': 'Học sinh – Sinh viên',
   'Can bo cong chuc': 'Cán bộ / Công chức',
   Khac: 'Khác',
+  male: 'Nam',
+  female: 'Nữ',
+  other: 'Khác',
   'Test huyet thanh tu than': 'Test huyết thanh tự thân (ASST)',
   'Test kich thich': 'Test kích thích (CIndU)',
+  'Chuyen khoa': 'Chuyên khoa',
+  KHAM_BENH: 'Khám bệnh',
+  NGHIEM_PHAP: 'Nghiệm pháp',
+  CAN_LAM_SANG: 'Cận lâm sàng',
+  DIEU_TRI: 'Điều trị',
   KHONG_DUNG_THUOC: 'Không dùng thuốc',
   CO_DUNG_THUOC: 'Có dùng thuốc',
   DUNG_THUOC_DEU: 'Dùng thuốc đều',
@@ -312,7 +334,7 @@ const ENUM_DISPLAY_MAP = Object.freeze({
   DON_THUOC_CU: 'Đơn thuốc / Hồ sơ cũ',
   TAI_LIEU_KHAC: 'Tài liệu khác',
   CAP: 'Mề đay cấp tính',
-  MAN: 'Mày đay mạn tính',
+  MAN: 'Mề đay mạn tính',
   TUY_CHINH: 'Chuyên khoa tùy chỉnh',
   draft: 'Nháp',
   pending: 'Chờ tiếp nhận',

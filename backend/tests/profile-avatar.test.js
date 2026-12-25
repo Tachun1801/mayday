@@ -88,6 +88,9 @@ test('Review Focus #1: avatar upload stores relative key matching ck_nguoi_anh_d
         if (target.staff_branch_id !== null && target.staff_branch_id !== actorStaff?.staff_branch_id) {
           return { rows: [] };
         }
+        if (target.staff_branch_id === null && sql.includes('phienkham') && String(values[1]) === '33') {
+          return { rows: [] };
+        }
       }
       return { rows: [target] };
     }
@@ -105,8 +108,9 @@ test('Review Focus #1: avatar upload stores relative key matching ck_nguoi_anh_d
     const actor = req.get('x-actor') || 'patient-10';
     if (actor === 'patient-10') req.auth = { account_id: '10', person_id: '20', patient_id: '20', staff_id: null };
     else if (actor === 'patient-11') req.auth = { account_id: '11', person_id: '21', patient_id: '21', staff_id: null };
-    else if (actor === 'staff-branch2') req.auth = { account_id: '12', person_id: '32', patient_id: null, staff_id: '32' };
-    else req.auth = { account_id: '1', person_id: '2', patient_id: null, staff_id: '2' };
+    else if (actor === 'staff-branch2') req.auth = { account_id: '12', person_id: '32', patient_id: null, staff_id: '32', permissions: ['manage_users_v2'] };
+    else if (actor === 'unassigned-doctor') req.auth = { account_id: '13', person_id: '33', patient_id: null, staff_id: '33', permissions: ['manage_clinical'] };
+    else req.auth = { account_id: '1', person_id: '2', patient_id: null, staff_id: '2', permissions: ['manage_users_v2'] };
     next();
   };
   const baseCapacity = createCapacity();
@@ -172,6 +176,10 @@ test('Review Focus #1: avatar upload stores relative key matching ck_nguoi_anh_d
   const crossBranchStaff = await fetch(`${base}/api/v1/users/12/avatar`, { headers: { 'x-actor': 'staff-1' } });
   assert.equal(crossBranchStaff.status, 404);
   assert.equal((await crossBranchStaff.json()).code, pc('3007'));
+
+  // S3-#22: unassigned doctor without accounts.read cannot read arbitrary patient avatar
+  const unassignedDoc = await fetch(`${base}/api/v1/users/10/avatar`, { headers: { 'x-actor': 'unassigned-doctor' } });
+  assert.equal(unassignedDoc.status, 404);
   assert.ok(holdCount >= 4, 'Avatar upload and stream handlers must hold capacity leases across async storage/DB work');
 
   // 4. Delete avatar clears DB column and destroys asset

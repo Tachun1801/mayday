@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../auth/context.js'
 import { isSessionActive, hasAllowedAction, sessionHome } from '../auth/session.js'
+import { requestApi } from '../../shared/api/business.js'
 import { useResource } from '../../shared/use-resource.js'
 import { useWorkspaceCounters } from '../../shared/use-workspace-counters.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
@@ -143,7 +144,7 @@ export function PatientTodayDashboard({ dashboard, error = '', onRetry = null })
           </p>
         )}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.55rem', fontSize: '0.8rem' }}>
-          <span className={`emr-metric-pill ${aas.scored_today ? 'emr-metric-pill--ok' : 'emr-metric-pill--info'}`}>
+          <span className={`emr-metric-pill ${aas.scored_today ? 'emr-metric-pill--ok' : 'emr-metric-pill--warn'}`}>
             {aas.scored_today
               ? `AAS hôm nay: ${aas.entry?.diem_aas_ngay ?? 0} điểm`
               : 'Nhật ký phù mạch (AAS): chưa ghi hôm nay'}
@@ -154,9 +155,10 @@ export function PatientTodayDashboard({ dashboard, error = '', onRetry = null })
             </span>
           )}
         </div>
-        {!uas.scored_today && (
-          <div style={{ marginTop: '0.65rem' }}>
-            <Link className="button-link" to={uasHref}>Ghi điểm UAS hôm nay →</Link>
+        {(!uas.scored_today || !aas.scored_today) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.65rem' }}>
+            {!uas.scored_today && <Link className="button-link" to={uasHref}>Ghi điểm UAS hôm nay →</Link>}
+            {!aas.scored_today && <Link className="button-link secondary" to={`${uasHref}#puas-aas`}>Ghi nhật ký AAS →</Link>}
           </div>
         )}
       </article>
@@ -297,12 +299,48 @@ function PatientRecord({ id }) {
   if (!ownRecord(state.data, session.user.patient_id)) return <p role="alert">Không tìm thấy hồ sơ của bạn.</p>
   return <PatientRecordContent record={state.data} recordPath={recordPath} reloadRecord={state.refetch} />
 }
-function PatientCarePrintRegion({ record, recordPath, triggerPrint, onPrinted }) {
+async function fetchAllPaginated(basePath, token, signal) {
+  const all = []
+  let page = 1
+  const limit = 100
+  for (let guard = 0; guard < 20; guard += 1) {
+    const sep = basePath.includes('?') ? '&' : '?'
+    const res = await requestApi(`${basePath}${sep}page=${page}&limit=${limit}`, { token, signal })
+    const items = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : [])
+    all.push(...items)
+    const total = Number(res?.total ?? all.length)
+    if (items.length < limit || all.length >= total) break
+    page += 1
+  }
+  return all
+}
+
+function PatientCarePrintRegion({ record, recordPath, printNonce, triggerPrint, onPrinted, onRetryPrint }) {
   const { session } = useSession()
-  const visitsState = useResource(`${recordPath}/visits`, { enabled: Boolean(session?.token) })
-  const rxState = useResource(`${recordPath}/prescriptions`, { enabled: Boolean(session?.token) })
-  const hasError = Boolean(visitsState.error || rxState.error)
-  const ready = !visitsState.loading && !rxState.loading && !hasError
+  const [state, setState] = useState({ loading: true, error: '', visits: [], prescriptions: [] })
+
+  useEffect(() => {
+    if (!session?.token) return undefined
+    const controller = new AbortController()
+    let active = true
+    Promise.all([
+      fetchAllPaginated(`${recordPath}/visits`, session.token, controller.signal),
+      fetchAllPaginated(`${recordPath}/prescriptions`, session.token, controller.signal),
+    ]).then(([visits, prescriptions]) => {
+      if (!active) return
+      setState({ loading: false, error: '', visits, prescriptions })
+    }).catch((err) => {
+      if (!active || controller.signal.aborted) return
+      setState({ loading: false, error: err?.message || 'Không thể tải dữ liệu in.', visits: [], prescriptions: [] })
+    })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [recordPath, session?.token, printNonce])
+
+  const hasError = Boolean(state.error)
+  const ready = !state.loading && !hasError
 
   useEffect(() => {
     if (!triggerPrint || !ready) return undefined
@@ -318,21 +356,20 @@ function PatientCarePrintRegion({ record, recordPath, triggerPrint, onPrinted })
   if (triggerPrint && hasError) {
     return (
       <div className="error emr-screen-only" role="alert" style={{ marginTop: '0.6rem' }}>
-        Không thể in phiếu vì chưa tải đủ lần khám hoặc đơn thuốc ({visitsState.error || rxState.error}).
+        <p style={{ margin: 0 }}>Không thể in phiếu vì chưa tải đủ lần khám hoặc đơn thuốc ({state.error}).</p>
+        {onRetryPrint && <button type="button" className="secondary" style={{ marginTop: '0.45rem' }} onClick={onRetryPrint}>Thử tải lại và in</button>}
       </div>
     )
   }
 
-  const visits = Array.isArray(visitsState.data?.items) ? visitsState.data.items : []
-  const prescriptions = Array.isArray(rxState.data?.items) ? rxState.data.items : []
   return (
     <PatientCarePrintSheet
       record={record}
       patientName={session?.user?.full_name || ''}
       patientPhone={session?.user?.phone || ''}
       patientBirthDate={session?.user?.birth_date || ''}
-      visits={visits}
-      prescriptions={prescriptions}
+      visits={state.visits}
+      prescriptions={state.prescriptions}
     />
   )
 }
@@ -345,6 +382,7 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
   const [attachmentRevision, setAttachmentRevision] = useState(0)
   const [printMounted, setPrintMounted] = useState(false)
   const [triggerPrint, setTriggerPrint] = useState(false)
+  const [printNonce, setPrintNonce] = useState(0)
   const recovery = useMutationRecovery(recordPath)
 
   useEffect(() => {
@@ -435,8 +473,13 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
       <PatientCarePrintRegion
         record={record}
         recordPath={recordPath}
+        printNonce={printNonce}
         triggerPrint={triggerPrint}
         onPrinted={() => setTriggerPrint(false)}
+        onRetryPrint={() => {
+          setPrintNonce((n) => n + 1)
+          setTriggerPrint(true)
+        }}
       />
     )}
   </>

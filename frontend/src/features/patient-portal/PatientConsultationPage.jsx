@@ -82,14 +82,18 @@ function SelfReportFields({ id, includeType = false, initialRecord = {}, initial
         <option value="Khong ro">Không rõ</option>
       </select>
     </label>
-    <label htmlFor={`${id}-family-detail`} hidden={familyChoice !== 'Co'}>Chi tiết tiền sử gia đình
+    <label htmlFor={`${id}-family-detail`} hidden={familyChoice !== 'Co'}>Chi tiết tiền sử gia đình{familyChoice === 'Co' ? ' *' : ''}
       <textarea
         id={`${id}-family-detail`}
         name="tien_su_gia_dinh_ghi_ro"
         rows={2}
         maxLength={8000}
+        required={familyChoice === 'Co'}
         value={familyDetail}
+        onInvalid={(e) => e.currentTarget.setCustomValidity('Vui lòng ghi rõ chi tiết tiền sử gia đình khi đã chọn Có.')}
+        onInput={(e) => e.currentTarget.setCustomValidity('')}
         onChange={(e) => setFamilyDetail(e.target.value)}
+        placeholder="VD: Bố/mẹ từng bị mề đay mạn tính hoặc dị ứng..."
       />
     </label>
     <label htmlFor={`${id}-treated`}>Đã điều trị trước lần khám này
@@ -135,13 +139,17 @@ function SelfReportFields({ id, includeType = false, initialRecord = {}, initial
               <option value="false">Không</option>
             </select>
           </label>
-          <label htmlFor={`${id}-${detailKey}`} hidden={currentFlag !== 'true'}>Chi tiết {label.toLowerCase()}
+          <label htmlFor={`${id}-${detailKey}`} hidden={currentFlag !== 'true'}>Chi tiết {label.toLowerCase()}{currentFlag === 'true' ? ' *' : ''}
             <input
               id={`${id}-${detailKey}`}
               name={detailKey}
               maxLength={2000}
+              required={currentFlag === 'true'}
               value={historyDetails[detailKey] ?? ''}
+              onInvalid={(e) => e.currentTarget.setCustomValidity(`Vui lòng nhập chi tiết ${label.toLowerCase()} khi đã chọn Có.`)}
+              onInput={(e) => e.currentTarget.setCustomValidity('')}
               onChange={(e) => setHistoryDetails((prev) => ({ ...prev, [detailKey]: e.target.value }))}
+              placeholder={`Ghi rõ ${label.toLowerCase()}...`}
             />
           </label>
         </div>

@@ -23,6 +23,7 @@ function createMediaRouter({ pool, mediaStorage, aiConfig = null, authenticate, 
   const raw = express.raw({ type: Object.keys(types), limit: MAX_IMAGE_BYTES, inflate: false });
   const limiter = capacity ?? createCapacity(), leaseKey = limiter.leaseKey;
   const capacityGuard = limiter.middleware;
+  const readCapacityGuard = limiter.readMiddleware ?? limiter.middleware;
   router.use(authenticate);
   router.get('/', authorize('media.read'), async (req, res) => {
     const data = await service.list(req.auth, req.params.id, paging(req.query));
@@ -44,7 +45,7 @@ function createMediaRouter({ pool, mediaStorage, aiConfig = null, authenticate, 
       res.status(201).json({ code: '1000', message: 'OK', data });
     } finally { lease.running = false; if (lease.finished) lease.release(); }
   });
-  router.get('/:attachmentId/content', authorize('media.read'), capacityGuard, async (req, res) => {
+  router.get('/:attachmentId/content', authorize('media.read'), readCapacityGuard, async (req, res) => {
     const lease = req[leaseKey]; lease.running = true;
     try {
       const result = await service.download(req.auth, req.params.id, req.params.attachmentId);

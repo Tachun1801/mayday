@@ -13,17 +13,29 @@ export function createSession(data, now = Date.now(), sessionId = `session-${++n
 }
 
 // Refresh-token rotation: the same client session keeps its id and user, and only the credentials change.
+// Refuse the entire update if web_session_id or user_info.account_id belongs to a different session/account.
 export function applyRefreshedTokens(currentSession, data, expectedSessionId, now = Date.now()) {
   if (!currentSession || typeof expectedSessionId !== 'string' || currentSession.id !== expectedSessionId) return currentSession
   const nextRefreshToken = typeof data?.refresh_token === 'string' && data.refresh_token ? data.refresh_token : null
   const canRefresh = Boolean(nextRefreshToken || data?.can_refresh === true)
   if (typeof data?.token !== 'string' || !data.token || !canRefresh ||
       !Number.isFinite(data.expires_in) || data.expires_in <= 0) return currentSession
+  if (currentSession.webSessionId && data.web_session_id && String(data.web_session_id) !== String(currentSession.webSessionId)) {
+    return currentSession
+  }
+  const candidateUser = data.user_info
+  if (candidateUser?.account_id && currentSession.user?.account_id && String(candidateUser.account_id) !== String(currentSession.user.account_id)) {
+    return currentSession
+  }
+  const nextUser = candidateUser && (candidateUser.staff_id || candidateUser.patient_id)
+    ? candidateUser
+    : currentSession.user
   return {
     ...currentSession,
     token: data.token,
     refreshToken: nextRefreshToken,
     canRefresh,
+    user: nextUser,
     expiresAt: now + data.expires_in * 1000,
     ...(data.web_session_id ? { webSessionId: data.web_session_id } : {}),
   }
@@ -31,6 +43,20 @@ export function applyRefreshedTokens(currentSession, data, expectedSessionId, no
 
 // Refresh shortly before the access token expires; the margin keeps requests in flight valid.
 export const REFRESH_MARGIN_MS = 30000
+
+export function classifyRefreshError(error) {
+  const status = error?.status
+  if (status === 401 || status === 403 || status === 400) return 'sign_out'
+  return 'retry'
+}
+
+export function nextRefreshRetryMs(attempt = 0, retryAfterSeconds = null) {
+  if (typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+    return Math.min(Math.ceil(retryAfterSeconds) * 1000, 60000)
+  }
+  const safeAttempt = Number.isInteger(attempt) && attempt > 0 ? attempt : 0
+  return Math.min(5000 * (2 ** safeAttempt), 30000)
+}
 
 export function applySessionUserUpdate(currentSession, user, expectedSessionId) {
   if (!currentSession || (!user?.staff_id && !user?.patient_id)) return currentSession
@@ -66,7 +92,7 @@ export function sessionHome(user) {
     if (!Array.isArray(user.allowed_actions)) return '/patients'
     const allowed = allowedActions(user)
     if (isDoctorRole(user) && allowed.includes('records.read')) return '/emr'
-    if (allowed.includes('accounts.read') || allowed.includes('permissions.read')) return '/admin'
+    if (!isDoctorRole(user) && !isNurseRole(user) && (allowed.includes('accounts.read') || allowed.includes('permissions.read'))) return '/admin'
     if (allowed.includes('patients.read')) return '/patients'
     if (allowed.includes('records.read')) return '/medical-records'
     if (allowed.includes('facilities.read')) return '/facilities'

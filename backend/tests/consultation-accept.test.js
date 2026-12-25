@@ -41,6 +41,7 @@ test('queue list and count share the exact draft-without-visit predicate and ret
     full_name: 'Synthetic Queue Patient',
     loai_benh_an: 'CAP',
     status: 'draft',
+    phone_masked: '091***5678',
   }]);
   assert.doesNotMatch(JSON.stringify(page), /0912345678|Should not leak/);
   assert.equal(calls.length, 2);
@@ -94,8 +95,8 @@ test('two doctors competing to accept the same queued record serialize under par
   });
 
   const [first, second] = await Promise.allSettled([
-    service.accept({ staff_id: '7' }, '401', { visit: { ngay_kham: '2026-11-28', ma_phong_kham: '3' } }),
-    service.accept({ staff_id: '8' }, '401', { visit: { ngay_kham: '2026-11-28', ma_phong_kham: '3' } }),
+    service.accept({ staff_id: '7', role_name: 'bac_si' }, '401', { visit: { ngay_kham: '2026-11-28', ma_phong_kham: '3' } }),
+    service.accept({ staff_id: '8', role_name: 'bac_si' }, '401', { visit: { ngay_kham: '2026-11-28', ma_phong_kham: '3' } }),
   ]);
 
   const fulfilled = [first, second].filter((r) => r.status === 'fulfilled');
@@ -106,8 +107,9 @@ test('two doctors competing to accept the same queued record serialize under par
     patient_id: '11',
     record_id: '401',
     visit_id: '501',
-    status: 'draft',
+    status: 'in_progress',
   });
   assert.equal(rejected[0].reason.status, 409);
   assert.equal(calls.filter((c) => c.text.startsWith('INSERT INTO public.phienkham ')).length, 1);
+  assert.ok(calls.some((c) => c.text.includes("SET trang_thai = 'in_progress'")));
 });

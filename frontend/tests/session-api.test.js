@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { allowedActions, applyRefreshedTokens, applySessionUserUpdate, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isValidClientPassword, resolveLogoutNotice, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
+import { allowedActions, applyRefreshedTokens, applySessionUserUpdate, classifyRefreshError, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isValidClientPassword, nextRefreshRetryMs, resolveLogoutNotice, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
+import { createSessionRefresher, restoreWebSession } from '../src/features/auth/web-session-refresh.js'
 import { businessPath } from '../src/shared/api/business-path.js'
 import { ApiError, performRequest } from '../src/shared/api/request.js'
 import { shouldRequireReadback } from '../src/shared/use-mutation.js'
@@ -62,6 +63,11 @@ test('API adapter passes bearer token and returns only envelope data', async () 
   } }
   assert.deepEqual(await performRequest(client, 'patients', { token: 'synthetic-token', signal: controller.signal }), { items: [] })
   assert.equal(request.headers.Authorization, 'Bearer synthetic-token')
+  const arrayClient = { async request() { return { status: 200, data: { code: '1000', data: [{ user_id: '1' }], total: 136 } } } }
+  const rows = await performRequest(arrayClient, '/admin/users?user_type=patient', { token: 'synthetic-token' })
+  assert.deepEqual(rows, [{ user_id: '1' }])
+  assert.equal(rows.total, 136)
+  assert.equal(Object.keys(rows).includes('total'), false)
   assert.equal(request.signal, controller.signal)
 })
 
@@ -175,6 +181,8 @@ test('sessionHome routes staff to an authorized landing page based on allowed_ac
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['facilities.read'] }), '/facilities')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['records.read'] }), '/medical-records')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: ['patients.read'] }), '/patients')
+  assert.equal(sessionHome({ staff_id: '1', role_name: 'bac_si', allowed_actions: ['accounts.read', 'patients.read'] }), '/patients')
+  assert.equal(sessionHome({ staff_id: '1', role_name: 'dieu_duong', allowed_actions: ['accounts.read', 'patients.read'] }), '/patients')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: [] }), '/profile')
 })
 
@@ -193,4 +201,232 @@ test('Task 9: useResource clears manualKey on normal fetches/errors and useWorks
   const countersSrc = await readFile(new URL('../src/shared/use-workspace-counters.js', import.meta.url), 'utf8')
   assert.match(countersSrc, /activeControllerRef/)
   assert.match(countersSrc, /sessionIdRef/)
+})
+
+test('S1-01/02/03: classifyRefreshError, nextRefreshRetryMs, and applyRefreshedTokens user_info sync', () => {
+  assert.equal(classifyRefreshError(new ApiError(401)), 'sign_out')
+  assert.equal(classifyRefreshError(new ApiError(403)), 'sign_out')
+  assert.equal(classifyRefreshError(new ApiError(400)), 'sign_out')
+  assert.equal(classifyRefreshError(new ApiError(0)), 'retry')
+  assert.equal(classifyRefreshError(new ApiError(429, { retryAfterSeconds: 12 })), 'retry')
+  assert.equal(classifyRefreshError(new ApiError(500)), 'retry')
+  assert.equal(classifyRefreshError(new ApiError(503)), 'retry')
+
+  assert.equal(nextRefreshRetryMs(0, null), 5000)
+  assert.equal(nextRefreshRetryMs(1, null), 10000)
+  assert.equal(nextRefreshRetryMs(2, null), 20000)
+  assert.equal(nextRefreshRetryMs(5, null), 30000)
+  assert.equal(nextRefreshRetryMs(0, 12), 12000)
+
+  const webSession = createSession({
+    token: 'wt1', expires_in: 900, web_session_id: '501', can_refresh: true,
+    user_info: { account_id: '1', staff_id: '2', full_name: 'Old Name' },
+  }, 1000, 'session-web')
+  const sameUser = applyRefreshedTokens(webSession, {
+    token: 'wt2', expires_in: 900, web_session_id: '501', can_refresh: true,
+    user_info: { account_id: '1', staff_id: '2', full_name: 'Updated Name' },
+  }, 'session-web', 5000)
+  assert.equal(sameUser.user.full_name, 'Updated Name')
+  const foreignUser = applyRefreshedTokens(webSession, {
+    token: 'wt3', expires_in: 900, web_session_id: '501', can_refresh: true,
+    user_info: { account_id: '99', staff_id: '99', full_name: 'Wrong Account' },
+  }, 'session-web', 5000)
+  assert.equal(foreignUser, webSession)
+  assert.equal(foreignUser.token, 'wt1')
+  assert.equal(foreignUser.user.account_id, '1')
+
+  const foreignSession = applyRefreshedTokens(webSession, {
+    token: 'wt4', expires_in: 900, web_session_id: '999', can_refresh: true,
+    user_info: { account_id: '1', staff_id: '2', full_name: 'Old Name' },
+  }, 'session-web', 5000)
+  assert.equal(foreignSession, webSession)
+  assert.equal(foreignSession.token, 'wt1')
+  assert.equal(foreignSession.webSessionId, '501')
+})
+
+test('S1-01/03: performRequest retries 401 once via onUnauthorized, skips auth routes, and preserves transient refresh errors', async () => {
+  // 1. Business route 401 -> refreshes once -> succeeds with new token
+  const authHeaders = []
+  let refreshCalls = 0
+  const retryingClient = {
+    async request(config) {
+      authHeaders.push(config.headers.Authorization)
+      if (config.headers.Authorization === 'Bearer expired-token') {
+        throw { response: { status: 401, data: { code: '9998' } } }
+      }
+      return { status: 200, data: { code: '1000', data: { ok: true } } }
+    },
+  }
+  const result = await performRequest(retryingClient, '/workspace/counters', {
+    token: 'expired-token',
+    onUnauthorized: async (failedToken) => {
+      refreshCalls += 1
+      assert.equal(failedToken, 'expired-token')
+      return 'fresh-token'
+    },
+  })
+  assert.deepEqual(result, { ok: true })
+  assert.equal(refreshCalls, 1)
+  assert.deepEqual(authHeaders, ['Bearer expired-token', 'Bearer fresh-token'])
+
+  // 2. Repeated 401 after retry does not loop
+  let loopRefreshCalls = 0
+  const always401 = { async request() { throw { response: { status: 401, data: { code: '9998' } } } } }
+  await assert.rejects(
+    performRequest(always401, '/patients', {
+      token: 'stale',
+      onUnauthorized: async () => { loopRefreshCalls += 1; return 'still-stale' },
+    }),
+    (err) => err instanceof ApiError && err.status === 401,
+  )
+  assert.equal(loopRefreshCalls, 1)
+
+  // 3. Auth endpoints never trigger onUnauthorized retry
+  let authRouteRefreshCalls = 0
+  for (const authPath of ['/auth/login', '/auth/refresh-token', '/auth/web-session', '/auth/logout', '/auth/change-password']) {
+    await assert.rejects(
+      performRequest(always401, authPath, {
+        token: 't1',
+        onUnauthorized: async () => { authRouteRefreshCalls += 1; return 't2' },
+      }),
+      (err) => err instanceof ApiError && err.status === 401,
+    )
+  }
+  assert.equal(authRouteRefreshCalls, 0)
+
+  // 4. Transient refresh failure (status 0 / 503) surfaces transient error, NOT 401 (preventing spurious signOut)
+  await assert.rejects(
+    performRequest(always401, '/workspace/counters', {
+      token: 'stale',
+      onUnauthorized: async () => { throw new ApiError(503) },
+    }),
+    (err) => err instanceof ApiError && err.status === 503,
+  )
+
+  // 5. X-Mayday-Web-Refreshable header is preserved on ApiError.webRefreshable
+  const refreshable401 = {
+    async request() {
+      throw { response: { status: 401, headers: { 'x-mayday-web-refreshable': '1' }, data: { code: '9998' } } }
+    },
+  }
+  await assert.rejects(
+    performRequest(refreshable401, '/auth/web-session', { webSession: true }),
+    (err) => err instanceof ApiError && err.status === 401 && err.webRefreshable === true,
+  )
+  await assert.rejects(
+    performRequest(always401, '/auth/web-session', { webSession: true }),
+    (err) => err instanceof ApiError && err.status === 401 && err.webRefreshable === false,
+  )
+})
+
+test('S1-01/02/03/05: restoreWebSession falls back to POST /auth/refresh-token only when webRefreshable, and createSessionRefresher blocks cross-account swap, deduplicates refreshes, and avoids transient signOut', async () => {
+  // 1a. Unauthenticated F5 (no X-Mayday-Web-Refreshable) must NOT hit POST /auth/refresh-token
+  const guestCalls = []
+  const fakeLocks = {
+    async request(name, fn) { lockNames.push(name); return fn() },
+  }
+  const lockNames = []
+  await assert.rejects(
+    restoreWebSession({
+      locks: fakeLocks,
+      request: async (path, opts) => {
+        guestCalls.push({ path, method: opts?.method || 'GET' })
+        throw new ApiError(401)
+      },
+    }),
+    (err) => err instanceof ApiError && err.status === 401,
+  )
+  assert.deepEqual(guestCalls, [{ path: '/auth/web-session', method: 'GET' }])
+
+  // 1b. F5 after 15m with refresh cookie present (webRefreshable: true) -> fallback POST /auth/refresh-token under lock
+  const mountCalls = []
+  lockNames.length = 0
+  const restored = await restoreWebSession({
+    locks: fakeLocks,
+    request: async (path, opts) => {
+      mountCalls.push({ path, method: opts?.method || 'GET', webSession: opts?.webSession })
+      if (path === '/auth/web-session') throw new ApiError(401, { webRefreshable: true })
+      return { token: 'new-jwt', expires_in: 900, web_session_id: '77', can_refresh: true, user_info: { account_id: '1', staff_id: '2' } }
+    },
+  })
+  assert.equal(restored.token, 'new-jwt')
+  assert.deepEqual(lockNames, ['mayday-web-session-refresh'])
+  assert.deepEqual(mountCalls, [
+    { path: '/auth/web-session', method: 'GET', webSession: true },
+    { path: '/auth/refresh-token', method: 'POST', webSession: true },
+  ])
+
+  // 2. Two concurrent 401 callers share ONE single-flight refresh; Tab 2 adopts rotated cookie from /auth/web-session without calling /refresh-token
+  let session = createSession({
+    token: 't1', expires_in: 900, web_session_id: '77', can_refresh: true,
+    user_info: { account_id: '1', staff_id: '2' },
+  }, 1000, 's1')
+  let refreshPostCount = 0
+  let signOutCount = 0
+  const refresher = createSessionRefresher({
+    getSession: () => session,
+    locks: fakeLocks,
+    request: async (path) => {
+      if (path === '/auth/web-session') return { token: 't2-from-other-tab', expires_in: 900, web_session_id: '77', can_refresh: true }
+      refreshPostCount += 1
+      return { token: 't3', expires_in: 900, web_session_id: '77', can_refresh: true }
+    },
+    onRotated: (data, sid) => { session = applyRefreshedTokens(session, data, sid) },
+    onAuthFailed: () => { signOutCount += 1 },
+  })
+  const [tokA, tokB] = await Promise.all([refresher.refresh('t1'), refresher.refresh('t1')])
+  assert.equal(tokA, 't2-from-other-tab')
+  assert.equal(tokB, 't2-from-other-tab')
+  assert.equal(refreshPostCount, 0)
+  assert.equal(signOutCount, 0)
+  // Fast-path: late caller with already-stale failedToken gets new token without any network call
+  assert.equal(await refresher.refresh('t1'), 't2-from-other-tab')
+
+  // 2b. Cross-account / cross-session swap on POST /auth/refresh-token MUST reject 401, NOT install foreign token, and call onAuthFailed exactly once
+  let foreignRotated = 0
+  let foreignSignOuts = 0
+  const crossAccountRefresher = createSessionRefresher({
+    getSession: () => session,
+    locks: fakeLocks,
+    request: async (path) => {
+      if (path === '/auth/web-session') throw new ApiError(401, { webRefreshable: true })
+      return { token: 'user-B-jwt', expires_in: 900, web_session_id: '88', can_refresh: true, user_info: { account_id: '99', staff_id: '99' } }
+    },
+    onRotated: () => { foreignRotated += 1 },
+    onAuthFailed: () => { foreignSignOuts += 1 },
+  })
+  await assert.rejects(crossAccountRefresher.refresh('t2-from-other-tab'), (err) => err instanceof ApiError && err.status === 401)
+  assert.equal(foreignRotated, 0)
+  assert.equal(foreignSignOuts, 1)
+  assert.equal(session.token, 't2-from-other-tab')
+
+  // 3. Transient network error (status 0) throws transient ApiError and does NOT call onAuthFailed
+  const transientRefresher = createSessionRefresher({
+    getSession: () => session,
+    locks: fakeLocks,
+    request: async (path) => {
+      if (path === '/auth/web-session') throw new ApiError(401)
+      throw new ApiError(0)
+    },
+    onRotated: () => {},
+    onAuthFailed: () => { signOutCount += 1 },
+  })
+  await assert.rejects(transientRefresher.refresh('t2-from-other-tab'), (err) => err instanceof ApiError && err.status === 0)
+  assert.equal(signOutCount, 0)
+
+  // 4. Confirmed 401 from /auth/refresh-token triggers onAuthFailed once
+  const fatalRefresher = createSessionRefresher({
+    getSession: () => session,
+    locks: fakeLocks,
+    request: async () => { throw new ApiError(401) },
+    onRotated: () => {},
+    onAuthFailed: () => { signOutCount += 1 },
+  })
+  await assert.rejects(fatalRefresher.refresh('t2-from-other-tab'), (err) => err instanceof ApiError && err.status === 401)
+  assert.equal(signOutCount, 1)
+
+  // 5. SessionProvider updates activeSessionRef.current synchronously inside onRotated (before deferred setSession)
+  const { readFile } = await import('node:fs/promises')
+  const providerSrc = await readFile(new URL('../src/features/auth/SessionProvider.jsx', import.meta.url), 'utf8')
+  assert.match(providerSrc, /onRotated:\s*\(data,\s*expectedSessionId\)\s*=>\s*\{\s*const next = applyRefreshedTokens\(activeSessionRef\.current/)
 })

@@ -20,7 +20,7 @@ function createPatientDashboardService({ pool, today = scoreDate } = {}) {
       const todayDate = today();
 
       return withReadOnlySnapshot(pool, async (client) => {
-        const records = await repo.listPatientRecordsSummary(client, patientId);
+        const records = await repo.listPatientRecordsSummary(client, patientId, todayDate);
         const activeMan = records.find(
           (row) => row.loai_benh_an === 'MAN' && ['draft', 'in_progress'].includes(row.trang_thai),
         );

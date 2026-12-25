@@ -11,7 +11,7 @@ const repository = require('./sheet-records.repository');
 const { invalid, object, patientSearchFilters, listStatus, closeInput, removeInput, createRecordInput } = require('./sheet-records.validation');
 const { genderOut } = require('./sheet-records.mapper');
 const { createFormsRepository, setActorContext } = require('../forms/forms.repository');
-const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
 const { assertTreatingDoctorRole } = require('./record-access');
 
 const fail = (status, code, message) => new HttpError(status, code, message);
@@ -42,16 +42,25 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       throw error;
     }
   }
-  function assertViewable(auth, patientId) {
-    if (auth.staff_id) return;
-    if (String(auth.patient_id) !== String(patientId)) throw fail(403, '3106', "Cannot access another user's data");
+  async function assertRecordReadable(auth, row) {
+    if (auth?.patient_id && String(auth.patient_id) === String(row.patient_id)) return;
+    if (auth?.staff_id) {
+      if (!await repository.isAssigned(db(), row.medical_record_id, String(auth.staff_id))) {
+        throw fail(403, '3105', 'Doctor not assigned to this record');
+      }
+      return;
+    }
+    throw fail(403, '3106', "Cannot access another user's data");
   }
 
   return {
     // ---- docpat01 / docpat02 ----
-    async searchPatients(query) {
+    async searchPatients(auth, query) {
+      if (!auth?.staff_id) throw fail(403, '3101', 'Permission denied');
       const paging = pagination(query), word = keyword(query.keyword);
-      const rows = await repository.searchPatients(db(), { word, ...patientSearchFilters(query), limit: paging.limit, offset: paging.offset });
+      const rows = await repository.searchPatients(db(), {
+        word, ...patientSearchFilters(query), limit: paging.limit, offset: paging.offset, staffId: String(auth.staff_id),
+      });
       return rows.map((row) => ({ ...row, gender: genderOut(row.gender) }));
     },
     async createPatient(body) {
@@ -76,33 +85,51 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
     },
 
     // ---- medrec* reads ----
-    async listRecords(query) {
+    async listRecords(auth, query) {
+      if (!auth?.staff_id) throw fail(403, '3101', 'Permission denied');
       const paging = pagination(query), status = listStatus(query.status);
       const patientId = query.patient_id !== undefined ? identifier(query.patient_id) : undefined;
-      return repository.listRecords(db(), { status, patientId, limit: paging.limit, offset: paging.offset });
+      return repository.listRecords(db(), { status, patientId, limit: paging.limit, offset: paging.offset, staffId: String(auth.staff_id) });
     },
     async historyOf(auth, rawPatientId) {
       const patientId = identifier(rawPatientId);
-      assertViewable(auth, patientId);
-      return repository.recordsOfPatient(db(), patientId);
+      if (auth?.patient_id && String(auth.patient_id) === patientId) {
+        return repository.recordsOfPatient(db(), patientId, null);
+      }
+      if (auth?.staff_id) {
+        const staffId = String(auth.staff_id);
+        if (!await repository.isAssignedToPatient(db(), patientId, staffId)) {
+          throw fail(403, '3105', 'Doctor not assigned to this record');
+        }
+        return repository.recordsOfPatient(db(), patientId, staffId);
+      }
+      throw fail(403, '3106', "Cannot access another user's data");
     },
     async getRecord(auth, rawId) {
       const row = await repository.readRecord(db(), identifier(rawId));
       if (!row) throw notFound();
-      assertViewable(auth, row.patient_id);
+      await assertRecordReadable(auth, row);
       return row;
     },
 
     // ---- medrec* writes ----
     async createRecord(auth, body) {
       const input = createRecordInput(body);
-      const isStaff = Boolean(auth?.staff_id);
+      const ownPatientId = auth?.patient_id ? String(auth.patient_id) : null;
+      const isPatientSelfCreate = Boolean(
+        ownPatientId
+        && (
+          !auth?.staff_id
+          || (!input.patientId && input.templateRef.by === 'builtin')
+          || (input.patientId === ownPatientId && auth?.role_name !== 'bac_si')
+        ),
+      );
+      const isStaff = Boolean(auth?.staff_id) && !isPatientSelfCreate;
       let patientId = input.patientId;
       if (isStaff) {
         assertTreatingDoctorRole(auth);
         if (!patientId) throw fail(400, '2001', 'Missing patient_id');
       } else {
-        const ownPatientId = auth?.patient_id ? String(auth.patient_id) : null;
         if (!ownPatientId) throw fail(403, '3101', 'Permission denied');
         if (patientId && patientId !== ownPatientId) throw fail(403, '3106', "Cannot access another user's data");
         if (input.templateRef.by !== 'builtin') throw fail(403, '3103', 'Doctor permission required for this template');
@@ -132,6 +159,9 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
           const template = await repository.resolveBenhAnTemplate(client, input.templateRef);
           if (!template || template.type !== 'BENH_AN') throw fail(404, '4101', 'Template not found');
           if (template.status !== 'DANG_DUNG') throw fail(409, '4105', 'Template is not published');
+          if (template.visibility && template.visibility !== 'CONG_KHAI' && String(template.created_by || '') !== String(auth.staff_id || '')) {
+            throw fail(403, '3103', 'Private template belongs to another doctor');
+          }
           resolvedTemplateId = template.id;
           created = await repository.insertCustomRecord(client, {
             patientId,
@@ -215,7 +245,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
           initialTemplateId: record.initial_template_id ?? null,
           date: today(),
         });
-        await publishPatientNotification(client, {
+        await publishPatientNotificationSafely(client, {
           patientId: record.patient_id,
           type: 'HE_THONG',
           title: 'Hồ sơ bệnh án đã được bác sĩ tiếp nhận',
@@ -231,13 +261,14 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       const patientId = auth.patient_id ? String(auth.patient_id) : null;
       const actorPersonId = String(auth.person_id || auth.staff_id || auth.patient_id);
       const { status, instructions, reason } = closeInput(body, rules);
-      if (staffId) assertTreatingDoctorRole(auth);
       return tx(async (client) => {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
         const mine = staffId ? await repository.isAssigned(client, id, staffId) : false;
         const isOwner = Boolean(patientId && patientId === record.patient_id);
         const allowOwnerCancel = status === 'cancelled' && instructions === undefined && isOwner;
+        const actingAsPatientOwnerCancel = !mine && allowOwnerCancel;
+        if (staffId && !actingAsPatientOwnerCancel) assertTreatingDoctorRole(auth);
         if (!staffId && !isOwner) throw fail(403, '3106', "Cannot access another user's data");
         if (staffId && !mine && !allowOwnerCancel) throw fail(403, '3105', 'Doctor not assigned to this record');
         if (record.status === 'completed') throw fail(409, '4003', 'Medical record already completed');
@@ -246,10 +277,15 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
         if (status === 'cancelled') {
           const cancelled = await repository.cancelRecord(client, id, actorPersonId, reason);
           if (!cancelled) throw fail(409, '4009', 'Invalid medical record status');
-        } else await repository.setRecordStatus(client, id, status);
+        } else {
+          if (status === 'completed' && record.status !== 'in_progress') {
+            throw fail(409, '4009', 'Medical record must be in progress before completing');
+          }
+          await repository.setRecordStatus(client, id, status);
+        }
         if (typeof instructions === 'string') await repository.setLatestInstructions(client, id, staffId, instructions);
         if (staffId) {
-          await publishPatientNotification(client, {
+          await publishPatientNotificationSafely(client, {
             patientId: record.patient_id,
             type: 'HE_THONG',
             title: status === 'completed' ? 'Hồ sơ bệnh án đã hoàn thành' : 'Hồ sơ bệnh án đã được hủy',

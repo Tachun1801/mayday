@@ -52,11 +52,14 @@ function readSmsConfig(env = process.env, filePath = resolve(__dirname, '../../.
   if (!/^\d{5,20}:[A-Za-z0-9_-]{20,100}$/.test(botToken) || (chatId && !/^-?\d{1,20}$/.test(chatId))) {
     throw new Error('Invalid Telegram OTP configuration');
   }
+  const nodeEnv = (values.NODE_ENV || 'development').trim();
+  const allowSharedChatFallback = values.TELEGRAM_ALLOW_SHARED_CHAT_FALLBACK === 'true' && nodeEnv !== 'production';
   return Object.freeze({
     provider: 'telegram',
     botToken,
     chatId: chatId || null,
     phoneChatMap: Object.freeze(phoneChatMap),
+    allowSharedChatFallback,
   });
 }
 

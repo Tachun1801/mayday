@@ -52,6 +52,36 @@ export function formatVietnamTimestamp(value) {
   return `${pad2(vn.getUTCDate())}/${pad2(vn.getUTCMonth() + 1)}/${vn.getUTCFullYear()} ${pad2(vn.getUTCHours())}:${pad2(vn.getUTCMinutes())}`
 }
 
+export function formatDeviceLabel(raw) {
+  if (raw === null || raw === undefined) return 'Thiết bị không xác định'
+  const text = String(raw).trim()
+  if (!text) return 'Thiết bị không xác định'
+  if (text.length <= 48 && !/Mozilla\/|AppleWebKit\/|Gecko\//i.test(text)) return text
+  const browser = /Edg\//i.test(text)
+    ? 'Edge'
+    : /OPR\/|Opera/i.test(text)
+      ? 'Opera'
+      : /Chrome\/|CriOS\//i.test(text)
+        ? 'Chrome'
+        : /Firefox\/|FxiOS\//i.test(text)
+          ? 'Firefox'
+          : /Safari\//i.test(text)
+            ? 'Safari'
+            : 'Trình duyệt web'
+  const os = /Windows/i.test(text)
+    ? 'Windows'
+    : /iPhone|iPad|iOS/i.test(text)
+      ? 'iOS'
+      : /Android/i.test(text)
+        ? 'Android'
+        : /Mac OS X|Macintosh/i.test(text)
+          ? 'macOS'
+          : /Linux/i.test(text)
+            ? 'Linux'
+            : ''
+  return os ? `${browser} trên ${os}` : browser
+}
+
 export function showValue(value, meta) {
   if (meta?.type === 'interval') return formatInterval(value)
   if (value === null || value === undefined || value === '') return '—'

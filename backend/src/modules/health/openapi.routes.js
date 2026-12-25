@@ -42,20 +42,19 @@ function createOpenApiRouter({ authenticate, openApiPath = DEFAULT_OPENAPI_PATH 
   let cachedPayload = null;
 
   function loadSummary() {
-    let stat;
     try {
-      stat = fs.statSync(openApiPath);
-    } catch {
-      throw new HttpError(503, '9001', 'OpenAPI contract file unavailable');
-    }
-    if (cachedPayload && cachedMtimeMs === stat.mtimeMs) {
+      const stat = fs.statSync(openApiPath);
+      if (cachedPayload && cachedMtimeMs === stat.mtimeMs) {
+        return cachedPayload;
+      }
+      const raw = fs.readFileSync(openApiPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      cachedPayload = summarizeOpenApi(parsed);
+      cachedMtimeMs = stat.mtimeMs;
       return cachedPayload;
+    } catch {
+      throw new HttpError(503, '9903', 'OpenAPI contract file unavailable');
     }
-    const raw = fs.readFileSync(openApiPath, 'utf8');
-    const parsed = JSON.parse(raw);
-    cachedPayload = summarizeOpenApi(parsed);
-    cachedMtimeMs = stat.mtimeMs;
-    return cachedPayload;
   }
 
   router.get('/openapi.json', authenticate, (req, res, next) => {

@@ -86,9 +86,9 @@ test('login accepts platform/device_name, rejects others, and ignores a non-IP c
   assert.equal(state.created.length, 1);
 });
 
-test('login maps the DB function exception for a locked/missing account to 3007 and rethrows anything else', async () => {
+test('S3-#3: login maps the DB function exception for a locked/missing account to 401/3008 and rethrows anything else', async () => {
   const locked = fixture({ createThrows: Object.assign(new Error('locked'), { code: 'P0001' }) });
-  await assert.rejects(locked.auth.service.login({ username: 'fixture', password: PASSWORD }), { status: 401, code: '3007' });
+  await assert.rejects(locked.auth.service.login({ username: 'fixture', password: PASSWORD }), { status: 401, code: '3008' });
   const broken = fixture({ createThrows: Object.assign(new Error('down'), { code: '08006' }) });
   await assert.rejects(broken.auth.service.login({ username: 'fixture', password: PASSWORD }), { code: '08006' });
 });
@@ -259,4 +259,139 @@ test('HTTP web-session: refresh-token rotates HttpOnly cookies without exposing 
   assert.equal(changePw.status, 200);
   assert.equal(changePw.headers.getSetCookie().length, 2);
   for (const header of changePw.headers.getSetCookie()) assert.match(header, /Expires=Thu, 01 Jan 1970/);
+});
+
+test('S1-02/04/05: refresh passes explicit grace interval (-1 second default), web refresh includes user_info, and LAN HTTP cookies omit Secure in dev but enforce Secure in prod', async (t) => {
+  const { createApp } = require('../src/app/app');
+  const { once } = require('node:events');
+
+  // 1. Default strict reuse grace ('-1 second') and configurable positive grace ('5 seconds')
+  const strict = fixture();
+  const l1 = await strict.auth.service.login({ username: 'fixture', password: PASSWORD });
+  const r1 = await strict.auth.service.refreshToken({ refresh_token: l1.refresh_token }, { ip: '198.51.100.4' });
+  assert.equal(strict.state.rotated[0].length, 4);
+  assert.equal(strict.state.rotated[0][3], '-1 second');
+  assert.equal(Object.hasOwn(r1, 'user_info'), false);
+
+  const customGraceAuth = createAuthModule({ pool: strict.pool, jwtSecret: SECRET, refreshReuseGraceSeconds: 5 });
+  await customGraceAuth.service.refreshToken({ refresh_token: r1.refresh_token }, { ip: '198.51.100.4' });
+  assert.equal(strict.state.rotated[1][3], '5 seconds');
+
+  // 2. Development mode over non-localhost LAN Host header without TLS omits Secure cookie attribute, and web refresh returns user_info
+  const devFixture = fixture();
+  const devServer = createApp({
+    pool: devFixture.pool, databaseWriteEnabled: true, nodeEnv: 'development', webSessionCookieSecure: 'auto',
+    authConfig: { jwtSecret: SECRET, patientSignupRoleId: '4' },
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => devServer.close(resolve)));
+  await once(devServer, 'listening');
+  const devPort = devServer.address().port;
+
+  // Use http.request so we can send a non-localhost Host header (simulating LAN HTTP access)
+  const http = require('node:http');
+  const lanPost = (port, path, body, headers = {}) => new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: '127.0.0.1', port, path: `/api/v1/auth${path}`, method: 'POST',
+      headers: { Host: `192.168.1.25:${port}`, 'Content-Type': 'application/json', 'X-Mayday-Web-Session': '1', ...headers },
+    }, (res) => {
+      let raw = '';
+      res.on('data', (chunk) => { raw += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, cookies: res.headers['set-cookie'] || [], json: JSON.parse(raw) }));
+    });
+    req.on('error', reject);
+    req.end(JSON.stringify(body));
+  });
+
+  const devLogin = await lanPost(devPort, '/login', { username: 'fixture', password: PASSWORD });
+  assert.equal(devLogin.status, 200);
+  assert.equal(devLogin.cookies.length, 2);
+  for (const cookie of devLogin.cookies) {
+    assert.doesNotMatch(cookie, /;\s*Secure\b/i, `Dev LAN HTTP cookie must not set Secure: ${cookie}`);
+  }
+  const devCookieHeader = devLogin.cookies.map((c) => c.split(';')[0]).join('; ');
+  const devRefresh = await lanPost(devPort, '/refresh-token', {}, { Cookie: devCookieHeader });
+  assert.equal(devRefresh.status, 200);
+  assert.equal(devRefresh.json.data.can_refresh, true);
+  assert.equal(devRefresh.json.data.user_info?.account_id, '12');
+  assert.equal(Object.hasOwn(devRefresh.json.data, 'refresh_token'), false);
+
+  // 3. Production mode always enforces Secure on web cookies
+  const prodFixture = fixture();
+  const prodServer = createApp({
+    pool: prodFixture.pool, databaseWriteEnabled: true, nodeEnv: 'production', webSessionCookieSecure: 'auto',
+    authConfig: { jwtSecret: SECRET, patientSignupRoleId: '4' },
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => prodServer.close(resolve)));
+  await once(prodServer, 'listening');
+  const prodLogin = await lanPost(prodServer.address().port, '/login', { username: 'fixture', password: PASSWORD });
+  assert.equal(prodLogin.status, 200);
+  for (const cookie of prodLogin.cookies) {
+    assert.match(cookie, /;\s*Secure\b/i, `Prod cookie must enforce Secure: ${cookie}`);
+  }
+});
+
+test('Final review #3 & #5: GET /web-session sets X-Mayday-Web-Refreshable only when refresh cookie exists with expired access, and POST /logout revokes & clears cookies even with an expired validly-signed JWT', async (t) => {
+  const { createApp } = require('../src/app/app');
+  const { once } = require('node:events');
+  const f = fixture();
+  const server = createApp({ pool: f.pool, databaseWriteEnabled: true, authConfig: { jwtSecret: SECRET, patientSignupRoleId: '4' } }).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+  const webHeaders = { 'X-Mayday-Web-Session': '1' };
+
+  // 1. Unauthenticated GET /web-session -> 401 WITHOUT X-Mayday-Web-Refreshable
+  const noCookie = await fetch(`${base}/web-session`, { headers: webHeaders });
+  assert.equal(noCookie.status, 401);
+  assert.equal(noCookie.headers.get('x-mayday-web-refreshable'), null);
+
+  // Login to establish valid session and craft an expired JWT for the exact same session & credential_version
+  const loginRes = await fetch(`${base}/login`, {
+    method: 'POST', headers: { ...webHeaders, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'fixture', password: PASSWORD }),
+  });
+  const loginData = (await loginRes.json()).data;
+  const loginCookies = loginRes.headers.getSetCookie().map((h) => h.split(';')[0]);
+  const refreshCookieOnly = loginCookies.find((c) => c.startsWith('mayday_web_refresh='));
+  const claims = jwt.verify(loginData.token, SECRET);
+  const expiredJwt = jwt.sign(
+    { credential_version: claims.credential_version, sid: claims.sid },
+    SECRET,
+    { algorithm: 'HS256', issuer: 'mayday', audience: 'mayday-clients', subject: claims.sub, expiresIn: -60 },
+  );
+  const expiredCookies = `mayday_web_access=${expiredJwt}; ${refreshCookieOnly}`;
+
+  // 2. Expired access cookie + valid refresh cookie -> 401 WITH X-Mayday-Web-Refreshable: 1
+  const expiredRes = await fetch(`${base}/web-session`, { headers: { ...webHeaders, cookie: expiredCookies } });
+  assert.equal(expiredRes.status, 401);
+  assert.equal(expiredRes.headers.get('x-mayday-web-refreshable'), '1');
+
+  // 3. Revoked session (active: false) with unexpired JWT -> 401 WITHOUT X-Mayday-Web-Refreshable
+  f.state.active = false;
+  const revokedRes = await fetch(`${base}/web-session`, { headers: { ...webHeaders, cookie: loginCookies.join('; ') } });
+  assert.equal(revokedRes.status, 401);
+  assert.equal(revokedRes.headers.get('x-mayday-web-refreshable'), null);
+  f.state.active = true;
+
+  // 4. POST /logout with expired validly-signed JWT revokes the active session and clears HttpOnly cookies
+  const logoutExpired = await fetch(`${base}/logout`, {
+    method: 'POST',
+    headers: { ...webHeaders, cookie: expiredCookies, Authorization: `Bearer ${expiredJwt}` },
+  });
+  assert.equal(logoutExpired.status, 200);
+  assert.equal(f.state.revoked.length, 1);
+  const cleared = logoutExpired.headers.getSetCookie();
+  assert.equal(cleared.length, 2);
+  for (const h of cleared) assert.match(h, /Expires=Thu, 01 Jan 1970/);
+
+  // 5. Forged/wrong-secret JWT on POST /logout still returns 401 and does not revoke
+  const forged = jwt.sign({ credential_version: claims.credential_version, sid: claims.sid }, 'wrong-secret-at-least-32-bytes-long!!', {
+    algorithm: 'HS256', issuer: 'mayday', audience: 'mayday-clients', subject: claims.sub, expiresIn: 60,
+  });
+  const badLogout = await fetch(`${base}/logout`, {
+    method: 'POST',
+    headers: { ...webHeaders, Authorization: `Bearer ${forged}` },
+  });
+  assert.equal(badLogout.status, 401);
+  assert.equal(f.state.revoked.length, 1);
 });

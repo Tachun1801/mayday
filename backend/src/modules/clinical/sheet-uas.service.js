@@ -9,6 +9,17 @@ const { createScoreInput, weekRange } = require('./sheet-uas.validation');
 function createSheetUasService(pool, { today = scoreDate } = {}) {
   const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };
   const patientOnly = (auth) => { if (!auth?.patient_id) throw new HttpError(403, '3104', 'Patient role required'); return String(auth.patient_id); };
+  async function resolveReadScope(auth, patientId) {
+    if (auth?.patient_id && String(auth.patient_id) === patientId) return null;
+    if (auth?.staff_id) {
+      const staffId = String(auth.staff_id);
+      if (!await repository.hasAssignedPatientRecord(db(), patientId, staffId)) {
+        throw new HttpError(403, '3105', 'Doctor not assigned to this record');
+      }
+      return staffId;
+    }
+    throw new HttpError(403, '3106', "Cannot access another user's data");
+  }
   return {
     // uas701: eligible = the patient has a chronic (MAN) record that is still open; same rule as the daily-score write path.
     async eligibility(auth) {
@@ -39,18 +50,18 @@ function createSheetUasService(pool, { today = scoreDate } = {}) {
         throw error;
       }
     },
-    // uas704: any staff member, or the patient for their own data (3106 otherwise). Unknown patient -> empty array.
+    // uas704: assigned doctor for their assigned chronic records, or the patient for their own data (3105/3106 otherwise).
     async historyOf(auth, rawPatientId) {
       const patientId = identifier(rawPatientId);
-      if (!auth?.staff_id && String(auth?.patient_id) !== patientId) throw new HttpError(403, '3106', "Cannot access another user's data");
-      return repository.listScores(db(), patientId);
+      const staffId = await resolveReadScope(auth, patientId);
+      return repository.listScores(db(), patientId, staffId);
     },
     // Sheet `GET /api/uas7-scores/week/:patientId`: 7-day UAS7 sum and severity label.
     async weekOf(auth, rawPatientId, query) {
       const patientId = identifier(rawPatientId);
-      if (!auth?.staff_id && String(auth?.patient_id) !== patientId) throw new HttpError(403, '3106', "Cannot access another user's data");
+      const staffId = await resolveReadScope(auth, patientId);
       const { startDate, endDate } = weekRange(query, today);
-      const rows = await repository.listScoresInRange(db(), patientId, startDate, endDate);
+      const rows = await repository.listScoresInRange(db(), patientId, startDate, endDate, staffId);
       const weekScore = rows.reduce((sum, row) => sum + Number(row.diem_uas_ngay ?? 0), 0);
       return { patientId, weekScore, completedDays: rows.length };
     },

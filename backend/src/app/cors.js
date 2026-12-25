@@ -17,7 +17,7 @@ function corsMiddleware(origins = []) {
       return next();
     }
     res.set('Access-Control-Allow-Origin', origin);
-    res.set('Access-Control-Expose-Headers', 'Retry-After');
+    res.set('Access-Control-Expose-Headers', 'Retry-After, X-Mayday-Web-Refreshable');
     if (req.method !== 'OPTIONS') {
       if (isWebSessionPath(req.path)) {
         res.vary('X-Mayday-Web-Session');

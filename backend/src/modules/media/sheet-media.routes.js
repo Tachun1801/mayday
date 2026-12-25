@@ -12,7 +12,7 @@ function createSheetMediaRouter({ pool, mediaStorage, authenticate, authorize, c
   router.use(authenticate);
   router.post('/upload', authorize('media.write'), capacity.middleware, upload, controller.upload);
   router.post('/upload-multiple', authorize('media.write'), capacity.batchMiddleware ?? capacity.middleware, uploadMultiple, controller.uploadMultiple);
-  router.get('/view/:id', authorize('media.read'), capacity.middleware, controller.view);
+  router.get('/view/:id', authorize('media.read'), capacity.readMiddleware ?? capacity.middleware, controller.view);
   router.get('/user/:user_id', authorize('media.read'), controller.listForUser);
   router.delete('/:id', authorize('media.write'), controller.remove);
   return router;

@@ -5,6 +5,7 @@ function createTelegramOtpSender(config, { fetchImpl = globalThis.fetch, timeout
   const endpoint = `https://api.telegram.org/bot${config.botToken}/sendMessage`;
 
   return {
+    channel: 'TELEGRAM',
     async sendOtp({ to, code }) {
       const phone = String(to || '').trim();
       if (!phone) {
@@ -13,7 +14,7 @@ function createTelegramOtpSender(config, { fetchImpl = globalThis.fetch, timeout
       const mappedChatId = config.phoneChatMap && Object.hasOwn(config.phoneChatMap, phone)
         ? config.phoneChatMap[phone]
         : null;
-      const targetChatId = mappedChatId || config.chatId;
+      const targetChatId = mappedChatId || (config.allowSharedChatFallback ? config.chatId : null);
       if (!targetChatId) {
         throw new HttpError(503, '9903', 'Unable to deliver verification code');
       }

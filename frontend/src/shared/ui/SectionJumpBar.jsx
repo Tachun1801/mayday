@@ -82,7 +82,7 @@ export function SectionJumpBar({
   }
 
   return (
-    <div ref={barRef} className="section-jump-bar" role="region" aria-label="Điều hướng nhanh trong trang">
+    <div ref={barRef} className={`section-jump-bar${tabbed ? ' section-jump-bar--tabbed' : ''}`} role="region" aria-label="Điều hướng nhanh trong trang">
       {(badges || allowToggleAll) && (
         <div className="jump-bar-top">
           <div className="jump-bar-badges">{badges}</div>

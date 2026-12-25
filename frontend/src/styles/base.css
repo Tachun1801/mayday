@@ -330,6 +330,39 @@ button.danger:hover:not(:disabled) {
   color: #ffffff;
 }
 
+button.danger-outline {
+  background-color: #ffffff;
+  border-color: var(--dm-danger-border);
+  color: var(--dm-danger-fg);
+}
+
+button.danger-outline:hover:not(:disabled) {
+  background-color: var(--dm-danger-bg);
+  border-color: var(--dm-danger);
+  color: var(--dm-danger-hover);
+}
+
+a.button-link.danger {
+  background-color: var(--dm-danger);
+  border-color: var(--dm-danger);
+  color: #ffffff;
+}
+
+a.button-link.danger:hover {
+  background-color: var(--dm-danger-hover);
+  border-color: var(--dm-danger-hover);
+  color: #ffffff;
+}
+
+.code-tag {
+  font-family: var(--dm-font-mono);
+  font-size: 0.84em;
+  background-color: var(--dm-surface-subtle);
+  border: 1px solid var(--dm-border);
+  border-radius: 4px;
+  padding: 0.08rem 0.35rem;
+}
+
 a.button-link,
 label.button-link {
   display: inline-flex;

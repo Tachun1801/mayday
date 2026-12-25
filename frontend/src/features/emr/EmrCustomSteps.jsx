@@ -22,6 +22,7 @@ export function EmrCustomSteps({
     )
   }
 
+  const allQuestions = sections.flatMap((sec) => (Array.isArray(sec.cau_hoi) ? sec.cau_hoi : []))
   const activeSectionId = sections.some((sec) => String(sec.ma_phan) === selectedSectionId)
     ? selectedSectionId
     : (sections[0] ? String(sections[0].ma_phan) : '')
@@ -33,7 +34,7 @@ export function EmrCustomSteps({
     <div className="emr-steps-content">
       {visibleSections.map((sec, sIdx) => {
         const questions = Array.isArray(sec.cau_hoi) ? sec.cau_hoi : []
-        const visibleQuestions = questions.filter((q) => isQuestionVisible(q, answers))
+        const visibleQuestions = questions.filter((q) => isQuestionVisible(q, answers, allQuestions))
         const filledInSec = visibleQuestions.filter((q) => {
           const v = answers[q.ma_code]
           return v !== undefined && v !== null && String(v).trim() !== ''

@@ -246,13 +246,13 @@ test('GET & DELETE /api/v1/notifications/devices mask push tokens from v_thietbi
   assert.match(listBody.data.items[0].token_preview, /^fcm_su\.\.\.2211$/);
   assert.equal(Object.hasOwn(listBody.data.items[0], 'token'), false);
 
-  // 2. DELETE /notifications/devices/:deviceId on another user's device -> 403 (1009)
+  // 2. DELETE /notifications/devices/:deviceId on another user's device -> 404 (9102 anti-enumeration, S3-#4 Option A)
   const otherRes = await fetch(`${base}/api/v1/notifications/devices/82`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
   });
-  assert.equal(otherRes.status, 403);
-  assert.equal((await otherRes.json()).code, pc('3106'));
+  assert.equal(otherRes.status, 404);
+  assert.equal((await otherRes.json()).code, pc('9102'));
   assert.equal(executedUpdates.length, 0);
 
   // 3. DELETE /notifications/devices/:deviceId on missing device -> 404 (9992)
@@ -297,7 +297,7 @@ test('GET /api/v1/admin/roles exposes session TTL columns and PATCH /api/v1/admi
     if (sql.startsWith('SELECT count(*)::text AS total FROM public.vaitro')) {
       return { rows: [{ total: '1' }] };
     }
-    if (sql.includes('FROM public.vaitro ORDER BY ma_vai_tro LIMIT')) {
+    if (sql.includes('FROM public.vaitro ORDER BY')) {
       return {
         rows: [{
           ma_vai_tro: '6',
@@ -313,7 +313,7 @@ test('GET /api/v1/admin/roles exposes session TTL columns and PATCH /api/v1/admi
     if (sql.includes('FOR SHARE OF a, nv')) {
       return { rows: [{ account_id: '20', person_id: '7', role_id: '3', branch_id: '9' }] };
     }
-    if (sql.startsWith('SELECT ma_vai_tro::text AS id FROM public.vaitro')) {
+    if (sql.startsWith('SELECT ma_vai_tro::text AS id') && sql.includes('FROM public.vaitro')) {
       const requestedRoleId = String(values[0]);
       if (requestedRoleId !== '3' && !targetRoleExists) return { rows: [] };
       return { rows: [{ id: requestedRoleId }] };

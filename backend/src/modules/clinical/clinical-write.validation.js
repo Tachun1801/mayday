@@ -36,7 +36,7 @@ function patch(table, input, allowEmpty = false) {
       const [whole, fraction = ''] = value.replace(/^-/, '').split('.');
       if (rule.scale !== undefined && (fraction.length > rule.scale || whole.replace(/^0+/, '').length > rule.precision - rule.scale)) throw invalid();
       const nonzero = /[1-9]/.test(whole + fraction);
-      if ((rule.minimum === '0' || rule.positive) && value.startsWith('-') && nonzero) throw invalid();
+      if ((rule.minimum === '0' || rule.positive) && value.startsWith('-')) throw invalid();
       if (rule.positive && !nonzero) throw invalid();
       if (rule.maximum && (BigInt(whole) > BigInt(rule.maximum) || (BigInt(whole) === BigInt(rule.maximum) && /[1-9]/.test(fraction)))) throw invalid();
     } else if (rule.type === 'date') date(value);

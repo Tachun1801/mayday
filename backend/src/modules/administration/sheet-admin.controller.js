@@ -4,14 +4,14 @@ const { identifier } = require('./administration-write.validation');
 const ok = (res, data, extra = {}, status = 200) => res.status(status).json({ code: '1000', message: 'OK', data, ...extra });
 
 function createSheetAdminControllers({ reads, writes, staffWrites = writes, sessions }) {
-  const detail = (staffId, id) => reads.userDetail(staffId, id);
+  const detail = (auth, id) => reads.userDetail(auth.staff_id, id, { anyBranch: auth?.role_name === 'admin' });
   return {
     users: {
       async list(req, res) { const result = await reads.listUsers(req.auth, req.query); ok(res, result.items, { total: result.total }); },
-      async get(req, res) { ok(res, await detail(req.auth.staff_id, identifier(req.params.id))); },
-      async create(req, res) { const created = await writes.createStaff(req.auth, req.body); ok(res, await detail(req.auth.staff_id, created.account_id), {}, 201); },
-      async createStaff(req, res) { const created = await staffWrites.createStaff(req.auth, req.body); ok(res, await detail(req.auth.staff_id, created.account_id), {}, 201); },
-      async update(req, res) { await writes.updateAccount(req.auth, req.params.id, req.body); ok(res, await detail(req.auth.staff_id, identifier(req.params.id))); },
+      async get(req, res) { ok(res, await detail(req.auth, identifier(req.params.id))); },
+      async create(req, res) { const created = await writes.createStaff(req.auth, req.body); ok(res, await detail(req.auth, created.account_id), {}, 201); },
+      async createStaff(req, res) { const created = await staffWrites.createStaff(req.auth, req.body); ok(res, await detail(req.auth, created.account_id), {}, 201); },
+      async update(req, res) { await writes.updateAccount(req.auth, req.params.id, req.body); ok(res, await detail(req.auth, identifier(req.params.id))); },
       async assign(req, res) { ok(res, await writes.assignStaff(req.auth, req.params.id, req.body)); },
       async remove(req, res) { ok(res, await writes.deleteAccount(req.auth, req.params.id)); },
     },

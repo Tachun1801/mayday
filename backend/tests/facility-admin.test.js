@@ -105,11 +105,10 @@ test('departments: unknown branch (FK) is 400 and a clash inside one branch is 4
   assert.deepEqual([dup.status, dup.body.code], [409, pc('3006')]);
 });
 
-test('department delete detaches rooms in its transaction and rolls back on a remaining reference', async (t) => {
+test('S2-08: department delete does not detach rooms and rolls back 409 on remaining FK references', async (t) => {
   const sql = [
     'BEGIN',
     'SELECT 1 FROM public.khoaphong WHERE ma_khoa_phong = $1 FOR UPDATE',
-    'UPDATE public.phongkham SET ma_khoa_phong = NULL WHERE ma_khoa_phong = $1',
     'DELETE FROM public.khoaphong WHERE ma_khoa_phong = $1',
   ];
   for (const [fail, expected, final] of [[null, 200, 'COMMIT'], [{ prefix: 'DELETE', code: '23503' }, 409, 'ROLLBACK']]) {
@@ -117,7 +116,7 @@ test('department delete detaches rooms in its transaction and rolls back on a re
     const call = await serve(t, fixture.app);
     assert.equal((await call('DELETE', '/departments/5')).status, expected);
     assert.deepEqual(fixture.calls.filter(entry => entry.sql).map(entry => entry.sql), [...sql, final]);
-    assert.deepEqual(fixture.calls.filter(entry => entry.values).map(entry => entry.values), [['5'], ['5'], ['5']]);
+    assert.deepEqual(fixture.calls.filter(entry => entry.values).map(entry => entry.values), [['5'], ['5']]);
   }
 });
 
@@ -134,6 +133,10 @@ test('rooms: refuse description (no column), accept department_id or branch_id, 
   assert.deepEqual([moved.status, moved.body.code], [400, pc('2003')]);
   assert.equal((await call('PUT', '/rooms/5', { name: 'P2' })).status, 200);
   assert.equal((await call('PUT', '/rooms/5', { department_id: 3 })).status, 200);
+
+  // S3-#7: creating or updating a room with a department from another branch returns 400/2003
+  const mismatch = await call('POST', '/rooms', { name: 'P3', branch_id: 99, department_id: 3 });
+  assert.deepEqual([mismatch.status, mismatch.body.code], [400, pc('2003')]);
 });
 
 test('every route needs a staff caller with the admin capability', async (t) => {

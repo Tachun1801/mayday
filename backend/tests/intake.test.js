@@ -54,7 +54,7 @@ test('intake validates exact DDL fields and rejects mass assignment', () => {
 for (const type of ['CAP', 'MAN']) {
   test(`intake ${type} writes full deferred subtype graph through one client`, async () => {
     const { state, pool } = fakeDatabase({ type });
-    const result = await createIntakeService(pool)({ staff_id: '7' }, body(type, '5'));
+    const result = await createIntakeService(pool)({ staff_id: '7', role_name: 'bac_si' }, body(type, '5'));
     assert.deepEqual(result, { patient_id: '9007199254740993', record_id: '9007199254740994', visit_id: '9007199254740995', status: 'draft' });
     assert.equal(state.connections, 1);
     assert.equal(state.released, 1);
@@ -77,7 +77,7 @@ test('intake denies patient/unknown staff and wrong-branch room before inserting
   assert.equal(absent.state.connections, 0);
   for (const settings of [{ staffVisible: false }, { roomVisible: false }]) {
     const { state, pool } = fakeDatabase(settings);
-    await assert.rejects(createIntakeService(pool)({ staff_id: '7' }, body('CAP', '5')), (error) => error.status === 403);
+    await assert.rejects(createIntakeService(pool)({ staff_id: '7', role_name: 'bac_si' }, body('CAP', '5')), (error) => error.status === 403);
     assert.ok(state.queries.every((q) => !q.sql.startsWith('INSERT')));
     assert.equal(state.queries.at(-1).sql, 'ROLLBACK');
     assert.equal(state.released, 1);
@@ -85,13 +85,13 @@ test('intake denies patient/unknown staff and wrong-branch room before inserting
 });
 test('intake invalid body does not acquire transaction connection', async () => {
   const { pool, state } = fakeDatabase();
-  await assert.rejects(createIntakeService(pool)({ staff_id: '7' }, { ...body(), ma_bac_si: '8' }), (error) => error.status === 400);
+  await assert.rejects(createIntakeService(pool)({ staff_id: '7', role_name: 'bac_si' }, { ...body(), ma_bac_si: '8' }), (error) => error.status === 400);
   assert.equal(state.connections, 0);
 });
 test('intake partial write failure, deferred COMMIT failure and transient lock conflicts rollback', async () => {
   for (const settings of [{ failOn: 'INSERT INTO public.phienkhamcap' }, { failCommit: true }]) {
     const { state, pool } = fakeDatabase(settings);
-    await assert.rejects(createIntakeService(pool)({ staff_id: '7' }, body()), (error) => error.status === 400 && error.code === '2003' && !error.message.includes('private'));
+    await assert.rejects(createIntakeService(pool)({ staff_id: '7', role_name: 'bac_si' }, body()), (error) => error.status === 400 && error.code === '2003' && !error.message.includes('private'));
     assert.equal(state.committed, false);
     assert.equal(state.queries.at(-1).sql, 'ROLLBACK');
     assert.equal(state.released, 1);
@@ -109,7 +109,7 @@ test('intake partial write failure, deferred COMMIT failure and transient lock c
         };
       },
     };
-    await assert.rejects(createIntakeService(pool)({ staff_id: '7' }, body()), (error) => error.status === 409 && error.code === '2003' && !error.message.includes('private'));
+    await assert.rejects(createIntakeService(pool)({ staff_id: '7', role_name: 'bac_si' }, body()), (error) => error.status === 409 && error.code === '2003' && !error.message.includes('private'));
   }
   const internalUniquePool = {
     async connect() {
@@ -122,5 +122,5 @@ test('intake partial write failure, deferred COMMIT failure and transient lock c
       };
     },
   };
-  await assert.rejects(createIntakeService(internalUniquePool)({ staff_id: '7' }, body()), (error) => error.code === '23505' && !error.expose);
+  await assert.rejects(createIntakeService(internalUniquePool)({ staff_id: '7', role_name: 'bac_si' }, body()), (error) => error.code === '23505' && !error.expose);
 });

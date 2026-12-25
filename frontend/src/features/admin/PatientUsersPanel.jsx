@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { DataTable, ResourceState } from '../../shared/ui/DataView.jsx'
+import { DataTable, Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
@@ -78,6 +78,7 @@ export function PatientUsersPanel({ refreshKey = 0, onChanged }) {
   if (!canRead) return null
 
   const patients = Array.isArray(state.data) ? state.data : []
+  const total = Number.isFinite(state.data?.total) ? state.data.total : null
   const reloadAll = () => {
     state.retry()
     onChanged?.()
@@ -91,23 +92,19 @@ export function PatientUsersPanel({ refreshKey = 0, onChanged }) {
         title="Tài khoản bệnh nhân"
         items={patients}
         idField="user_id"
+        rowNumberOffset={(page - 1) * 20}
         columns={[
-          ['user_id', 'Mã tài khoản'],
           ['full_name', 'Họ tên'],
           ['phone', 'Số điện thoại'],
-          ['role_id', 'Mã vai trò'],
-          ['is_active', 'Hoạt động'],
+          ['role_display_name', 'Vai trò', { render: (v, row) => v || row.role_name || 'Bệnh nhân' }],
+          ['is_active', 'Hoạt động', { render: (v) => (v ? 'Có' : 'Không') }],
         ]}
         renderDetails={(user) => <>
           <PatientUserEditor user={user} reload={reloadAll} />
           <AccountSessionsPanel accountId={user.user_id} />
         </>}
       />
-      <div className="pagination">
-        <button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Trang trước</button>
-        <span>Trang {page}</span>
-        <button type="button" disabled={patients.length < 20} onClick={() => setPage((value) => value + 1)}>Trang sau</button>
-      </div>
+      <Pagination page={page} total={total} limit={20} title="tài khoản bệnh nhân" onChange={setPage} />
     </>}
   </section>
 }

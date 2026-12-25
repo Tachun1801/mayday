@@ -187,7 +187,7 @@ export function ReadbackPanel({ recovery, config = null, reload = null }) {
         )}
         {items && columns && (
           items.length === 0
-            ? <p>Danh sách ở trang hiện tại chưa có bản ghi. Không tự mở khóa gửi lại khi chưa xác minh được kết quả.</p>
+            ? <p>{config?.allowEmptyConfirm ? 'Danh sách hiện không còn mục nào (trống).' : 'Danh sách ở trang hiện tại chưa có bản ghi. Không tự mở khóa gửi lại khi chưa xác minh được kết quả.'}</p>
             : <div className="table-scroll">
                 <table>
                   <thead>
@@ -225,7 +225,7 @@ export function ReadbackPanel({ recovery, config = null, reload = null }) {
             <button type="button" disabled={page * 20 >= paginationTotal || recovery.readbackPending} onClick={() => changePage(page + 1)}>Trang sau</button>
           </div>
         )}
-        {config?.allowConfirmSaved !== false && (!items || items.length > 0) && (
+        {config?.allowConfirmSaved !== false && (!items || items.length > 0 || config?.allowEmptyConfirm) && (
           <button type="button" className="secondary" disabled={!canConfirm} onClick={handleConfirm}>
             Đã thấy bản ghi đã lưu — kết thúc thao tác này
           </button>

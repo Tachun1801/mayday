@@ -38,8 +38,9 @@ function parseOmnisearchQuery(query = {}) {
     throw new HttpError(400, '2003', 'Search query is required');
   }
   const q = query.q.trim();
-  if (!q || [...q].length > 80) {
-    throw new HttpError(400, '2003', 'Search query must be 1 to 80 characters');
+  const len = [...q].length;
+  if (len < 2 || len > 80) {
+    throw new HttpError(400, '2003', 'Search query must be 2 to 80 characters');
   }
   return q;
 }

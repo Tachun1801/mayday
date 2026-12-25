@@ -1,5 +1,5 @@
 const { lockPatientRecord, insertDailyScore } = require('./uas.repository');
-const { lockOwnedCycle } = require('./uas-cycle.repository');
+const { lockOwnedCycle, findCycleBoundRecord } = require('./uas-cycle.repository');
 const { cycleDayIndex, validateOptionalCycleId, validateOptionalMedicationStatus } = require('./uas-cycle.validation');
 const { HttpError } = require('../../shared/errors');
 const { withTransaction } = require('../../database/transaction');
@@ -28,6 +28,10 @@ function createDailyUasService(pool, { today = scoreDate } = {}) {
         if (!cycle) throw new HttpError(404, '4001', 'UAS cycle not found');
         if (cycle.trang_thai_chu_ky !== 'DANG_THEO_DOI') throw new HttpError(409, '2003', 'UAS cycle is not active');
         if (day < cycle.ngay_bat_dau || day > cycle.ngay_ket_thuc) throw new HttpError(409, '2003', 'Score date is outside UAS cycle range');
+        const boundRecordId = await findCycleBoundRecord(client, cycleId, patientId);
+        if (boundRecordId && boundRecordId !== recordId) {
+          throw new HttpError(409, '2003', 'UAS cycle is already linked to another medical record');
+        }
         const dayIndex = cycleDayIndex(cycle.ngay_bat_dau, day);
         if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > 7) throw new HttpError(409, '2003', 'Score date is outside UAS cycle range');
         return insertDailyScore(client, recordId, patientId, body, { cycleId, dayIndex }, medicationStatus);

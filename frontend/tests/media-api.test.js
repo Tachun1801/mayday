@@ -78,3 +78,86 @@ test('Task 6: resolveBusinessFetchUrl resolves root-relative and absolute URLs s
     'https://api.example.com/api/v1/medical-records/21/attachments/31/ai-analyze',
   )
 })
+
+test('S1-01: media client retries fetchImage and uploadImage once on 401 when onUnauthorized returns a fresh token', async () => {
+  const blob = new Blob(['synthetic'], { type: 'image/png' })
+  const seenAuth = []
+  let refreshCalls = 0
+  const client = createMediaClient({
+    async request(options) {
+      seenAuth.push(options.headers.Authorization)
+      if (options.headers.Authorization === 'Bearer expired') {
+        throw { response: { status: 401 } }
+      }
+      if (options.responseType === 'blob') {
+        return { data: blob, headers: { 'content-type': 'image/png' } }
+      }
+      return { data: { code: '1000', data: { id: '44', record_id: '21' } } }
+    },
+  }, '/', {
+    onUnauthorized: async (failedToken) => {
+      refreshCalls += 1
+      assert.equal(failedToken, 'expired')
+      return 'rotated'
+    },
+  })
+
+  assert.equal(await client.fetchImage('/medical-records/21/attachments/44/content', { token: 'expired' }), blob)
+  const file = new File(['synthetic'], 'lesion.png', { type: 'image/png' })
+  assert.equal((await client.uploadImage('/medical-records/21/attachments', file, { token: 'expired' })).id, '44')
+  assert.equal(refreshCalls, 2)
+  assert.deepEqual(seenAuth, ['Bearer expired', 'Bearer rotated', 'Bearer expired', 'Bearer rotated'])
+})
+
+test('Final review #6: analyzeAttachmentAi retries once on 401 via onUnauthorized and preserves transient refresh errors', async () => {
+  const { analyzeAttachmentAi } = await import('../src/features/media/media-gallery-urls.js')
+  const { ApiError } = await import('../src/shared/api/request.js')
+  const seen = []
+  const fakeFetch = async (_url, init) => {
+    seen.push(init.headers.Authorization)
+    if (init.headers.Authorization === 'Bearer expired') {
+      return new Response(JSON.stringify({ code: '9998', message: 'Token expired' }), {
+        status: 401, headers: { 'content-type': 'application/json' },
+      })
+    }
+    return new Response(JSON.stringify({ code: '1000', data: { attachment_id: '31', prediction: { wheal_count: 3 } } }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }
+  const result = await analyzeAttachmentAi('/medical-records/21/attachments/31/ai-analyze', {
+    token: 'expired',
+    fetchImpl: fakeFetch,
+    onUnauthorized: async (failedToken) => {
+      assert.equal(failedToken, 'expired')
+      return 'rotated'
+    },
+  })
+  assert.equal(result.kind, 'json')
+  assert.equal(result.data.attachment_id, '31')
+  assert.deepEqual(seen, ['Bearer expired', 'Bearer rotated'])
+
+  await assert.rejects(
+    analyzeAttachmentAi('/medical-records/21/attachments/31/ai-analyze', {
+      token: 'expired',
+      fetchImpl: fakeFetch,
+      onUnauthorized: async () => { throw new ApiError(503) },
+    }),
+    (err) => err.status === 503,
+  )
+})
+
+test('S3-#19 & S1 minor: uploadImage guards null file and uploadImagesBatch forwards blur_scores', async () => {
+  const { createMediaClient } = await import('../src/shared/api/media-request.js')
+  let capturedFormData = null
+  const client = createMediaClient({
+    async request(cfg) {
+      capturedFormData = cfg.data
+      return { data: { code: '1000', data: [{ id: '1' }, { id: '2' }] } }
+    },
+  })
+  await assert.rejects(() => client.uploadImage('/medical-records/1/attachments', null, { token: 't' }), (err) => err.status === 400)
+  const f1 = new File([new Uint8Array([1, 2, 3])], 'a.jpg', { type: 'image/jpeg' })
+  const f2 = new File([new Uint8Array([4, 5, 6])], 'b.jpg', { type: 'image/jpeg' })
+  await client.uploadImagesBatch('1', [f1, f2], { token: 't', blurScores: [45.5, null] })
+  assert.equal(capturedFormData.get('blur_scores'), JSON.stringify([45.5, null]))
+})

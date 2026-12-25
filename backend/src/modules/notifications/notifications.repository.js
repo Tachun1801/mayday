@@ -18,16 +18,21 @@ function createNotificationsRepository(pool) {
 
     async listForAccount(accountId, { limit, offset, unreadOnly, type }) {
       const values = [accountId];
-      const where = ['ma_tai_khoan = $1', 'thoi_diem_xoa IS NULL'];
-      if (unreadOnly) where.push('thoi_diem_doc IS NULL');
+      const baseWhere = ['ma_tai_khoan = $1', 'thoi_diem_xoa IS NULL'];
+      const extraWhere = [];
+      if (unreadOnly) extraWhere.push('thoi_diem_doc IS NULL');
       if (type) {
         values.push(type);
-        where.push(`ma_loai_thong_bao = $${values.length}`);
+        extraWhere.push(`ma_loai_thong_bao = $${values.length}`);
       }
+      const where = [...baseWhere, ...extraWhere];
+      const totalExpr = extraWhere.length
+        ? `count(*) FILTER (WHERE ${extraWhere.join(' AND ')})::text`
+        : 'count(*)::text';
       const counts = await pool.query(
-        `SELECT count(*)::text AS total,
+        `SELECT ${totalExpr} AS total,
           count(*) FILTER (WHERE thoi_diem_doc IS NULL)::text AS unread_count
-         FROM public.thongbao WHERE ${where.join(' AND ')}`,
+         FROM public.thongbao WHERE ${baseWhere.join(' AND ')}`,
         values,
       );
       const { rows } = await pool.query(

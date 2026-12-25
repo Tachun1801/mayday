@@ -342,3 +342,70 @@ test('Task 7: EmrWorkstationPage isolates loadWorkspace from JWT rotation, seria
   assert.match(transBlock, /reloadAfterSave:\s*false/)
   assert.match(transBlock, /await\s+loadWorkspace\(/)
 })
+
+test('S2-11/12/13 & S3-#8/9/11: mergeRestoredSessionDraft preserves server status, CAP interval object hydrates, UAS7/PROMs clear emits null, and EmrPrintSheet reads forms.items', async () => {
+  const emrState = await import('../src/features/emr/emr-state.js')
+  assert.equal(typeof emrState.mergeRestoredSessionDraft, 'function')
+  assert.equal(typeof emrState.commitDraftBaseline, 'function')
+
+  // S2-12: CAP interval pg object hydrates to ISO duration instead of ''
+  const capSnap = {
+    record: {
+      ma_ho_so: '31', loai_benh_an: 'CAP', trang_thai: 'in_progress', assigned_to_current_doctor: true,
+      chi_tiet: { thoi_gian_tiep_xuc_den_khoi_phat: { hours: 6 } },
+    },
+    visits: [{ ma_phien_kham: '55', ma_bac_si: '7', lan_kham_thu: 1, ngay_kham: '2026-12-20', detail: {} }],
+  }
+  const capDraft = emrState.hydrateEmrDraft(capSnap)
+  assert.equal(capDraft.record.detail.thoi_gian_tiep_xuc_den_khoi_phat, 'P0Y0M0DT6H0M0S')
+
+  // Review Focus #3 (S3-#8): mergeRestoredSessionDraft preserves server record.status/assigned/visit.doctor_id
+  const closedSnap = {
+    record: { ma_ho_so: '31', loai_benh_an: 'MAN', trang_thai: 'completed', assigned_to_current_doctor: false, detail: {} },
+    visits: [{ ma_phien_kham: '55', ma_bac_si: '9', lan_kham_thu: 1, ngay_kham: '2026-12-20', common: {}, detail: {} }],
+    uas_assessments: [{ ma_phien_kham_man: '55', hss7_san_phu_khong_dung_thuoc: 10, iss7_ngua_khong_dung_thuoc: 12 }],
+    proms: [{ ma_phien_kham_man: '55', uct_diem: 8 }],
+  }
+  const freshClosed = emrState.hydrateEmrDraft(closedSnap)
+  const staleDraft = {
+    ...freshClosed,
+    record: { ...freshClosed.record, status: 'in_progress', assigned: true },
+    visit: { ...freshClosed.visit, doctor_id: '7', common: { ...freshClosed.visit.common, dan_do: 'Edited locally' } },
+  }
+  const merged = emrState.mergeRestoredSessionDraft(freshClosed, staleDraft)
+  assert.equal(merged.record.status, 'completed')
+  assert.equal(merged.record.assigned, false)
+  assert.equal(merged.visit.doctor_id, '9')
+  assert.equal(merged.visit.common.dan_do, 'Edited locally')
+
+  // S3-#9: clearing previously persisted UAS7/PROMs emits null in PATCH payload
+  const openManDraft = emrState.hydrateEmrDraft({
+    ...closedSnap,
+    record: { ...closedSnap.record, trang_thai: 'in_progress', assigned_to_current_doctor: true },
+  })
+  openManDraft.uasAssessment = {
+    ...openManDraft.uasAssessment,
+    hss7_san_phu_khong_dung_thuoc: '',
+    iss7_ngua_khong_dung_thuoc: '',
+    ghi_chu: '',
+  }
+  openManDraft.proms = { ...openManDraft.proms, uct_diem: '', aect_diem: '', dlqi_diem: '', cu_q2ol_diem: '' }
+  const patch = emrState.buildWorkspacePatchPayload(openManDraft, openManDraft.baseline, { canEditVisit: true })
+  assert.equal(patch.uas_assessment, null)
+  assert.equal(patch.proms, null)
+  assert.equal(emrState.hasEmrUnsavedChanges(openManDraft, { canEditVisit: true }), true)
+
+  // S3-#11: EmrPrintSheet reads snapshot.forms.items
+  const printHtml = render('EmrPrintSheet', {
+    draft: emrState.hydrateEmrDraft({
+      record: { ma_ho_so: '41', loai_benh_an: 'TUY_CHINH', trang_thai: 'in_progress', assigned_to_current_doctor: true },
+      visits: [{ ma_phien_kham: '77', ma_bac_si: '7', lan_kham_thu: 1, ngay_kham: '2026-12-20' }],
+    }),
+    snapshot: {
+      forms: {
+        items: [{ type: 'BENH_AN', answers: { Q_CUSTOM_1: 'Giá trị từ forms.items' } }],
+      },
+    },
+  })
+  assert.match(printHtml, /Giá trị từ forms\.items/)
+})

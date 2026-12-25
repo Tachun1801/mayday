@@ -94,7 +94,30 @@ function grantInput(body) {
   return { role_id: identifier(body.role_id), permission_ids: ids };
 }
 function sessionPolicyInput(body) {
-  object(body, ['refresh_ttl_days', 'absolute_ttl_days']);
+  object(body, ['refresh_ttl_days', 'absolute_ttl_days', 'refresh_ttl_hours', 'absolute_ttl_hours']);
+  const hasDays = body.refresh_ttl_days != null || body.absolute_ttl_days != null;
+  const hasHours = body.refresh_ttl_hours != null || body.absolute_ttl_hours != null;
+  if (hasDays && hasHours) throw invalid();
+  if (!hasDays && !hasHours) {
+    throw new HttpError(400, '2001', 'Missing required parameter');
+  }
+  if (hasHours) {
+    if (body.refresh_ttl_hours == null || body.absolute_ttl_hours == null) {
+      throw new HttpError(400, '2001', 'Missing required parameter');
+    }
+    const refreshHours = body.refresh_ttl_hours;
+    const absoluteHours = body.absolute_ttl_hours;
+    if (
+      !Number.isInteger(refreshHours)
+      || !Number.isInteger(absoluteHours)
+      || refreshHours < 1
+      || absoluteHours < refreshHours
+      || absoluteHours > 8760
+    ) {
+      throw invalid();
+    }
+    return { refresh_ttl_hours: refreshHours, absolute_ttl_hours: absoluteHours };
+  }
   if (body.refresh_ttl_days == null || body.absolute_ttl_days == null) {
     throw new HttpError(400, '2001', 'Missing required parameter');
   }

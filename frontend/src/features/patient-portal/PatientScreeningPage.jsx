@@ -9,6 +9,7 @@ import { useSession } from '../auth/context.js'
 import { RED_FLAG_QUESTIONS, redFlagScreeningPayload, matchScreeningReadback } from './portal.js'
 
 const emptyAnswers = () => Object.fromEntries(RED_FLAG_QUESTIONS.map(([key]) => [key, null]))
+const EMERGENCY_PHONE = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_EMERGENCY_PHONE) || '115'
 
 export function PatientScreeningPage() {
   const id = useId()
@@ -120,6 +121,14 @@ export function PatientScreeningPage() {
         <p>
           Nguy cơ phản vệ: <strong>{latestResult.co_nguy_co_phan_ve ? 'Có (Cảnh báo phản vệ)' : 'Không'}</strong> · Điều hướng đã lưu: <strong>{formatEnumDisplay(null, latestResult.ket_qua_dieu_huong)}</strong>
         </p>
+        {latestResult.co_nguy_co_phan_ve && (
+          <div className="confirm-actions-row" style={{ marginTop: '0.5rem' }}>
+            <a className="button-link danger" href={`tel:${EMERGENCY_PHONE}`}>
+              Gọi cấp cứu {EMERGENCY_PHONE} ngay
+            </a>
+            <span>Hoặc đến khoa Cấp cứu gần nhất ngay lập tức.</span>
+          </div>
+        )}
         {latestResult.ket_qua_dieu_huong === 'CHUYEN_BUOC_1' && <Link to="/portal/consultations/new">Tiếp tục gửi khai báo và ảnh vết thương</Link>}
       </div>
     )}
@@ -145,6 +154,14 @@ export function PatientScreeningPage() {
 
         {hasDanger && <fieldset className="danger-fieldset">
           <legend>Xác nhận liên hệ cấp cứu (khi có dấu hiệu cảnh báo)</legend>
+          <div role="alert" className="emr-alert emr-alert--danger" style={{ marginBottom: '0.65rem' }}>
+            <p style={{ margin: '0 0 0.45rem' }}>
+              <strong>⚠ CẢNH BÁO PHẢN VỆ KHẨN CẤP:</strong> Bạn có dấu hiệu nguy hiểm cần được xử trí y tế ngay lập tức.
+            </p>
+            <a className="button-link danger" href={`tel:${EMERGENCY_PHONE}`}>
+              Gọi cấp cứu {EMERGENCY_PHONE} ngay
+            </a>
+          </div>
           <label htmlFor={`${id}-confirm-call`}>Bạn có xác nhận muốn gọi hỗ trợ cấp cứu không?
             <select
               id={`${id}-confirm-call`}
@@ -195,9 +212,12 @@ export function PatientScreeningPage() {
                 required
                 value={phoneInput}
                 onChange={(event) => setPhoneInput(event.target.value)}
-                placeholder="Nhập số điện thoại bạn đã gọi"
+                placeholder={`VD: ${EMERGENCY_PHONE} hoặc số cơ sở cấp cứu đã gọi`}
               />
             </label>
+            <button type="button" className="secondary" onClick={() => setPhoneInput(EMERGENCY_PHONE)}>
+              Điền nhanh {EMERGENCY_PHONE}
+            </button>
             <p>Thời điểm ghi nhận thao tác: {pressedAt}</p>
           </>}
         </fieldset>}

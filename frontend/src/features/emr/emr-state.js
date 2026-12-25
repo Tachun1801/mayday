@@ -1,4 +1,5 @@
 import { editorFields } from '../medical-records/editor-fields.js'
+import { inputValue } from '../medical-records/clinical-form.js'
 import {
   ACUTE_DIAGNOSIS_KEYS,
   CINDU_FLAG_KEYS,
@@ -65,8 +66,8 @@ function pickTableFields(table, source) {
       out[key] = Boolean(val)
     } else if (rule.type === 'integer') {
       out[key] = Number.isInteger(val) ? String(val) : String(val ?? '')
-    } else if (rule.type === 'interval' && typeof val === 'object') {
-      out[key] = ''
+    } else if (rule.type === 'interval') {
+      out[key] = inputValue(val, rule)
     } else {
       out[key] = String(val)
     }
@@ -836,19 +837,23 @@ export function buildWorkspacePatchPayload(
       const i2 = parseIntOrNull(u.iss7_ngua_dung_thuoc_khong_deu)
       const note = String(u.ghi_chu || '').trim() || null
       const hasUasValue = [h0, i0, h1, i1, h2, i2, note].some((v) => v !== null)
-      if (hasUasValue && JSON.stringify(u) !== JSON.stringify(base.uasAssessment)) {
-        payload.uas_assessment = {
-          du_du_lieu_7_ngay: Boolean(u.du_du_lieu_7_ngay),
-          hss7_san_phu_khong_dung_thuoc: h0,
-          iss7_ngua_khong_dung_thuoc: i0,
-          uas7_tong_khong_dung_thuoc: h0 !== null && i0 !== null ? h0 + i0 : (h0 ?? i0),
-          hss7_san_phu_dung_thuoc_deu: h1,
-          iss7_ngua_dung_thuoc_deu: i1,
-          uas7_tong_dung_thuoc_deu: h1 !== null && i1 !== null ? h1 + i1 : (h1 ?? i1),
-          hss7_san_phu_dung_thuoc_khong_deu: h2,
-          iss7_ngua_dung_thuoc_khong_deu: i2,
-          uas7_tong_dung_thuoc_khong_deu: h2 !== null && i2 !== null ? h2 + i2 : (h2 ?? i2),
-          ghi_chu: note,
+      if (JSON.stringify(u) !== JSON.stringify(base.uasAssessment)) {
+        if (hasUasValue) {
+          payload.uas_assessment = {
+            du_du_lieu_7_ngay: Boolean(u.du_du_lieu_7_ngay),
+            hss7_san_phu_khong_dung_thuoc: h0,
+            iss7_ngua_khong_dung_thuoc: i0,
+            uas7_tong_khong_dung_thuoc: h0 !== null && i0 !== null ? h0 + i0 : (h0 ?? i0),
+            hss7_san_phu_dung_thuoc_deu: h1,
+            iss7_ngua_dung_thuoc_deu: i1,
+            uas7_tong_dung_thuoc_deu: h1 !== null && i1 !== null ? h1 + i1 : (h1 ?? i1),
+            hss7_san_phu_dung_thuoc_khong_deu: h2,
+            iss7_ngua_dung_thuoc_khong_deu: i2,
+            uas7_tong_dung_thuoc_khong_deu: h2 !== null && i2 !== null ? h2 + i2 : (h2 ?? i2),
+            ghi_chu: note,
+          }
+        } else if (base.uasAssessment?.existed) {
+          payload.uas_assessment = null
         }
       }
 
@@ -858,12 +863,16 @@ export function buildWorkspacePatchPayload(
       const aect = parseIntOrNull(p.aect_diem)
       const dlqi = parseIntOrNull(p.dlqi_diem)
       const cuq = String(p.cu_q2ol_diem || '').trim() || null
-      if ([uct, aect, dlqi, cuq].some((v) => v !== null) && JSON.stringify(p) !== JSON.stringify(base.proms)) {
-        payload.proms = {
-          uct_diem: uct,
-          aect_diem: aect,
-          dlqi_diem: dlqi,
-          cu_q2ol_diem: cuq,
+      if (JSON.stringify(p) !== JSON.stringify(base.proms)) {
+        if ([uct, aect, dlqi, cuq].some((v) => v !== null)) {
+          payload.proms = {
+            uct_diem: uct,
+            aect_diem: aect,
+            dlqi_diem: dlqi,
+            cu_q2ol_diem: cuq,
+          }
+        } else if (base.proms?.existed) {
+          payload.proms = null
         }
       }
 
@@ -1165,6 +1174,50 @@ export function removeSessionDraft(accountId, recordId, explicitStorage = null) 
   } catch {
     // Ignore storage removal errors
   }
+}
+
+export function mergeRestoredSessionDraft(freshHydrated, cachedDraft) {
+  if (!freshHydrated) return null
+  if (!cachedDraft || typeof cachedDraft !== 'object') return freshHydrated
+  return {
+    ...freshHydrated,
+    patient: cachedDraft.patient ? { ...freshHydrated.patient, person: { ...freshHydrated.patient?.person, ...cachedDraft.patient.person }, patient: { ...freshHydrated.patient?.patient, ...cachedDraft.patient.patient } } : freshHydrated.patient,
+    record: {
+      ...freshHydrated.record,
+      common: { ...freshHydrated.record?.common, ...(cachedDraft.record?.common || {}) },
+      detail: { ...freshHydrated.record?.detail, ...(cachedDraft.record?.detail || {}) },
+    },
+    visit: {
+      ...freshHydrated.visit,
+      common: { ...freshHydrated.visit?.common, ...(cachedDraft.visit?.common || {}) },
+      detail: { ...freshHydrated.visit?.detail, ...(cachedDraft.visit?.detail || {}) },
+    },
+    history: cachedDraft.history ? { ...freshHydrated.history, ...cachedDraft.history } : freshHydrated.history,
+    vitals: cachedDraft.vitals ? { ...freshHydrated.vitals, ...cachedDraft.vitals } : freshHydrated.vitals,
+    lesionMatrix: cachedDraft.lesionMatrix || freshHydrated.lesionMatrix,
+    acuteLesion: cachedDraft.acuteLesion ? { ...freshHydrated.acuteLesion, ...cachedDraft.acuteLesion } : freshHydrated.acuteLesion,
+    uasAssessment: cachedDraft.uasAssessment ? { ...freshHydrated.uasAssessment, ...cachedDraft.uasAssessment, existed: freshHydrated.uasAssessment?.existed } : freshHydrated.uasAssessment,
+    proms: cachedDraft.proms ? { ...freshHydrated.proms, ...cachedDraft.proms, existed: freshHydrated.proms?.existed } : freshHydrated.proms,
+    provocation: cachedDraft.provocation ? { ...freshHydrated.provocation, ...cachedDraft.provocation, existed: freshHydrated.provocation?.existed } : freshHydrated.provocation,
+    labResult: cachedDraft.labResult ? {
+      ...freshHydrated.labResult,
+      ...cachedDraft.labResult,
+      existed: freshHydrated.labResult?.existed,
+      readonlyComputed: freshHydrated.labResult?.readonlyComputed,
+    } : freshHydrated.labResult,
+    formAnswers: cachedDraft.formAnswers ? {
+      ...freshHydrated.formAnswers,
+      answers: { ...(freshHydrated.formAnswers?.answers || {}), ...(cachedDraft.formAnswers?.answers || {}) },
+    } : freshHydrated.formAnswers,
+    baseline: freshHydrated.baseline,
+  }
+}
+
+export function commitDraftBaseline(currentDraft) {
+  if (!currentDraft) return currentDraft
+  const nextBase = deepClone(currentDraft)
+  delete nextBase.baseline
+  return { ...currentDraft, baseline: nextBase }
 }
 
 export function computePendingLabColumnBadges(labRequests = [], labCatalog = []) {

@@ -65,10 +65,19 @@ function readConfig(env = process.env, filePath = resolve(__dirname, '../../.env
   if (!/^\d{1,3}$/.test(retainText) || Number(retainText) < 1 || Number(retainText) > 365) throw new Error('SESSION_CLEANUP_RETAIN_DAYS must be an integer between 1 and 365');
   const proxyText = values.TRUST_PROXY_HOPS || '0';
   if (!/^[0-8]$/.test(proxyText)) throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 8');
+  const webSessionCookieSecure = (values.WEB_SESSION_COOKIE_SECURE || 'auto').trim().toLowerCase();
+  if (!['auto', 'true', 'false'].includes(webSessionCookieSecure) || (nodeEnv === 'production' && webSessionCookieSecure === 'false')) {
+    throw new Error('WEB_SESSION_COOKIE_SECURE must be auto, true or false (false is disallowed in production)');
+  }
+  const graceText = values.REFRESH_REUSE_GRACE_SECONDS == null || values.REFRESH_REUSE_GRACE_SECONDS === '' ? '0' : String(values.REFRESH_REUSE_GRACE_SECONDS).trim();
+  if (!/^\d{1,2}$/.test(graceText) || Number(graceText) > 30) {
+    throw new Error('REFRESH_REUSE_GRACE_SECONDS must be an integer between 0 and 30');
+  }
   return Object.freeze({
     nodeEnv, host: values.HOST || (nodeEnv === 'production' ? '0.0.0.0' : '127.0.0.1'),
     port: Number(portText), databaseEnabled, databaseWriteEnabled, databaseUrl, corsOrigins,
     sessionCleanupIntervalMinutes: Number(cleanupText), sessionCleanupRetainDays: Number(retainText), trustProxyHops: Number(proxyText),
+    webSessionCookieSecure, refreshReuseGraceSeconds: Number(graceText),
   });
 }
 

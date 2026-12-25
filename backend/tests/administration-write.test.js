@@ -122,3 +122,146 @@ test('Task 5: staff-only createStaff rejects patientRoleId when allowPatientCrea
   );
   assert.equal(calls.some((c) => c.sql.startsWith('INSERT') || c.sql.startsWith('UPDATE')), false);
 });
+
+test('S1-07: roleHasOtherScope ignores patient-only accounts (JOIN nhanvien) and admin role can manage shared multi-branch roles under grantable()', async () => {
+  const { createAdministrationWriteRepository } = require('../src/modules/administration/administration-write.repository');
+  const sqlSeen = [];
+  const repo = createAdministrationWriteRepository({
+    async query(sql, values) {
+      sqlSeen.push({ sql, values });
+      return { rows: [{ outside_scope: false }] };
+    },
+  });
+  assert.equal(await repo.roleHasOtherScope('4', '9'), false);
+  assert.doesNotMatch(sqlSeen[0].sql, /LEFT\s+JOIN\s+public\.nhanvien/i);
+  assert.match(sqlSeen[0].sql, /JOIN\s+public\.nhanvien/i);
+
+  // Admin actor managing a shared multi-branch role (#2 or #4) succeeds when grantable(), while non-admin fails and self-role still fails
+  const makePool = (actorRoleName, { outside = true, targetPerms = ['manage_clinical'] } = {}) => {
+    const queries = [];
+    const client = {
+      async query(sql, values) {
+        queries.push({ sql, values });
+        if (sql.includes('FOR SHARE OF a, nv')) {
+          assert.match(sql, /ten_vai_tro\s+AS\s+role_name/i);
+          return { rows: [{ account_id: '1', person_id: '2', role_id: '1', branch_id: '9', role_name: actorRoleName }] };
+        }
+        if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
+        if (sql.startsWith('SELECT q.ma_quyen_han')) {
+          const list = values[0] === '1' ? ['manage_users', 'manage_clinical'] : targetPerms;
+          return { rows: list.map((name, i) => ({ id: String(i + 10), name })) };
+        }
+        if (sql.includes('AS outside_scope')) return { rows: [{ outside_scope: outside }] };
+        if (sql.startsWith('SELECT ma_quyen_han')) return { rows: [{ id: '10', name: 'manage_clinical' }] };
+        return { rows: [], rowCount: 1 };
+      },
+      release() {},
+    };
+    return { queries, pool: { async connect() { return client; } } };
+  };
+
+  const adminActor = { account_id: '1', staff_id: '2', role_id: '1', role_name: 'admin', permissions: ['manage_users', 'manage_clinical'] };
+  const adminDb = makePool('admin', { outside: true });
+  const adminSvc = createAdministrationWriteService(adminDb.pool, { hashPassword: async () => '$2b$12$synthetic' });
+  assert.deepEqual(await adminSvc.replacePermissions(adminActor, '4', { permission_ids: ['10'] }), { role_id: '4' });
+  assert.deepEqual(await adminSvc.updateRoleSessionPolicy(adminActor, '4', { refresh_ttl_days: 7, absolute_ttl_days: 30 }), { role_id: '4', refresh_ttl_days: 7, absolute_ttl_days: 30 });
+  // Admin still cannot edit own role or escalate beyond held permissions
+  await assert.rejects(adminSvc.replacePermissions(adminActor, '1', { permission_ids: ['10'] }), { status: 403 });
+  const escalationDb = makePool('admin', { outside: true, targetPerms: ['unheld'] });
+  const escalationSvc = createAdministrationWriteService(escalationDb.pool, { hashPassword: async () => '$2b$12$synthetic' });
+  await assert.rejects(escalationSvc.updateRoleSessionPolicy(adminActor, '2', { refresh_ttl_days: 7, absolute_ttl_days: 30 }), { status: 403 });
+
+  // Non-admin role still blocked on outside_scope
+  const nonAdminDb = makePool('branch_manager', { outside: true });
+  const nonAdminSvc = createAdministrationWriteService(nonAdminDb.pool, { hashPassword: async () => '$2b$12$synthetic' });
+  await assert.rejects(nonAdminSvc.replacePermissions(adminActor, '4', { permission_ids: ['10'] }), { status: 403 });
+});
+
+test('S2-03: global admin (role_name === admin) can create, assign, update, and delete staff in another branch while non-admin remains own-branch scoped', async () => {
+  const makeBranchPool = (actorRoleName) => {
+    const queries = [];
+    const client = {
+      async query(sql, values) {
+        queries.push({ sql, values });
+        if (sql.includes('FOR SHARE OF a, nv')) {
+          return { rows: [{ account_id: '1', person_id: '2', role_id: '1', branch_id: '9', role_name: actorRoleName }] };
+        }
+        if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
+        if (sql.startsWith('SELECT q.ma_quyen_han')) {
+          const list = values[0] === '1' ? ['manage_users', 'manage_clinical'] : ['manage_clinical'];
+          return { rows: list.map((name, i) => ({ id: String(i + 10), name })) };
+        }
+        if (sql.includes('FROM public.khoaphong')) return { rows: [{ id: values[0] }] };
+        if (sql.includes('INSERT INTO public.nguoi')) return { rows: [{ id: '55' }] };
+        if (sql.includes('INSERT INTO public.taikhoan')) return { rows: [{ account_id: '66' }] };
+        if (sql.includes('FOR UPDATE OF a')) {
+          if (actorRoleName !== 'admin' && values[1] === '9') return { rows: [] };
+          return { rows: [{ account_id: values[0], person_id: '55', role_id: '2', is_patient: false, branch_id: '12' }] };
+        }
+        return { rows: [], rowCount: 1 };
+      },
+      release() {},
+    };
+    return { queries, pool: { async connect() { return client; } } };
+  };
+
+  const adminPrincipal = { account_id: '1', staff_id: '2', role_id: '1', branch_id: '9', role_name: 'admin', permissions: ['manage_users', 'manage_clinical'] };
+  const adminDb = makeBranchPool('admin');
+  const adminSvc = createAdministrationWriteService(adminDb.pool, { hashPassword: async () => '$2b$12$synthetic' });
+  const created = await adminSvc.createStaff(adminPrincipal, {
+    full_name: 'Dr Branch 12', username: 'dr_b12', password: 'valid-password-123', phone: '0912345678', role_id: '2', branch_id: '12',
+  });
+  assert.equal(created.account_id, '66');
+  const nvInsert = adminDb.queries.find((q) => q.sql.includes('INSERT INTO public.nhanvien'));
+  assert.deepEqual(nvInsert.values, ['55', '12']);
+
+  const assigned = await adminSvc.assignStaff(adminPrincipal, '66', { branch_id: '12', department_id: '30', room_id: null });
+  assert.deepEqual(assigned, { user_id: '66', branch_id: '12', department_id: '30', room_id: null });
+
+  assert.deepEqual(await adminSvc.updateAccount(adminPrincipal, '66', { full_name: 'Dr Branch 12 Updated' }), { account_id: '66' });
+  assert.deepEqual(await adminSvc.deleteAccount(adminPrincipal, '66'), {});
+
+  // Non-admin still rejected on cross-branch create/assign
+  const mgrPrincipal = { account_id: '1', staff_id: '2', role_id: '1', branch_id: '9', role_name: 'branch_manager', permissions: ['manage_users', 'manage_clinical'] };
+  const mgrDb = makeBranchPool('branch_manager');
+  const mgrSvc = createAdministrationWriteService(mgrDb.pool, { hashPassword: async () => '$2b$12$synthetic' });
+  await assert.rejects(mgrSvc.createStaff(mgrPrincipal, {
+    full_name: 'Dr Branch 12', username: 'dr_b12', password: 'valid-password-123', phone: '0912345678', role_id: '2', branch_id: '12',
+  }), { status: 403 });
+  await assert.rejects(mgrSvc.assignStaff(mgrPrincipal, '66', { branch_id: '12', department_id: '30', room_id: null }), { status: 403 });
+});
+
+test('S2-04: role name benh_nhan is detected as patient role even when patientRoleId env is null', async () => {
+  const queries = [];
+  const client = {
+    async query(sql, values) {
+      queries.push({ sql, values });
+      if (sql.includes('FOR SHARE OF a, nv')) {
+        return { rows: [{ account_id: '1', person_id: '2', role_id: '1', branch_id: '9', role_name: 'admin' }] };
+      }
+      if (sql.startsWith('SELECT ma_vai_tro')) {
+        return { rows: [{ id: values[0], name: values[0] === '4' ? 'benh_nhan' : 'bac_si' }] };
+      }
+      if (sql.startsWith('SELECT q.ma_quyen_han')) {
+        return { rows: [{ id: '1', name: 'manage_users' }] };
+      }
+      if (sql.includes('INSERT INTO public.nguoi')) return { rows: [{ id: '88' }] };
+      if (sql.includes('INSERT INTO public.taikhoan')) return { rows: [{ account_id: '99' }] };
+      return { rows: [], rowCount: 1 };
+    },
+    release() {},
+  };
+  const pool = { async connect() { return client; } };
+  const adminPrincipal = { account_id: '1', staff_id: '2', role_id: '1', branch_id: '9', role_name: 'admin', permissions: ['manage_users'] };
+  const staffOnlySvc = createAdministrationWriteService(pool, { hashPassword: async () => '$2b$12$synthetic', patientRoleId: null, allowPatientCreate: false });
+  await assert.rejects(staffOnlySvc.createStaff(adminPrincipal, {
+    full_name: 'BN 1', username: '0912345678', password: 'valid-password-123', phone: '0912345678', role_id: '4',
+  }), { status: 400, code: '2003' });
+
+  const sheetSvc = createAdministrationWriteService(pool, { hashPassword: async () => '$2b$12$synthetic', patientRoleId: null, allowPatientCreate: true });
+  await sheetSvc.createStaff(adminPrincipal, {
+    full_name: 'BN 1', username: '0912345678', password: 'valid-password-123', phone: '0912345678', role_id: '4',
+  });
+  assert.ok(queries.some((q) => q.sql.includes('INSERT INTO public.benhnhan')));
+  assert.ok(!queries.some((q) => q.sql.includes('INSERT INTO public.nhanvien')));
+});

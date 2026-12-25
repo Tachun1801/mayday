@@ -128,7 +128,7 @@ test('createCycle locks benhnhan (FOR NO KEY UPDATE) before hosobenhan (FOR UPDA
 
 test('createCycle rejects non-patient, invalid/backdated/future dates and mass assignment before SQL', async () => {
   const staffOnly = cycleFixture();
-  await assert.rejects(staffOnly.service.create({ staff_id: '7' }, '21', { ngay_bat_dau: '2026-11-30' }), (e) => e.status === 403 && e.code === '3101');
+  await assert.rejects(staffOnly.service.create({ staff_id: '7', role_name: 'bac_si' }, '21', { ngay_bat_dau: '2026-11-30' }), (e) => e.status === 403 && e.code === '3101');
   assert.equal(staffOnly.calls.length, 0);
 
   for (const body of [
@@ -268,7 +268,7 @@ test('updatePatient locks benhnhan (FOR NO KEY UPDATE) before hosobenhan (FOR UP
     release() { calls.push({ sql: 'release' }); },
   };
   const service = createClinicalWriteService({ async connect() { return client; } });
-  const result = await service.updatePatient({ staff_id: '7' }, '11', { patient: { ma_his: 'HIS-01' } });
+  const result = await service.updatePatient({ staff_id: '7', role_name: 'bac_si' }, '11', { patient: { ma_his: 'HIS-01' } });
   assert.deepEqual(result, { patient_id: '11' });
   const pIdx = calls.findIndex(({ sql }) => sql.includes('FOR NO KEY UPDATE OF p'));
   const hIdx = calls.findIndex(({ sql }) => sql.includes('FOR UPDATE OF h'));
@@ -428,7 +428,7 @@ test('N01 mock concurrency: record completion serializes with createCycle on FOR
   const workflow = createRecordWorkflowService(pool);
   const cycleService = createUasCycleService({ pool, today: () => '2026-11-30' });
   const [completeRes, cycleRes] = await Promise.allSettled([
-    workflow({ staff_id: '7' }, '21', { status: 'completed' }),
+    workflow({ staff_id: '7', role_name: 'bac_si' }, '21', { status: 'completed' }),
     cycleService.create({ patient_id: '11' }, '21', { ngay_bat_dau: '2026-11-30' }),
   ]);
   assert.equal(completeRes.status, 'fulfilled');

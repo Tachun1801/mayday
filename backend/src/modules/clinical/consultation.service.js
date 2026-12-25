@@ -78,7 +78,7 @@ function createConsultationService(ports) {
       assertTreatingDoctorRole(principal);
       const recordId = identifier(id);
       const { visit } = validateAcceptConsultation(body);
-      return uow.run(async ({ records, staff, visits }) => {
+      return uow.run(async ({ records, staff, visits, notifications }) => {
         const record = await records.lockUnassigned(recordId);
         if (!record) throw new HttpError(404, '4001', 'Medical record not found');
         if (!['CAP', 'MAN', 'TUY_CHINH'].includes(record.kind)) throw new Error('Invalid persisted consultation record type');
@@ -98,11 +98,21 @@ function createConsultationService(ports) {
           date: visit.ngay_kham,
           roomId: visit.ma_phong_kham,
         });
+        if (records.markInProgress) {
+          await records.markInProgress(record.id);
+        }
+        if (notifications?.publishAccepted) {
+          await notifications.publishAccepted({
+            patientId: record.patientId,
+            recordId: record.id,
+            staffId,
+          });
+        }
         return toAcceptedConsultationDto({
           patientId: record.patientId,
           recordId: record.id,
           visitId: createdVisit.visitId,
-          status: record.status,
+          status: 'in_progress',
         });
       });
     },

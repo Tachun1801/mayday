@@ -121,7 +121,7 @@ function makePool({
 
 test('N03a PROMs validates score bounds, enforces MAN assigned visit and locks record -> visit before INSERT', async () => {
   const db = makePool();
-  const created = await db.service.addProms({ staff_id: '7' }, '21', '55', {
+  const created = await db.service.addProms({ staff_id: '7', role_name: 'bac_si' }, '21', '55', {
     uct_diem: 12,
     aect_diem: 0,
     dlqi_diem: 30,
@@ -147,16 +147,16 @@ test('N03a PROMs validates score bounds, enforces MAN assigned visit and locks r
     { uct_diem: 10, ma_phien_kham_man: '99' },
   ]) {
     const check = makePool();
-    await assert.rejects(check.service.addProms({ staff_id: '7' }, '21', '55', bad), (e) => e.status === 400 && e.code === '2003');
+    await assert.rejects(check.service.addProms({ staff_id: '7', role_name: 'bac_si' }, '21', '55', bad), (e) => e.status === 400 && e.code === '2003');
     assert.equal(check.calls.length, 0);
   }
 
   // Scope / type / state checks
   await assert.rejects(makePool().service.addProms({ patient_id: '11' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 403 && e.code === '3101');
-  await assert.rejects(makePool({ recordType: 'CAP' }).service.addProms({ staff_id: '7' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 400 && e.code === '2003');
-  await assert.rejects(makePool({ assigned: false }).service.addProms({ staff_id: '7' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 404 && e.code === '4001');
-  await assert.rejects(makePool({ ownVisit: false }).service.addProms({ staff_id: '7' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 404 && e.code === '4001');
-  await assert.rejects(makePool({ recordStatus: 'completed' }).service.addProms({ staff_id: '7' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 409 && e.code === '4003');
+  await assert.rejects(makePool({ recordType: 'CAP' }).service.addProms({ staff_id: '7', role_name: 'bac_si' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 400 && e.code === '2003');
+  await assert.rejects(makePool({ assigned: false }).service.addProms({ staff_id: '7', role_name: 'bac_si' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 404 && e.code === '4001');
+  await assert.rejects(makePool({ ownVisit: false }).service.addProms({ staff_id: '7', role_name: 'bac_si' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 404 && e.code === '4001');
+  await assert.rejects(makePool({ recordStatus: 'completed' }).service.addProms({ staff_id: '7', role_name: 'bac_si' }, '21', '55', { uct_diem: 10 }), (e) => e.status === 409 && e.code === '4003');
 });
 
 test('N03b daily AAS enforces co_dot_sung_phu invariant, today-only VN, patient ownership and unique 409/2003', async () => {
@@ -194,7 +194,7 @@ test('N03b daily AAS enforces co_dot_sung_phu invariant, today-only VN, patient 
     assert.equal(check.calls.length, 0);
   }
 
-  await assert.rejects(makePool().service.recordDailyAas({ staff_id: '7' }, { ma_ho_so_man: '21', ngay_theo_doi: '2026-11-30', co_dot_sung_phu: false }), (e) => e.status === 403 && e.code === '3101');
+  await assert.rejects(makePool().service.recordDailyAas({ staff_id: '7', role_name: 'bac_si' }, { ma_ho_so_man: '21', ngay_theo_doi: '2026-11-30', co_dot_sung_phu: false }), (e) => e.status === 403 && e.code === '3101');
   await assert.rejects(makePool({ patientRecordFound: false }).service.recordDailyAas({ patient_id: '11' }, { ma_ho_so_man: '21', ngay_theo_doi: '2026-11-30', co_dot_sung_phu: false }), (e) => e.status === 404 && e.code === '4001');
   await assert.rejects(makePool({ recordStatus: 'completed' }).service.recordDailyAas({ patient_id: '11' }, { ma_ho_so_man: '21', ngay_theo_doi: '2026-11-30', co_dot_sung_phu: false }), (e) => e.status === 409 && e.code === '4003');
   await assert.rejects(makePool({ insertError: '23505' }).service.recordDailyAas({ patient_id: '11' }, { ma_ho_so_man: '21', ngay_theo_doi: '2026-11-30', co_dot_sung_phu: false }), (e) => e.status === 409 && e.code === '2003');
@@ -202,7 +202,7 @@ test('N03b daily AAS enforces co_dot_sung_phu invariant, today-only VN, patient 
 
 test('N03c provocation tests look up la_can_nguyen_khac from DB, validate thresholds/units and roll back atomically', async () => {
   const db = makePool();
-  const created = await db.service.addProvocationTest({ staff_id: '7' }, '21', '55', {
+  const created = await db.service.addProvocationTest({ staff_id: '7', role_name: 'bac_si' }, '21', '55', {
     ngung_khang_histamine: true,
     thoi_gian_ngung_histamine: '3.00',
     ngung_corticoid: false,
@@ -219,10 +219,10 @@ test('N03c provocation tests look up la_can_nguyen_khac from DB, validate thresh
   assert.equal(db.calls.at(-2).sql, 'COMMIT');
 
   // Cannot spoof or mismatch can_nguyen_khac_ten with DB's la_can_nguyen_khac
-  await assert.rejects(makePool().service.addProvocationTest({ staff_id: '7' }, '21', '55', {
+  await assert.rejects(makePool().service.addProvocationTest({ staff_id: '7', role_name: 'bac_si' }, '21', '55', {
     items: [{ loai_nghiem_phap: '1', can_nguyen_khac_ten: 'Should be null' }],
   }), (e) => e.status === 400 && e.code === '2003');
-  await assert.rejects(makePool().service.addProvocationTest({ staff_id: '7' }, '21', '55', {
+  await assert.rejects(makePool().service.addProvocationTest({ staff_id: '7', role_name: 'bac_si' }, '21', '55', {
     items: [{ loai_nghiem_phap: '2' }],
   }), (e) => e.status === 400 && e.code === '2003');
 
@@ -236,13 +236,13 @@ test('N03c provocation tests look up la_can_nguyen_khac from DB, validate thresh
     { items: [] },
   ]) {
     const check = makePool();
-    await assert.rejects(check.service.addProvocationTest({ staff_id: '7' }, '21', '55', bad), (e) => e.status === 400 && e.code === '2003');
+    await assert.rejects(check.service.addProvocationTest({ staff_id: '7', role_name: 'bac_si' }, '21', '55', bad), (e) => e.status === 400 && e.code === '2003');
     assert.equal(check.calls.length, 0);
   }
 
   // Partial failure in child item rolls back header session
   const partialFail = makePool({ failItemAt: 1 });
-  await assert.rejects(partialFail.service.addProvocationTest({ staff_id: '7' }, '21', '55', {
+  await assert.rejects(partialFail.service.addProvocationTest({ staff_id: '7', role_name: 'bac_si' }, '21', '55', {
     items: [
       { loai_nghiem_phap: '1', ket_qua: 'Am tinh' },
       { loai_nghiem_phap: '2', ket_qua: 'Am tinh', can_nguyen_khac_ten: 'Khac' },
@@ -251,7 +251,7 @@ test('N03c provocation tests look up la_can_nguyen_khac from DB, validate thresh
   assert.equal(partialFail.calls.at(-2).sql, 'ROLLBACK');
 
   // 1:1 unique visit violation maps to 409/2003
-  await assert.rejects(makePool({ insertError: '23505' }).service.addProvocationTest({ staff_id: '7' }, '21', '55', {
+  await assert.rejects(makePool({ insertError: '23505' }).service.addProvocationTest({ staff_id: '7', role_name: 'bac_si' }, '21', '55', {
     items: [{ loai_nghiem_phap: '1' }],
   }), (e) => e.status === 409 && e.code === '2003');
 });
@@ -296,10 +296,10 @@ test('N03d red-flag screening enforces CHECK rules, patient-only scope and rejec
     assert.equal(check.calls.length, 0);
   }
 
-  await assert.rejects(makePool().service.createRedFlagScreening({ staff_id: '7' }, {
+  await assert.rejects(makePool().service.createRedFlagScreening({ staff_id: '7', role_name: 'bac_si' }, {
     co_kho_tho_kho_khe_nghen_hong: false, co_chong_mat_tuc_nguc_sap_ngat: false, co_sung_moi_luoi_co_hong: false, co_dau_bung_non_lien_tuc: false, xac_nhan_muon_goi_cap_cuu: null,
   }), (e) => e.status === 403 && e.code === '3101');
-  await assert.rejects(makePool().service.listOwnRedFlagScreenings({ staff_id: '7' }, { page: 1, limit: 20, offset: 0 }), (e) => e.status === 403 && e.code === '3101');
+  await assert.rejects(makePool().service.listOwnRedFlagScreenings({ staff_id: '7', role_name: 'bac_si' }, { page: 1, limit: 20, offset: 0 }), (e) => e.status === 403 && e.code === '3101');
   await assert.rejects(makePool({ insertError: '23505' }).service.createRedFlagScreening({ patient_id: '11' }, {
     ma_phien_ung_dung: '11111111-1111-4111-8111-111111111111',
     co_kho_tho_kho_khe_nghen_hong: false, co_chong_mat_tuc_nguc_sap_ngat: false, co_sung_moi_luoi_co_hong: false, co_dau_bung_non_lien_tuc: false, xac_nhan_muon_goi_cap_cuu: null,
@@ -313,7 +313,7 @@ test('N03d red-flag screening enforces CHECK rules, patient-only scope and rejec
 test('N03 HTTP routes mount endpoints under expected capability guards and return 200/201 envelopes', async (t) => {
   const db = makePool();
   const seenActions = [];
-  let principal = { staff_id: '7' };
+  let principal = { staff_id: '7', role_name: 'bac_si' };
   const app = express();
   app.use(express.json());
   app.use('/api/v1', createClinicalRouter({
@@ -360,4 +360,55 @@ test('N03 HTTP routes mount endpoints under expected capability guards and retur
   assert.equal((await fetch(`${base}/red-flag-screenings/me`)).status, 200);
 
   assert.deepEqual(seenActions, ['catalogs.read', 'records.write', 'records.write', 'uas.write', 'records.write', 'records.read']);
+});
+
+test('S3-#16: chronic-scales rejects thoi_diem_xuat_hien when co_dot_sung_phu=false, rejects -0 decimal, enforces UAS7=HSS7+ISS7, and makes screening retry idempotent', async () => {
+  const {
+    validateDailyAasInput,
+    validatePromsInput,
+    validateUasAssessmentInput,
+  } = require('../src/modules/clinical/chronic-scales.validation');
+  assert.throws(
+    () => validateDailyAasInput({ ma_ho_so_man: '21', ngay_theo_doi: '2026-12-25', co_dot_sung_phu: false, thoi_diem_xuat_hien: '08:00' }, '2026-12-25'),
+    (e) => e.status === 400 && e.code === '2003',
+  );
+  assert.throws(() => validatePromsInput({ cu_q2ol_diem: '-0.00' }), (e) => e.status === 400 && e.code === '2003');
+  assert.throws(
+    () => validateUasAssessmentInput({ hss7_san_phu_khong_dung_thuoc: 10, iss7_ngua_khong_dung_thuoc: 5, uas7_tong_khong_dung_thuoc: 20 }),
+    (e) => e.status === 400 && e.code === '2003',
+  );
+
+  // Idempotent red-flag screening retry on duplicate ma_phien_ung_dung
+  const existingRow = {
+    id: '99',
+    ma_phien_ung_dung: '11111111-1111-4111-8111-111111111111',
+    phien_ban_bo_cau_hoi: 'APP_GD1_V1',
+    co_nguy_co_phan_ve: false,
+    ket_qua_dieu_huong: 'CHUYEN_BUOC_1',
+    thoi_diem_hoan_tat: '2026-12-25T00:00:00Z',
+  };
+  const { createChronicScalesService } = require('../src/modules/clinical/chronic-scales.service');
+  const client = {
+    async query(sql) {
+      if (sql.includes('INSERT INTO public.sanglocbaodongdo')) {
+        assert.match(sql, /ON CONFLICT \(ma_phien_ung_dung\) DO NOTHING/i);
+        return { rows: [] };
+      }
+      if (sql.includes('FROM public.sanglocbaodongdo') && sql.includes('ma_phien_ung_dung = $2')) {
+        return { rows: [existingRow] };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const svc = createChronicScalesService({ async connect() { return client; } });
+  const retried = await svc.createRedFlagScreening({ patient_id: '11' }, {
+    ma_phien_ung_dung: '11111111-1111-4111-8111-111111111111',
+    co_kho_tho_kho_khe_nghen_hong: false,
+    co_chong_mat_tuc_nguc_sap_ngat: false,
+    co_sung_moi_luoi_co_hong: false,
+    co_dau_bung_non_lien_tuc: false,
+    xac_nhan_muon_goi_cap_cuu: null,
+  });
+  assert.equal(retried.id, '99');
 });

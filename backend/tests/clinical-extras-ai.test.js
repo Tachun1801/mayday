@@ -73,7 +73,7 @@ test('publishPatientNotification validates 5 seeded category codes, no-ops when 
   };
   const client = { query: run, release() {} };
   const pool = { query: run, async connect() { return client; } };
-  const authenticate = (req, _res, next) => { req.auth = { staff_id: '2', person_id: '2', account_id: '20' }; next(); };
+  const authenticate = (req, _res, next) => { req.auth = { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' }; next(); };
   const authorize = () => (_req, _res, next) => next();
 
   const app = express();
@@ -178,7 +178,7 @@ test('POST /medical-records/:id/visits/:visitId/uas-assessments persists danhgia
   };
   const client = { query: run, release() {} };
   const pool = { query: run, async connect() { return client; } };
-  const authenticate = (req, _res, next) => { req.auth = { staff_id: '2', person_id: '2', account_id: '20' }; next(); };
+  const authenticate = (req, _res, next) => { req.auth = { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' }; next(); };
   const authorize = () => (_req, _res, next) => next();
 
   const app = express();
@@ -233,11 +233,12 @@ test('POST /api/v1/ai/predict/image validates itch_severity (9003), returns 503 
   const unauthRes = await fetch(`${mountedBase}/api/v1/ai/predict/image`, { method: 'POST' });
   assert.deepEqual([unauthRes.status, (await unauthRes.json()).code], [401, pc('3003')]);
 
-  const authenticate = (req, _res, next) => { req.auth = { staff_id: '2', person_id: '2', account_id: '20' }; next(); };
+  const authenticate = (req, _res, next) => { req.auth = { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si', permissions: ['manage_medical_records'] }; next(); };
+  const authorize = () => (_req, _res, next) => next();
 
   // 1) Unconfigured AI service: bad itch_severity -> 400/1004 (9003); valid image -> 503/9999 (9002)
   const unconfiguredApp = express();
-  unconfiguredApp.use('/api/v1/ai', createAiPredictRouter({ aiConfig: null, authenticate }));
+  unconfiguredApp.use('/api/v1/ai', createAiPredictRouter({ aiConfig: null, authenticate, authorize }));
   unconfiguredApp.use(errorHandler);
   const unconfiguredBase = await serve(t, unconfiguredApp);
 
@@ -263,6 +264,7 @@ test('POST /api/v1/ai/predict/image validates itch_severity (9003), returns 503 
   const configuredApp = express();
   configuredApp.use('/api/v1/ai', createAiPredictRouter({
     authenticate,
+    authorize,
     aiConfig: {
       predictUrl: 'https://ai.internal.example/predict',
       timeoutMs: 3000,
@@ -285,6 +287,7 @@ test('POST /api/v1/ai/predict/image validates itch_severity (9003), returns 503 
   const failedUpstreamApp = express();
   failedUpstreamApp.use('/api/v1/ai', createAiPredictRouter({
     authenticate,
+    authorize,
     aiConfig: {
       predictUrl: 'https://ai.internal.example/predict',
       timeoutMs: 1000,
@@ -297,4 +300,67 @@ test('POST /api/v1/ai/predict/image validates itch_severity (9003), returns 503 
   failFd.append('image', new Blob([PNG], { type: 'image/png' }), 'lesion.png');
   const failRes = await fetch(`${failBase}/api/v1/ai/predict/image`, { method: 'POST', body: failFd });
   assert.deepEqual([failRes.status, (await failRes.json()).code], [502, pc('9001')]);
+
+  // S2-21: AI proxy sets redirect:'error', rejects image/svg+xml and non-JSON text/html, and validates magic bytes
+  const { createAiPredictService } = require('../src/modules/integrations/ai-predict.service');
+  let capturedInit = null;
+  const svgSvc = createAiPredictService({
+    predictUrl: 'https://ai.internal.example/predict',
+    fetchImpl: async (_url, init) => {
+      capturedInit = init;
+      return new Response('<svg onload="alert(1)"/>', { status: 200, headers: { 'content-type': 'image/svg+xml' } });
+    },
+  });
+  await assert.rejects(() => svgSvc.predictImage({}, { buffer: PNG, mimetype: 'image/png' }), { status: 502, code: '9001' });
+  assert.equal(capturedInit.redirect, 'error');
+
+  const fakePngSvc = createAiPredictService({
+    predictUrl: 'https://ai.internal.example/predict',
+    fetchImpl: async () => new Response('not-a-real-png', { status: 200, headers: { 'content-type': 'image/png' } }),
+  });
+  await assert.rejects(() => fakePngSvc.predictImage({}, { buffer: PNG, mimetype: 'image/png' }), { status: 502, code: '9001' });
+
+  const htmlSvc = createAiPredictService({
+    predictUrl: 'https://ai.internal.example/predict',
+    fetchImpl: async () => new Response('<html>oops</html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+  });
+  await assert.rejects(() => htmlSvc.predictImage({}, { buffer: PNG, mimetype: 'image/png' }), { status: 502, code: '9001' });
+});
+
+test('S1-12: POST /api/v1/ai/predict/image requires authorize (fail-closed) and rejects patients, nurses, admins and unauthorized staff before multipart parsing', async (t) => {
+  const { createAiPredictRouter } = require('../src/modules/integrations/ai-predict.routes');
+  const { DEFAULT_ACTION_PERMISSIONS, isActionAllowed } = require('../src/config/auth');
+
+  // Fail-closed when authorize is omitted
+  assert.throws(() => createAiPredictRouter({ aiConfig: null, authenticate: (_req, _res, next) => next() }), /authorize/);
+
+  const profiles = {
+    patient: { account_id: '30', person_id: '3', patient_id: '3', role_name: 'benh_nhan', permissions: ['manage_medical_records'] },
+    nurse: { account_id: '40', person_id: '4', staff_id: '4', role_name: 'dieu_duong', permissions: ['manage_medical_records'] },
+    admin: { account_id: '10', person_id: '1', staff_id: '1', role_name: 'admin', permissions: ['manage_medical_records', 'manage_users_v2'] },
+    unprivDoctor: { account_id: '21', person_id: '21', staff_id: '21', role_name: 'bac_si', permissions: [] },
+    doctor: { account_id: '20', person_id: '2', staff_id: '2', role_name: 'bac_si', permissions: ['manage_medical_records'] },
+  };
+  const authenticate = (req, _res, next) => { req.auth = profiles[req.get('x-who')]; next(); };
+  const authorize = (action) => (req, _res, next) => {
+    if (!isActionAllowed(req.auth?.permissions, DEFAULT_ACTION_PERMISSIONS[action])) {
+      return next(Object.assign(new Error('Permission denied'), { status: 403, code: '3101', expose: true }));
+    }
+    return next();
+  };
+
+  const app = express();
+  app.use('/api/v1/ai', createAiPredictRouter({ aiConfig: null, authenticate, authorize }));
+  app.use(errorHandler);
+  const base = await serve(t, app);
+
+  // Sending non-multipart requests proves authorization fires BEFORE parsePredictMultipart (403, NOT 415)
+  for (const who of ['patient', 'nurse', 'admin', 'unprivDoctor']) {
+    const res = await fetch(`${base}/api/v1/ai/predict/image`, { method: 'POST', headers: { 'x-who': who } });
+    const body = await res.json();
+    assert.deepEqual([res.status, body.code], [403, pc('3101')], `Caller ${who} must be denied 403/1009`);
+  }
+  // Authorized doctor passes authz and hits multipart validation (415)
+  const docRes = await fetch(`${base}/api/v1/ai/predict/image`, { method: 'POST', headers: { 'x-who': 'doctor' } });
+  assert.equal(docRes.status, 415);
 });

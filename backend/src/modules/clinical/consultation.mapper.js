@@ -43,13 +43,27 @@ function toPatchedConsultationDto(recordId) {
   };
 }
 
+function maskPhone(raw) {
+  if (typeof raw !== 'string') return null;
+  const digits = raw.replace(/\s+/g, '');
+  if (!digits) return null;
+  if (digits.length <= 6) return `${digits.slice(0, 2)}***`;
+  return `${digits.slice(0, 3)}***${digits.slice(-4)}`;
+}
+
 function toQueueItemDto(row) {
+  const masked = maskPhone(row.phone ?? row.so_dien_thoai ?? null);
+  const submittedAt = row.submitted_at instanceof Date
+    ? row.submitted_at.toISOString()
+    : (row.submitted_at ?? null);
   return {
     record_id: String(row.record_id ?? row.ma_ho_so),
     patient_id: String(row.patient_id ?? row.ma_benh_nhan),
     full_name: String(row.full_name ?? row.ho_ten ?? ''),
     loai_benh_an: String(row.loai_benh_an ?? row.kind),
     status: String(row.status ?? row.trang_thai),
+    ...(masked !== null ? { phone_masked: masked } : {}),
+    ...(submittedAt !== null ? { submitted_at: submittedAt } : {}),
   };
 }
 

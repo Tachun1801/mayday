@@ -81,7 +81,7 @@ export function ClassificationAssistant({ patientId = null, onSuggested }) {
                 {sections.map((section) => (
                   <div key={section.ma_phan} style={{ display: 'grid', gap: '0.75rem' }}>
                     {section.tieu_de && <h3>{section.tieu_de}</h3>}
-                    {(section.cau_hoi || []).filter((q) => isQuestionVisible(q, values)).map((q) => {
+                    {(section.cau_hoi || []).filter((q) => isQuestionVisible(q, values, allQuestions)).map((q) => {
                       const fieldId = `${id}-${q.ma_code}`
                       if (q.loai === 'CO_KHONG') {
                         return (

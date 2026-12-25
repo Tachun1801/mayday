@@ -444,6 +444,12 @@ section.login-panel {
   gap: 0.45rem;
 }
 
+.section-jump-bar--tabbed {
+  position: static;
+  top: auto;
+  z-index: auto;
+}
+
 .jump-bar-top {
   display: flex;
   flex-wrap: wrap;

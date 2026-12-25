@@ -14,7 +14,7 @@ async function publishPatientNotification(db, {
   title,
   content = null,
   data = null,
-  appCode = 'WEB_PATIENT',
+  appCode = 'DRMAYDAY_WEB',
 } = {}) {
   if (!NOTIFICATION_TYPES.includes(type)) {
     throw new Error(`Unsupported notification type: ${type}`);
@@ -34,35 +34,61 @@ async function publishPatientNotification(db, {
     `SELECT ma_tai_khoan::text AS id
      FROM public.taikhoan
      WHERE ma_nguoi = $1 AND trang_thai_hoat_dong = true
-     ORDER BY ma_tai_khoan ASC
-     LIMIT 1`,
+     ORDER BY ma_tai_khoan ASC`,
     [String(patientId)],
   );
-  const accountId = accountRows[0]?.id;
-  if (!accountId) return null;
+  const accountIds = accountRows.map((row) => row?.id).filter(Boolean);
+  if (!accountIds.length) return null;
 
-  const { rows } = await db.query(
-    `INSERT INTO public.thongbao
-      (ma_tai_khoan, ma_loai_thong_bao, ma_ung_dung, tieu_de, noi_dung, du_lieu)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb)
-     RETURNING ma_thong_bao::text AS id`,
-    [
-      accountId,
-      type,
-      appCode ?? null,
-      title.trim(),
-      typeof content === 'string' && content.trim() ? content.trim() : null,
-      data ? JSON.stringify(data) : null,
-    ],
-  );
+  const trimmedTitle = title.trim();
+  const trimmedContent = typeof content === 'string' && content.trim() ? content.trim() : null;
+  const serializedData = data ? JSON.stringify(data) : null;
+  const ids = [];
+  for (const accountId of accountIds) {
+    const { rows } = await db.query(
+      `INSERT INTO public.thongbao
+        (ma_tai_khoan, ma_loai_thong_bao, ma_ung_dung, tieu_de, noi_dung, du_lieu)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       RETURNING ma_thong_bao::text AS id`,
+      [accountId, type, appCode ?? null, trimmedTitle, trimmedContent, serializedData],
+    );
+    if (rows[0]?.id) ids.push(rows[0].id);
+  }
   return {
-    id: rows[0]?.id || null,
-    account_id: accountId,
+    id: ids[0] || null,
+    ids,
+    account_id: accountIds[0],
+    account_ids: accountIds,
     type,
   };
+}
+
+async function publishPatientNotificationSafely(client, payload, { onError } = {}) {
+  if (!client || !payload?.patientId) return null;
+  try {
+    await client.query('SAVEPOINT sp_patient_notif');
+  } catch (err) {
+    if (typeof onError === 'function') onError(err);
+    return null;
+  }
+  try {
+    const result = await publishPatientNotification(client, payload);
+    await client.query('RELEASE SAVEPOINT sp_patient_notif');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK TO SAVEPOINT sp_patient_notif');
+      await client.query('RELEASE SAVEPOINT sp_patient_notif');
+    } catch {
+      // Ignore rollback cleanup error on non-transactional mocks
+    }
+    if (typeof onError === 'function') onError(err);
+    return null;
+  }
 }
 
 module.exports = {
   NOTIFICATION_TYPES,
   publishPatientNotification,
+  publishPatientNotificationSafely,
 };

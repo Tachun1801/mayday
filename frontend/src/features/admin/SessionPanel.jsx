@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { requestApi } from '../../shared/api/business.js'
 import { DataTable, ResourceState } from '../../shared/ui/DataView.jsx'
+import { formatDeviceLabel } from '../../shared/ui/format-value.js'
 import { useResource } from '../../shared/use-resource.js'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
@@ -69,7 +70,7 @@ export function AccountSessionsPanel({ accountId }) {
           </div>
         </div>
       ) : (
-        <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget('all')}>Thu hồi tất cả phiên</button>
+        <button type="button" className="danger-outline" disabled={pending} onClick={() => setConfirmTarget('all')}>Thu hồi tất cả phiên</button>
       ))}
       <DataTable
         title={`Phiên hiệu lực tài khoản ${accountId}`}
@@ -78,25 +79,24 @@ export function AccountSessionsPanel({ accountId }) {
         columns={[
           ['session_id', 'Mã phiên'],
           ['platform', 'Nền tảng'],
-          ['device_name', 'Thiết bị'],
+          ['device_name', 'Thiết bị', { render: (v) => formatDeviceLabel(v) }],
           ['last_ip', 'IP cuối'],
           ['expires_at', 'Hết hạn'],
-        ]}
-        renderDetails={(row) => confirmTarget === row.session_id ? (
-          <div role="status" className="confirm-inline-box">
-            <span>Xác nhận thu hồi phiên #{row.session_id}?</span>
-            <div className="confirm-actions-row">
-              <button type="button" className="danger" disabled={pending} onClick={() => executeRevoke(`${basePath}/${encodeURIComponent(row.session_id)}`)}>
-                {pending ? 'Đang thu hồi…' : 'Xác nhận thu hồi phiên'}
+          ['_action', 'Thao tác', {
+            render: (_v, row) => (confirmTarget === row.session_id ? (
+              <div className="confirm-actions-row">
+                <button type="button" className="danger" disabled={pending} onClick={() => executeRevoke(`${basePath}/${encodeURIComponent(row.session_id)}`)}>
+                  {pending ? 'Đang thu hồi…' : 'Xác nhận'}
+                </button>
+                <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget(null)}>Hủy</button>
+              </div>
+            ) : (
+              <button type="button" className="danger-outline" disabled={pending} onClick={() => setConfirmTarget(row.session_id)}>
+                Thu hồi
               </button>
-              <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget(null)}>Hủy</button>
-            </div>
-          </div>
-        ) : (
-          <button type="button" className="secondary" disabled={pending} onClick={() => setConfirmTarget(row.session_id)}>
-            Thu hồi phiên #{row.session_id}
-          </button>
-        )}
+            )),
+          }],
+        ]}
       />
     </>}
   </section>

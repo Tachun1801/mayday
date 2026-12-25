@@ -18,7 +18,7 @@ async function findAccessibleRecord(db, recordId, principal, lock = false) {
   return rows[0] || null;
 }
 function assertTreatingDoctorRole(principal) {
-  if (principal?.role_name === 'dieu_duong' || principal?.role_name === 'admin') {
+  if (principal?.role_name !== 'bac_si') {
     throw new HttpError(403, '3103', 'Doctor role required');
   }
 }

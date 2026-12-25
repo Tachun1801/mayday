@@ -266,6 +266,37 @@ export function buildQuestionPayload({
   }
 }
 
+export function slugifyUpperCode(rawText = '', maxLen = 50) {
+  return String(rawText || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, maxLen)
+}
+
+export function parseConditionToUi(cond) {
+  if (!cond || typeof cond !== 'object' || Array.isArray(cond)) return { operator: 'equals', value: '' }
+  if (Object.hasOwn(cond, 'equals')) return { operator: 'equals', value: String(cond.equals ?? '') }
+  if (Object.hasOwn(cond, 'value')) return { operator: 'equals', value: String(cond.value ?? '') }
+  if (Object.hasOwn(cond, 'notEquals')) return { operator: 'notEquals', value: String(cond.notEquals ?? '') }
+  if (Array.isArray(cond.in)) return { operator: 'in', value: cond.in.map((v) => String(v)).join(', ') }
+  return { operator: 'equals', value: '' }
+}
+
+export function buildConditionFromUi({ operator = 'equals', value = '' } = {}) {
+  const clean = String(value ?? '').trim()
+  if (!clean) return ''
+  if (operator === 'in') {
+    const items = clean.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
+    return items.length ? JSON.stringify({ in: items }) : ''
+  }
+  if (operator === 'notEquals') return JSON.stringify({ notEquals: clean })
+  return JSON.stringify({ equals: clean })
+}
+
 function matchesExpectedValue(actual, expected) {
   if (actual === undefined || actual === null || actual === '') return false
   if (Array.isArray(actual)) {
@@ -274,10 +305,20 @@ function matchesExpectedValue(actual, expected) {
   return String(actual) === String(expected)
 }
 
-export function isQuestionVisible(question, values = {}) {
+export function isQuestionVisible(question, values = {}, allQuestions = null, visited = null) {
   const parentCode = question?.ma_code_cau_hoi_cha
   const cond = question?.dieu_kien_hien_thi
   if (!parentCode || !cond || typeof cond !== 'object' || Array.isArray(cond)) return true
+  if (Array.isArray(allQuestions)) {
+    const seen = visited || new Set()
+    const selfCode = question?.ma_code
+    if (selfCode) seen.add(selfCode)
+    if (seen.has(parentCode)) return false
+    const parentQuestion = allQuestions.find((q) => q?.ma_code === parentCode)
+    if (parentQuestion && !isQuestionVisible(parentQuestion, values, allQuestions, new Set(seen))) {
+      return false
+    }
+  }
   const parentValue = values?.[parentCode]
   if (Object.hasOwn(cond, 'equals')) {
     return matchesExpectedValue(parentValue, cond.equals)
@@ -304,7 +345,7 @@ export function isQuestionVisible(question, values = {}) {
 export function buildAnswersPayload({ formId = null, templateId = null, visitId = null, questions = [], values = {} }) {
   const answers = {}
   for (const question of questions) {
-    if (!isQuestionVisible(question, values)) continue
+    if (!isQuestionVisible(question, values, questions)) continue
     const code = question.ma_code
     const raw = values[code]
     if (raw === undefined || raw === null || raw === '') continue

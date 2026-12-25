@@ -59,7 +59,7 @@ export function ConfirmDeleteButton({ path, label, confirmLabel, onDeleted }) {
         </div>
       </div>
     ) : (
-      <button type="button" className="secondary" disabled={pending} onClick={() => setConfirming(true)}>{label}</button>
+      <button type="button" className="danger-outline" disabled={pending} onClick={() => setConfirming(true)}>{label}</button>
     )}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="error">{error}</p>}

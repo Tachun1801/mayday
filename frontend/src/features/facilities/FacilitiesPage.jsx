@@ -8,13 +8,13 @@ import { useId, useState } from 'react'
 import { CatalogForm } from '../catalogs/CatalogForm.jsx'
 import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { useSession } from '../auth/context.js'
-import { hasAllowedAction } from '../auth/session.js'
+import { hasAllowedAction, isDoctorRole, isNurseRole } from '../auth/session.js'
 
 const normalizeBranchList = (rows) => (Array.isArray(rows) ? { items: rows, total: rows.length } : rows)
 
 export function FacilityDeleteAction({ kind, id, label, onDeleted }) {
   const { session } = useSession()
-  if (!id || !hasAllowedAction(session?.user, 'accounts.write')) return null
+  if (!id || isDoctorRole(session?.user) || isNurseRole(session?.user) || !hasAllowedAction(session?.user, 'accounts.write')) return null
   return <ConfirmDeleteButton
     path={`/${kind}/${encodeURIComponent(id)}`}
     label={`Xóa ${label}`}
@@ -27,7 +27,7 @@ export function BranchCreateForm({ reload, recovery }) {
   const { session } = useSession()
   const id = useId()
   const mutation = useMutation('/branches', 'POST', reload, { recovery, kind: 'create' })
-  if (!hasAllowedAction(session?.user, 'accounts.write')) return null
+  if (isDoctorRole(session?.user) || isNurseRole(session?.user) || !hasAllowedAction(session?.user, 'accounts.write')) return null
   function submit(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -85,8 +85,7 @@ function AdminBranchEditor({ branch, reload }) {
     setError('')
     mutation.save(patch)
   }
-  return <details><summary>Cập nhật chi nhánh</summary>
-    <form key={JSON.stringify(branch)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+  return <form key={JSON.stringify(branch)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
         <legend>Cập nhật chi nhánh #{branch.id}</legend>
         <label htmlFor={`${id}-name`}>Tên chi nhánh<input id={`${id}-name`} name="name" required maxLength={150} defaultValue={branch.name || ''} /></label>
@@ -110,7 +109,6 @@ function AdminBranchEditor({ branch, reload }) {
         apply: () => reload?.(),
       }} />
     </form>
-  </details>
 }
 
 function AdminBranchesSection({ refreshKey, reload }) {
@@ -162,8 +160,8 @@ function AdminDepartmentsSection({ refreshKey, branchesRefreshKey = 0, reload, r
     createMutation.save(payload)
   }
 
-  return <section aria-label="Khoa/phòng toàn hệ thống">
-    <h2>Khoa/phòng</h2>
+  return <section aria-label="Khoa chuyên môn toàn hệ thống">
+    <h2>Khoa chuyên môn</h2>
     <div className="filters">
       <label htmlFor={`${id}-filter`}>Lọc theo chi nhánh
         {branches.length > 0 ? (
@@ -176,11 +174,11 @@ function AdminDepartmentsSection({ refreshKey, branchesRefreshKey = 0, reload, r
         )}
       </label>
     </div>
-    {canWrite && <details><summary>Thêm khoa/phòng đa chi nhánh</summary>
+    {canWrite && <details><summary>Thêm khoa chuyên môn đa chi nhánh</summary>
       <form key={createMutation.recovery.generation} onSubmit={submitCreate} className="intake-form" aria-busy={createMutation.pending}>
         <fieldset disabled={createMutation.pending || createMutation.requiresReadback}>
-          <legend>Tạo khoa/phòng mới</legend>
-          <label htmlFor={`${id}-name`}>Tên khoa/phòng<input id={`${id}-name`} name="name" required maxLength={150} /></label>
+          <legend>Tạo khoa chuyên môn mới</legend>
+          <label htmlFor={`${id}-name`}>Tên khoa chuyên môn<input id={`${id}-name`} name="name" required maxLength={150} /></label>
           <label htmlFor={`${id}-branch`}>Chi nhánh
             {branches.length > 0 ? (
               <select id={`${id}-branch`} name="branch_id" required defaultValue="">
@@ -191,15 +189,15 @@ function AdminDepartmentsSection({ refreshKey, branchesRefreshKey = 0, reload, r
               <input id={`${id}-branch`} name="branch_id" required inputMode="numeric" pattern="[1-9][0-9]*" />
             )}
           </label>
-          <label htmlFor={`${id}-type`}>Loại khoa (mặc định: Chuyen khoa)<input id={`${id}-type`} name="department_type" maxLength={50} placeholder="Chuyen khoa" /></label>
+          <label htmlFor={`${id}-type`}>Loại khoa (mặc định: Chuyên khoa)<input id={`${id}-type`} name="department_type" maxLength={50} placeholder="Chuyên khoa" /></label>
           <label htmlFor={`${id}-desc`}>Mô tả<textarea id={`${id}-desc`} name="description" maxLength={8000} /></label>
-          <button type="submit">{createMutation.pending ? 'Đang lưu…' : 'Tạo khoa/phòng'}</button>
+          <button type="submit">{createMutation.pending ? 'Đang lưu…' : 'Tạo khoa chuyên môn'}</button>
         </fieldset>
         <MutationStatus mutation={createMutation} reload={reload} readback={{
           path: '/departments',
           mode: 'create',
           idField: 'id',
-          columns: [['id', 'Mã'], ['name', 'Khoa/phòng'], ['branch_id', 'Mã chi nhánh']],
+          columns: [['id', 'Mã'], ['name', 'Khoa chuyên môn'], ['branch_id', 'Mã chi nhánh']],
           normalize: normalizeBranchList,
         }} />
       </form>
@@ -207,15 +205,15 @@ function AdminDepartmentsSection({ refreshKey, branchesRefreshKey = 0, reload, r
     <ResourceState {...state} />
     {!state.loading && !state.error && (
       <DataTable
-        title="Khoa/phòng"
+        title="Khoa chuyên môn"
         items={items}
         idField="id"
         columns={[
-          ['id', 'Mã'], ['name', 'Khoa/phòng'], ['department_type', 'Loại'], ['branch_id', 'Mã chi nhánh'], ['description', 'Mô tả'],
+          ['id', 'Mã'], ['name', 'Khoa chuyên môn'], ['department_type', 'Loại'], ['branch_id', 'Mã chi nhánh'], ['description', 'Mô tả'],
         ]}
         renderDetails={(dept) => <>
           <AdminDepartmentEditor dept={dept} reload={reload} />
-          <FacilityDeleteAction kind="departments" id={dept.id} label="khoa/phòng" onDeleted={reload} />
+          <FacilityDeleteAction kind="departments" id={dept.id} label="khoa chuyên môn" onDeleted={reload} />
         </>}
       />
     )}
@@ -242,11 +240,10 @@ function AdminDepartmentEditor({ dept, reload }) {
     setError('')
     mutation.save(patch)
   }
-  return <details><summary>Cập nhật khoa/phòng</summary>
-    <form key={JSON.stringify(dept)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+  return <form key={JSON.stringify(dept)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
-        <legend>Cập nhật khoa/phòng #{dept.id}</legend>
-        <label htmlFor={`${id}-name`}>Tên khoa/phòng<input id={`${id}-name`} name="name" required maxLength={150} defaultValue={dept.name || ''} /></label>
+        <legend>Cập nhật khoa chuyên môn #{dept.id}</legend>
+        <label htmlFor={`${id}-name`}>Tên khoa chuyên môn<input id={`${id}-name`} name="name" required maxLength={150} defaultValue={dept.name || ''} /></label>
         <label htmlFor={`${id}-type`}>Loại khoa<input id={`${id}-type`} name="department_type" required maxLength={50} defaultValue={dept.department_type || ''} /></label>
         <label htmlFor={`${id}-desc`}>Mô tả<textarea id={`${id}-desc`} name="description" maxLength={8000} defaultValue={dept.description || ''} /></label>
         <button type="submit">Lưu thay đổi</button>
@@ -257,11 +254,10 @@ function AdminDepartmentEditor({ dept, reload }) {
         mode: 'update',
         expectedIdField: 'id',
         expectedId: String(dept.id),
-        fields: [['id', 'Mã'], ['name', 'Khoa/phòng'], ['department_type', 'Loại'], ['branch_id', 'Mã chi nhánh']],
+        fields: [['id', 'Mã'], ['name', 'Khoa chuyên môn'], ['department_type', 'Loại'], ['branch_id', 'Mã chi nhánh']],
         apply: () => reload?.(),
       }} />
     </form>
-  </details>
 }
 
 function AdminRoomEditor({ room, departments = [], reload }) {
@@ -285,8 +281,7 @@ function AdminRoomEditor({ room, departments = [], reload }) {
     setError('')
     mutation.save(patch)
   }
-  return <details><summary>Cập nhật phòng khám</summary>
-    <form key={JSON.stringify(room)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+  return <form key={JSON.stringify(room)} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
       <fieldset disabled={mutation.pending || mutation.requiresReadback}>
         <legend>Cập nhật phòng khám #{room.id}</legend>
         <label htmlFor={`${id}-name`}>Tên phòng khám<input id={`${id}-name`} name="name" required maxLength={150} defaultValue={room.name || ''} /></label>
@@ -308,7 +303,6 @@ function AdminRoomEditor({ room, departments = [], reload }) {
         apply: () => reload?.(),
       }} />
     </form>
-  </details>
 }
 
 function AdminRoomsSection({ refreshKey, branchesRefreshKey = 0, departmentsRefreshKey = 0, reload, recovery }) {
@@ -419,9 +413,10 @@ function AdminRoomsSection({ refreshKey, branchesRefreshKey = 0, departmentsRefr
 
 export function FacilitiesPage() {
   const { session } = useSession()
-  const isAdmin = hasAllowedAction(session?.user, 'accounts.read') || hasAllowedAction(session?.user, 'accounts.write')
+  const isClinicalOnly = isDoctorRole(session?.user) || isNurseRole(session?.user)
+  const isAdmin = !isClinicalOnly && hasAllowedAction(session?.user, 'accounts.read')
   const canFacilityRead = hasAllowedAction(session?.user, 'facilities.read')
-  const canFacilityWrite = hasAllowedAction(session?.user, 'facilities.write')
+  const canFacilityWrite = !isClinicalOnly && hasAllowedAction(session?.user, 'facilities.write')
   const [branchesRevision, setBranchesRevision] = useState(0)
   const [departmentsRevision, setDepartmentsRevision] = useState(0)
   const [roomsRevision, setRoomsRevision] = useState(0)
@@ -441,9 +436,9 @@ export function FacilitiesPage() {
       </section>
     )
   }
-  const hasBranchRowActions = Boolean(canFacilityWrite || hasAllowedAction(session?.user, 'accounts.write'))
+  const hasBranchRowActions = Boolean(!isClinicalOnly && (canFacilityWrite || hasAllowedAction(session?.user, 'accounts.write')))
   const hideTab = (id) => activeSection !== '__all__' && activeSection !== id
-  return <section><h1>Cơ sở y tế</h1>
+  return <section className="facilities-page"><h1>Cơ sở y tế</h1>
     {!isAdmin && !canFacilityWrite && (
       <p role="status">Chế độ tra cứu danh bạ cơ sở y tế.</p>
     )}
@@ -455,7 +450,7 @@ export function FacilitiesPage() {
       allowToggleAll={hasBranchRowActions}
       sections={[
         { id: 'fac-branches', label: 'Chi nhánh' },
-        { id: 'fac-depts', label: 'Khoa/phòng' },
+        { id: 'fac-depts', label: 'Khoa chuyên môn' },
         { id: 'fac-rooms', label: 'Phòng khám' },
       ]}
     />
@@ -470,19 +465,19 @@ export function FacilitiesPage() {
       <div id="fac-branches" className="jump-section" hidden={hideTab('fac-branches')}>
         <RemoteTable title="Chi nhánh" path="/facilities/branches" refreshKey={branchesRevision} idField="ma_chi_nhanh" columns={[
           ['ma_chi_nhanh', 'Mã'], ['ten_chi_nhanh', 'Chi nhánh'], ['dia_chi', 'Địa chỉ'], ['so_dien_thoai', 'Điện thoại'],
-        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="branches" id={initial.ma_chi_nhanh} initial={initial} reload={reloadBranches} />) : undefined} />
+        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="branches" id={initial.ma_chi_nhanh} initial={initial} reload={reloadBranches} inline />) : undefined} />
       </div>
       <div id="fac-depts" className="jump-section" hidden={hideTab('fac-depts')}>
         {canFacilityWrite && <CatalogForm kind="departments" reload={reloadDepartments} recovery={deptLatch} />}
-        <RemoteTable title="Khoa/phòng" path="/facilities/departments" refreshKey={departmentsRevision} idField="ma_khoa_phong" columns={[
-          ['ma_khoa_phong', 'Mã'], ['ten_khoa_phong', 'Khoa/phòng'], ['loai_khoa', 'Loại'], ['ma_chi_nhanh', 'Mã chi nhánh'],
-        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="departments" id={initial.ma_khoa_phong} initial={initial} reload={reloadDepartments} />) : undefined} />
+        <RemoteTable title="Khoa chuyên môn" path="/facilities/departments" refreshKey={departmentsRevision} idField="ma_khoa_phong" columns={[
+          ['ma_khoa_phong', 'Mã'], ['ten_khoa_phong', 'Khoa chuyên môn'], ['loai_khoa', 'Loại'], ['ma_chi_nhanh', 'Mã chi nhánh'],
+        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="departments" id={initial.ma_khoa_phong} initial={initial} reload={reloadDepartments} inline />) : undefined} />
       </div>
       <div id="fac-rooms" className="jump-section" hidden={hideTab('fac-rooms')}>
         {canFacilityWrite && <CatalogForm kind="rooms" reload={reloadRooms} recovery={roomLatch} />}
         <RemoteTable title="Phòng khám" path="/facilities/rooms" refreshKey={roomsRevision} idField="ma_phong_kham" columns={[
           ['ma_phong_kham', 'Mã'], ['ten_phong_kham', 'Phòng khám'], ['ten_khoa_phong', 'Khoa trực thuộc'], ['ma_khoa_phong', 'Mã khoa'], ['ma_chi_nhanh', 'Mã chi nhánh'],
-        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="rooms" id={initial.ma_phong_kham} initial={initial} reload={reloadRooms} />) : undefined} />
+        ]} renderDetails={canFacilityWrite ? ((initial) => <CatalogForm kind="rooms" id={initial.ma_phong_kham} initial={initial} reload={reloadRooms} inline />) : undefined} />
       </div>
     </>}
   </section>

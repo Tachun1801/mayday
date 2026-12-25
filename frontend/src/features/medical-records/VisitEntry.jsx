@@ -21,8 +21,15 @@ export function LabEntry({ path, recordPath, type, reload, recovery }) {
   function submit(event) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const result = changedFields(data, 'result.', editorFields.ketquacanlamsang, {})
-    const detail = changedFields(data, 'detail.', editorFields[subtype], {})
+    let result
+    let detail
+    try {
+      result = changedFields(data, 'result.', editorFields.ketquacanlamsang, {})
+      detail = changedFields(data, 'detail.', editorFields[subtype], {})
+    } catch (failure) {
+      setError(failure?.message || 'Dữ liệu kết quả cận lâm sàng không hợp lệ.')
+      return
+    }
     if (!Object.keys(result).length && !Object.keys(detail).length) { setError('Nhập ít nhất một kết quả trước khi lưu.'); return }
     setError(''); mutation.save({ result, detail })
   }
@@ -122,11 +129,29 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
         ...(get(`step-${row}`) ? { ma_ke_hoach_dieu_tri: get(`step-${row}`) } : {}),
       })
     }
+    const stopInstructions = []
+    for (let i = 0; i < stops.length; i += 1) {
+      const row = stops[i]
+      const purpose = get(`purpose-${row}`) || null
+      const purposeDetail = purpose === 'Khac' ? (get(`purpose-detail-${row}`) || null) : null
+      if (purpose === 'Khac' && !purposeDetail) {
+        setValidationError(`Chỉ dẫn ngừng thuốc ${i + 1}: vui lòng ghi rõ mục đích khác.`)
+        return
+      }
+      stopInstructions.push({
+        thuoc_can_ngung: get(`stop-drug-${row}`),
+        ngung_tu_ngay: get(`stop-date-${row}`) || null,
+        thoi_gian_ngung_ngay: get(`stop-days-${row}`) ? Number(get(`stop-days-${row}`)) : null,
+        muc_dich: purpose,
+        muc_dich_khac_ghi_ro: purposeDetail,
+      })
+    }
     setValidationError('')
-    mutation.save({ ngay_ke_don: get('date'), ghi_chu_dieu_tri: get('note') || null,
+    mutation.save({
+      ngay_ke_don: get('date'),
+      ghi_chu_dieu_tri: get('note') || null,
       items,
-      stop_instructions: stops.map((row) => ({ thuoc_can_ngung: get(`stop-drug-${row}`), ngung_tu_ngay: get(`stop-date-${row}`) || null,
-        thoi_gian_ngung_ngay: get(`stop-days-${row}`) ? Number(get(`stop-days-${row}`)) : null, muc_dich: get(`purpose-${row}`) || null, muc_dich_khac_ghi_ro: get(`purpose-${row}`) === 'Khac' ? (get(`purpose-detail-${row}`) || null) : null })),
+      stop_instructions: stopInstructions,
     })
   }
   return <form className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
@@ -157,7 +182,7 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
         <label htmlFor={`${id}-stop-days-${row}`}>Thời gian ngừng (ngày)<input id={`${id}-stop-days-${row}`} name={`stop-days-${row}`} type="number" min={0} max={2147483647} step={1} /></label>
         <label htmlFor={`${id}-purpose-${row}`}>Mục đích<select id={`${id}-purpose-${row}`} name={`purpose-${row}`} value={stopPurposes[row] || ''} onChange={(e) => setStopPurposes((prev) => ({ ...prev, [row]: e.target.value }))}><option value="">Chưa ghi nhận</option>{STOP_PURPOSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         {stopPurposes[row] === 'Khac' && (
-          <label htmlFor={`${id}-purpose-detail-${row}`}>Ghi rõ nếu mục đích khác<input id={`${id}-purpose-detail-${row}`} name={`purpose-detail-${row}`} maxLength={255} /></label>
+          <label htmlFor={`${id}-purpose-detail-${row}`}>Ghi rõ nếu mục đích khác<input id={`${id}-purpose-detail-${row}`} name={`purpose-detail-${row}`} required maxLength={255} /></label>
         )}
         <button type="button" onClick={() => setStops((items) => items.filter((item) => item !== row))}>Bỏ chỉ dẫn {index + 1}</button>
       </fieldset>)}

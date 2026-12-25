@@ -94,9 +94,12 @@ function createMediaService(pool, storage, { warn = () => console.warn('Image st
       if (!principal?.account_id || (!principal.patient_id && !principal.staff_id)) throw new HttpError(403, '3101', 'Permission denied');
       const accountId = id(String(principal.account_id));
       const cleanMeta = parseAttachmentMeta(meta);
-      const validated = entries.map(({ buffer, mime, encodedName }) => {
+      const validated = entries.map(({ buffer, mime, encodedName, blurScore }) => {
         const info = image(buffer, mime);
-        return { buffer, info, original: filename(encodedName, info.format) };
+        const itemMeta = blurScore !== undefined
+          ? parseAttachmentMeta({ ...meta, blurScore })
+          : cleanMeta;
+        return { buffer, info, original: filename(encodedName, info.format), itemMeta };
       });
       available();
       writable(await repository.uploadRecord(pool, recordId, principal));
@@ -106,7 +109,7 @@ function createMediaService(pool, storage, { warn = () => console.warn('Image st
         const publicId = storage.newId();
         try {
           const asset = await storage.upload(item.buffer, item.info, publicId);
-          uploaded.push({ publicId, original: item.original, asset });
+          uploaded.push({ publicId, original: item.original, asset, itemMeta: item.itemMeta });
         } catch {
           warn();
           await cleanup(publicId);
@@ -120,7 +123,7 @@ function createMediaService(pool, storage, { warn = () => console.warn('Image st
           writable(await repository.uploadRecord(client, recordId, principal, true));
           const created = [];
           for (const item of uploaded) {
-            created.push(await repository.insertAttachment(client, recordId, accountId, item.original, item.asset, cleanMeta));
+            created.push(await repository.insertAttachment(client, recordId, accountId, item.original, item.asset, item.itemMeta));
           }
           metadataReady = true;
           return created;

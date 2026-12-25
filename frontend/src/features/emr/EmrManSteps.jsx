@@ -1478,6 +1478,67 @@ const MAN_STEP_GROUPS = {
                   </button>
                 </div>
 
+                <div className="emr-grid-4" style={{ marginTop: '0.5rem' }}>
+                  <label className="emr-field">
+                    <span className="emr-field__label">Ngưỡng mô tả (chữ)</span>
+                    <input
+                      value={item.nguong_gia_tri_chu || ''}
+                      onChange={(e) => onChange((prev) => {
+                        const nextItems = [...prev.provocation.items]
+                        nextItems[idx] = { ...nextItems[idx], nguong_gia_tri_chu: e.target.value }
+                        return { ...prev, provocation: { ...prev.provocation, items: nextItems } }
+                      })}
+                      placeholder="VD: Độ 2 / 4°C…"
+                      maxLength={100}
+                    />
+                  </label>
+                  <label className="emr-field">
+                    <span className="emr-field__label">Ngứa NRS (0–10)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      step={1}
+                      value={item.diem_ngua_nrs || ''}
+                      onChange={(e) => onChange((prev) => {
+                        const nextItems = [...prev.provocation.items]
+                        nextItems[idx] = { ...nextItems[idx], diem_ngua_nrs: e.target.value }
+                        return { ...prev, provocation: { ...prev.provocation, items: nextItems } }
+                      })}
+                    />
+                  </label>
+                  <label className="emr-field">
+                    <span className="emr-field__label">Bỏng rát NRS (0–10)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      step={1}
+                      value={item.diem_bong_rat_nrs || ''}
+                      onChange={(e) => onChange((prev) => {
+                        const nextItems = [...prev.provocation.items]
+                        nextItems[idx] = { ...nextItems[idx], diem_bong_rat_nrs: e.target.value }
+                        return { ...prev, provocation: { ...prev.provocation, items: nextItems } }
+                      })}
+                    />
+                  </label>
+                  <label className="emr-field">
+                    <span className="emr-field__label">Đau NRS (0–10)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      step={1}
+                      value={item.diem_dau_nrs || ''}
+                      onChange={(e) => onChange((prev) => {
+                        const nextItems = [...prev.provocation.items]
+                        nextItems[idx] = { ...nextItems[idx], diem_dau_nrs: e.target.value }
+                        return { ...prev, provocation: { ...prev.provocation, items: nextItems } }
+                      })}
+                    />
+                  </label>
+                </div>
+
                 {selectedType?.la_can_nguyen_khac && (
                   <label className="emr-field" style={{ marginTop: '0.55rem' }}>
                     <span className="emr-field__label">Tên căn nguyên khác (bắt buộc)</span>

@@ -280,3 +280,14 @@ test('buildConsultationPayload rejects thoi_gian_khoi_phat_tuan exceeding 10 int
   assert.throws(() => buildConsultationPayload({ loai_benh_an: 'MAN', thoi_gian_khoi_phat_tuan: '10000000000' }))
   assert.equal(buildConsultationPayload({ loai_benh_an: 'MAN', thoi_gian_khoi_phat_tuan: '9999999999.99' }).record.thoi_gian_khoi_phat_tuan, '9999999999.99')
 })
+
+test('S2-24: parseRequestedRecordId and isEligibleUasRecord gate ?record= query safely', async () => {
+  const { parseRequestedRecordId, isEligibleUasRecord } = await import('../src/features/patient-portal/portal.js')
+  assert.equal(parseRequestedRecordId('42'), '42')
+  assert.equal(parseRequestedRecordId('0'), null)
+  assert.equal(parseRequestedRecordId('abc'), null)
+  assert.equal(isEligibleUasRecord({ ma_ho_so: '42', ma_benh_nhan: '7', loai_benh_an: 'MAN', trang_thai: 'in_progress' }, '7'), true)
+  assert.equal(isEligibleUasRecord({ ma_ho_so: '42', ma_benh_nhan: '7', loai_benh_an: 'CAP', trang_thai: 'in_progress' }, '7'), false)
+  assert.equal(isEligibleUasRecord({ ma_ho_so: '42', ma_benh_nhan: '8', loai_benh_an: 'MAN', trang_thai: 'in_progress' }, '7'), false)
+  assert.equal(isEligibleUasRecord({ ma_ho_so: '42', ma_benh_nhan: '7', loai_benh_an: 'MAN', trang_thai: 'completed' }, '7'), false)
+})

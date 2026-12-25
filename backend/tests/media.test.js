@@ -146,3 +146,37 @@ test('image capacity is checked before buffering and remains held while aborted 
   assert.ok(db.events.includes('release'));
   assert.equal((await fetch(`${base}/31/content`)).status, 200);
 });
+
+test('S3-#19: JPEG with trailing metadata after EOI passes validation and readMiddleware allows 4 concurrent reads per account', async () => {
+  const { image } = require('../src/modules/media/media.validation');
+  const { createCapacity } = require('../src/modules/media/capacity');
+  // Minimal valid 1x1 JPEG + trailing padding bytes after FFD9
+  const jpegWithTrailing = Buffer.from([
+    0xff, 0xd8,
+    0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
+    0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+    0x00,
+    0xff, 0xd9,
+    0x00, 0x00, 0x00, 0x00,
+  ]);
+  const info = image(jpegWithTrailing, 'image/jpeg');
+  assert.equal(info.format, 'jpg');
+
+  const cap = createCapacity();
+  assert.equal(typeof cap.readMiddleware, 'function');
+  const resList = [];
+  for (let i = 0; i < 4; i++) {
+    const req = { auth: { account_id: '55' } };
+    const handlers = {};
+    const res = { set() {}, once(ev, fn) { handlers[ev] = fn; }, emit(ev) { handlers[ev]?.(); } };
+    let nextErr = 'not-called';
+    cap.readMiddleware(req, res, (err) => { nextErr = err ?? null; });
+    assert.equal(nextErr, null);
+    resList.push(res);
+  }
+  const req5 = { auth: { account_id: '55' } };
+  let err5 = null;
+  cap.readMiddleware(req5, { set() {}, once() {} }, (err) => { err5 = err; });
+  assert.equal(err5?.status, 429);
+  for (const r of resList) r.emit('finish');
+});

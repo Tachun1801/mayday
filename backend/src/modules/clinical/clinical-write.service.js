@@ -7,7 +7,7 @@ const { lockAssignedRecord } = require('./record-workflow.repository');
 const { assertTreatingDoctorRole } = require('./record-access');
 const { serialize } = require('./clinical.service');
 const { setActorContext } = require('../forms/forms.repository');
-const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
 const { publishFollowUpNotification } = require('./workspace-write.repository');
 
 const history = {
@@ -111,7 +111,7 @@ function createClinicalWriteService(pool) {
       const common = validate.patch('phienkham', body.visit ?? {}, true);
       if (!Object.keys(common).length && !Object.keys(body.detail ?? {}).length) throw validate.invalid();
       return assigned(principal, id, async (client, record, staffId, recordId) => {
-        await repository.lockVisit(client, recordId, visitId, staffId);
+        const lockedVisit = await repository.lockVisit(client, recordId, visitId, staffId);
         if (record.loai_benh_an === 'TUY_CHINH') {
           if (Object.keys(body.detail ?? {}).length) throw validate.invalid();
           await repository.updateFields(client, 'phienkham', 'ma_phien_kham', visitId, common);
@@ -121,12 +121,13 @@ function createClinicalWriteService(pool) {
           await repository.updateFields(client, 'phienkham', 'ma_phien_kham', visitId, common);
           await repository.updateFields(client, table, 'ma_phien_kham', visitId, detail);
         }
-        if (common.ngay_hen_tai_kham) {
+        const nextFollowUp = common.ngay_hen_tai_kham;
+        if (nextFollowUp && nextFollowUp !== (lockedVisit?.ngay_hen_tai_kham ?? null)) {
           await publishFollowUpNotification(client, {
             patientId: record.patient_id,
             recordId,
             visitId: String(visitId),
-            followUpDate: common.ngay_hen_tai_kham,
+            followUpDate: nextFollowUp,
           });
         }
         return { id: visitId, record_id: recordId };
@@ -134,6 +135,7 @@ function createClinicalWriteService(pool) {
     },
     async updateHistory(principal, id, section, body) {
       staff(principal);
+      assertTreatingDoctorRole(principal);
       if (!Object.hasOwn(history, section)) throw validate.invalid();
       const [table, key, type] = history[section], input = validate.patch(table, body);
       return assigned(principal, id, async (client, record, _staffId, recordId) => {
@@ -146,6 +148,7 @@ function createClinicalWriteService(pool) {
     },
     async addVisitDetail(principal, id, visitId, kind, body) {
       staff(principal);
+      assertTreatingDoctorRole(principal);
       identifier(visitId);
       const types = { vitals: 'dauhieusinhton', 'acute-lesions': 'chitiettonthuongcaptinh', 'chronic-lesions': 'chitiettonthuongsanphu' };
       if (!Object.hasOwn(types, kind)) throw validate.invalid();
@@ -173,7 +176,7 @@ function createClinicalWriteService(pool) {
         const detail = validate.patch(table, body.detail ?? {}, true);
         const row = await repository.insertFields(client, 'ketquacanlamsang', { ma_phien_kham: visitId, loai_ket_qua_can_lam_sang: record.loai_benh_an }, common);
         await repository.insertFields(client, table, { ma_ket_qua_can_lam_sang: row.ma_ket_qua_can_lam_sang }, detail);
-        await publishPatientNotification(client, {
+        await publishPatientNotificationSafely(client, {
           patientId: record.patient_id,
           type: 'KET_QUA_CAN_LAM_SANG',
           title: 'Đã có kết quả cận lâm sàng',
@@ -190,7 +193,7 @@ function createClinicalWriteService(pool) {
       return assigned(principal, id, async (client, record, staffId, recordId) => {
         await repository.lockVisit(client, recordId, visitId, staffId);
         const prescriptionId = await repository.insertPrescription(client, recordId, visitId, input);
-        await publishPatientNotification(client, {
+        await publishPatientNotificationSafely(client, {
           patientId: record.patient_id,
           type: 'DON_THUOC',
           title: 'Bạn có đơn thuốc mới',

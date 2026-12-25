@@ -3,7 +3,9 @@ import { RecoveryContext } from '../../shared/recovery/context.js'
 import { createRecoveryStore } from '../../shared/recovery/store.js'
 import { SessionContext } from './context.js'
 import { requestApi } from '../../shared/api/business.js'
-import { applyRefreshedTokens, applySessionUserUpdate, createSession, REFRESH_MARGIN_MS, resolveLogoutNotice, shouldSignOutSession } from './session.js'
+import { clearUnauthorizedHandler, registerUnauthorizedHandler } from '../../shared/api/auth-bridge.js'
+import { applyRefreshedTokens, applySessionUserUpdate, classifyRefreshError, createSession, nextRefreshRetryMs, REFRESH_MARGIN_MS, resolveLogoutNotice, shouldSignOutSession } from './session.js'
+import { createSessionRefresher, restoreWebSession } from './web-session-refresh.js'
 import { clearEmrSessionDrafts } from '../emr/emr-state.js'
 
 export function SessionProvider({ children }) {
@@ -40,8 +42,8 @@ export function SessionProvider({ children }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    requestApi('/auth/web-session', { signal: controller.signal, webSession: true })
-      .then((data) => { if (!controller.signal.aborted && !activeSessionRef.current) signIn(data) })
+    restoreWebSession({ request: requestApi, signal: controller.signal })
+      .then((data) => { if (data && !controller.signal.aborted && !activeSessionRef.current) signIn(data) })
       .catch(() => { /* Missing, expired, and revoked sessions go through the login guard. */ })
       .finally(() => { if (!controller.signal.aborted) setRestoringSession(false) })
     return () => controller.abort()
@@ -87,10 +89,36 @@ export function SessionProvider({ children }) {
   }, [replaceStore])
 
   const sessionId = session?.id || null
-  const activeToken = session?.token || null
   const refreshToken = session?.refreshToken || null
   const canRefresh = Boolean(session?.canRefresh || refreshToken)
   const expiresAt = session?.expiresAt || 0
+
+  const refresherRef = useRef(null)
+  useEffect(() => {
+    refresherRef.current = createSessionRefresher({
+      getSession: () => activeSessionRef.current,
+      request: requestApi,
+      onRotated: (data, expectedSessionId) => {
+        const next = applyRefreshedTokens(activeSessionRef.current, data, expectedSessionId)
+        activeSessionRef.current = next
+        setSession((current) => applyRefreshedTokens(current, data, expectedSessionId))
+      },
+      onAuthFailed: (expectedSessionId) => {
+        signOut(expectedSessionId)
+      },
+    })
+    return () => { refresherRef.current = null }
+  }, [signOut])
+
+  useEffect(() => {
+    if (!sessionId || !canRefresh) {
+      clearUnauthorizedHandler()
+      return undefined
+    }
+    const handler = (failedToken) => refresherRef.current?.refresh(failedToken) ?? Promise.resolve(null)
+    registerUnauthorizedHandler(handler)
+    return () => clearUnauthorizedHandler(handler)
+  }, [sessionId, canRefresh])
 
   useEffect(() => {
     if (!sessionId) return undefined
@@ -99,34 +127,70 @@ export function SessionProvider({ children }) {
       return () => clearTimeout(timer)
     }
     let cancelled = false
-    const timer = setTimeout(async () => {
+    let timer = null
+    let retryAttempt = 0
+    let pendingRetry = false
+
+    const schedule = (delayMs) => {
+      if (cancelled) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = null
+        void runBackgroundRefresh()
+      }, Math.max(0, delayMs))
+    }
+
+    const runBackgroundRefresh = async () => {
+      if (cancelled) return
       try {
-        const refresh = async () => {
-          if (cancelled) return null
-          const saved = await requestApi('/auth/web-session', { webSession: true }).catch(() => null)
-          if (cancelled) return null
-          if (saved && saved.token && saved.token !== activeToken) {
-            return saved.web_session_id === activeSessionRef.current?.webSessionId ? saved : null
-          }
-          const payload = refreshToken ? { refresh_token: refreshToken } : {}
-          return requestApi('/auth/refresh-token', { method: 'POST', data: payload, webSession: true })
-        }
-        const data = globalThis.navigator?.locks
-          ? await globalThis.navigator.locks.request('mayday-web-session-refresh', refresh)
-          : await refresh()
+        await refresherRef.current?.refresh()
+        retryAttempt = 0
+        pendingRetry = false
+      } catch (error) {
         if (cancelled) return
-        if (!data) { signOut(sessionId); return }
-        setSession((current) => {
-          const next = applyRefreshedTokens(current, data, sessionId)
-          activeSessionRef.current = next
-          return next
-        })
-      } catch {
-        if (!cancelled) signOut(sessionId)
+        if (classifyRefreshError(error) === 'retry') {
+          pendingRetry = true
+          const delay = nextRefreshRetryMs(retryAttempt, error?.retryAfterSeconds)
+          retryAttempt += 1
+          schedule(delay)
+        }
       }
-    }, Math.max(0, expiresAt - REFRESH_MARGIN_MS - Date.now()))
-    return () => { cancelled = true; clearTimeout(timer) }
-  }, [sessionId, activeToken, refreshToken, canRefresh, expiresAt, signOut])
+    }
+
+    const onWake = () => {
+      if (cancelled) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const current = activeSessionRef.current
+      if (!current || current.id !== sessionId) return
+      if (pendingRetry || Date.now() >= current.expiresAt - REFRESH_MARGIN_MS) {
+        if (timer) {
+          clearTimeout(timer)
+          timer = null
+        }
+        void runBackgroundRefresh()
+      }
+    }
+
+    schedule(expiresAt - REFRESH_MARGIN_MS - Date.now())
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', onWake)
+      window.addEventListener('online', onWake)
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onWake)
+    }
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', onWake)
+        window.removeEventListener('online', onWake)
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onWake)
+      }
+    }
+  }, [sessionId, canRefresh, expiresAt, signOut])
 
   const value = useMemo(
     () => ({ session, restoringSession, logoutNotice, lastSignedOut, signIn, signOut, updateUser }),

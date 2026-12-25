@@ -52,13 +52,13 @@ test('login returns safe string IDs and HS256 JWT, with no hash or private accou
   assert.match(calls[0].sql, /lower\(\$1\)/);
 });
 
-test('login separates unknown account (3007) from wrong password (3008), inactive accounts count as not found', async () => {
+test('S3-#3: login unifies unknown account, inactive account, and wrong password to 401/3008 (anti-enumeration)', async () => {
   const { auth, account } = fixture();
-  await assert.rejects(auth.service.login({ username: 'missing', password: PASSWORD }), { status: 401, code: '3007', expose: true });
-  await assert.rejects(auth.service.login({ phone: '0999999999', password: PASSWORD }), { status: 401, code: '3007' });
-  await assert.rejects(auth.service.login({ username: 'fixture', password: 'wrong' }), { status: 401, code: '3008', message: 'Password incorrect' });
+  await assert.rejects(auth.service.login({ username: 'missing', password: PASSWORD }), { status: 401, code: '3008', expose: true });
+  await assert.rejects(auth.service.login({ phone: '0999999999', password: PASSWORD }), { status: 401, code: '3008' });
+  await assert.rejects(auth.service.login({ username: 'fixture', password: 'wrong' }), { status: 401, code: '3008', message: 'Invalid credentials' });
   account.is_active = false;
-  await assert.rejects(auth.service.login({ username: 'fixture', password: PASSWORD }), { status: 401, code: '3007' });
+  await assert.rejects(auth.service.login({ username: 'fixture', password: PASSWORD }), { status: 401, code: '3008' });
 });
 
 test('login accepts phone (Sheet 1.2) and returns user_id/display_name next to existing user_info fields', async () => {

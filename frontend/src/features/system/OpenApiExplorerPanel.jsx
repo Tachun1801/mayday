@@ -21,6 +21,7 @@ export function OpenApiExplorerPanel({
   const [selectedTag, setSelectedTag] = useState(initialTag)
   const [selectedMethod, setSelectedMethod] = useState(initialMethod)
   const [keyword, setKeyword] = useState(initialKeyword)
+  const [visibleCount, setVisibleCount] = useState(60)
 
   const spec = initialSpec || state.data
   const validPaths = spec && spec.paths && typeof spec.paths === 'object' && !Array.isArray(spec.paths)
@@ -117,7 +118,7 @@ export function OpenApiExplorerPanel({
               <button
                 type="button"
                 className={`emr-filter-pill ${selectedTag === 'ALL' ? 'emr-filter-pill--active' : ''}`}
-                onClick={() => setSelectedTag('ALL')}
+                onClick={() => { setSelectedTag('ALL'); setVisibleCount(60) }}
               >
                 Tất cả ({operations.length})
               </button>
@@ -126,7 +127,7 @@ export function OpenApiExplorerPanel({
                   key={t.tag}
                   type="button"
                   className={`emr-filter-pill ${selectedTag === t.tag ? 'emr-filter-pill--active' : ''}`}
-                  onClick={() => setSelectedTag(t.tag)}
+                  onClick={() => { setSelectedTag(t.tag); setVisibleCount(60) }}
                 >
                   {t.tag} ({t.count})
                 </button>
@@ -135,11 +136,11 @@ export function OpenApiExplorerPanel({
           )}
 
           <div style={{ fontSize: '0.79rem', color: 'var(--dm-text-muted)', marginBottom: '0.45rem' }}>
-            Hiển thị <strong>{Math.min(filtered.length, 60)}</strong> / {filtered.length} endpoint khớp bộ lọc
+            Hiển thị <strong>{Math.min(filtered.length, visibleCount)}</strong> / {filtered.length} endpoint khớp bộ lọc
           </div>
 
           <div style={{ display: 'grid', gap: '0.4rem', maxHeight: '440px', overflowY: 'auto' }}>
-            {filtered.slice(0, 60).map((op) => (
+            {filtered.slice(0, visibleCount).map((op) => (
               <div
                 key={op.id}
                 style={{
@@ -168,6 +169,16 @@ export function OpenApiExplorerPanel({
               </div>
             ))}
           </div>
+          {filtered.length > visibleCount && (
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.6rem' }}>
+              <button type="button" className="secondary" onClick={() => setVisibleCount((c) => c + 60)}>
+                Hiển thị thêm 60
+              </button>
+              <button type="button" className="secondary" onClick={() => setVisibleCount(filtered.length)}>
+                Hiển thị tất cả ({filtered.length})
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>

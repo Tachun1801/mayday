@@ -96,7 +96,7 @@ Slide 5 là "Phần 4: Quản lý Bệnh nhân và Hồ sơ Bệnh án" (`docpat
 **Cách đọc dữ liệu có sẵn (không lưu thêm gì):**
 - Trạng thái `pending` không có trong DB (chỉ `draft`, `in_progress`, `completed`, `cancelled`): `draft` chưa có phiên khám hiển thị là `pending`; `draft` đã có phiên khám hiển thị là `in_progress`. Gửi `pending` hoặc `draft` làm trạng thái đích bị 400/`4009`.
 - `assigned_doctor_id` lấy từ `phienkham.ma_bac_si` của phiên khám đầu.
-- `medrec04` (toàn viện): `hosobenhan` không gắn chi nhánh, nên nhân viên xem mọi hồ sơ, không lọc chi nhánh. Đây là quyền đọc rộng hơn route cũ `/medical-records` (chỉ bác sĩ có phiên khám); owner chưa quyết định có siết lại không.
+- `medrec04` & các route đọc Sheet (`GET /medical_records/all`, `/:id`, `/:id/summary`, `/patients/:id/history`, `GET /doctor/patients/search`): **đã siết `recordScope` (25/12/2026)** — nhân viên chỉ đọc được bệnh nhân/hồ sơ có `phienkham.ma_bac_si` của chính mình (`403/3105` nếu không phụ trách); bệnh nhân (và tài khoản kép với hồ sơ của chính mình) vẫn đọc được dữ liệu cá nhân.
 
 ## Slide 6: điểm UAS7
 
@@ -117,7 +117,7 @@ Không làm (xung đột hoặc không có chỗ lưu, chỉ ghi chú):
 - `created_at`: không có cột (chỉ có `thoi_diem_cap_nhat`), nên không trả.
 - `score_date` chỉ nhận ngày hôm nay (giờ Việt Nam), giống route cũ `/uas/daily`: lịch sử, chu kỳ 7 ngày và các ràng buộc trong DB gắn với nhật ký hằng ngày. Ngày khác trả 400/`2003`. Slide chỉ có ca "ngày hôm nay". Đây là quyết định đã chọn (owner giao tự quyết, 2026-12-07) và đảo lại được bằng cách bỏ kiểm tra ngày trong `sheet-uas.validation.js` (cần xem lại ràng buộc chu kỳ trước).
 - Không gắn chu kỳ theo dõi (`ma_chu_ky` để trống): slide không có trường này. Route cũ vẫn dùng được nếu cần chu kỳ.
-- `uas704`: nhân viên xem mọi bệnh nhân (quyền đọc rộng như slide 5); bệnh nhân chỉ xem của mình (`3106`). Bệnh nhân không tồn tại trả mảng rỗng.
+- `uas704` & `/week/:patient_id`: **đã siết `recordScope` (25/12/2026)** — nhân viên chỉ đọc lịch sử/tuần UAS7 của bệnh nhân mình phụ trách (`403/3105` nếu không phụ trách) và chỉ tính các bản ghi thuộc `ma_ho_so_man` được phân công; bệnh nhân chỉ xem của mình (`3106`).
 - Route cũ `POST /uas/daily`, `GET /patients/:id/uas` vẫn giữ nguyên.
 
 ## Slide 7: đơn thuốc và cận lâm sàng

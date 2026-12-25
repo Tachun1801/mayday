@@ -41,6 +41,7 @@ test('GET /api/v1/doctor/worklist combines minimal pending queue rows with rich 
       account_id: '20',
       person_id: '7',
       staff_id: '7',
+      role_name: 'bac_si',
       branch_id: '1',
       permissions: ['manage_medical_records'],
     },
@@ -140,7 +141,7 @@ test('GET /api/v1/doctor/worklist hides pending queue when clinician lacks queue
   };
   let sawIncludePendingFlag = null;
   const staffApp = makeHarness({
-    principal: { account_id: '21', person_id: '8', staff_id: '8', permissions: ['read_only_records'] },
+    principal: { account_id: '21', person_id: '8', staff_id: '8', role_name: 'bac_si', permissions: ['read_only_records'] },
     actionPermissions: customActions,
     query: async (sql, values) => {
       if (sql.includes('/* worklist_counts */')) {
@@ -250,6 +251,10 @@ test('GET /api/v1/workspace/search scopes patients strictly to assigned doctor a
   assert.equal(badEmpty.status, 400);
   assert.equal((await badEmpty.json()).code, pc('2003'));
 
+  const badOneChar = await fetch(`${base}/api/v1/workspace/search?q=a`);
+  assert.equal(badOneChar.status, 400);
+  assert.equal((await badOneChar.json()).code, pc('2003'));
+
   const badLong = await fetch(`${base}/api/v1/workspace/search?q=${'a'.repeat(81)}`);
   assert.equal(badLong.status, 400);
 
@@ -272,4 +277,48 @@ test('GET /api/v1/workspace/search scopes patients strictly to assigned doctor a
   assert.equal(hashRecordSql.values[2], '173');
   assert.match(hashRecordSql.sql, /JOIN public\.benhnhan b ON b\.ma_benh_nhan = h\.ma_benh_nhan/);
   assert.match(hashRecordSql.sql, /EXISTS \(SELECT 1 FROM public\.phienkham av WHERE av\.ma_ho_so = h\.ma_ho_so AND av\.ma_bac_si = \$1::bigint\)\s+AND \([\s\S]*bhyt_so_the/);
+
+  // S2-23: Nurse (dieu_duong) is blocked from doctor worklist (403/3103)
+  const { createWorkstationNavService } = require('../src/modules/clinical/workstation-nav.service');
+  const navSvc = createWorkstationNavService({ pool: { async query() { return { rows: [] }; } }, actionPermissions: DEFAULT_ACTION_PERMISSIONS });
+  await assert.rejects(
+    navSvc.worklist({ staff_id: '9', role_name: 'dieu_duong', permissions: ['manage_medical_records'] }, {}),
+    { status: 403, code: '3103' },
+  );
+});
+
+test('S2-26: dual-identity counters include patient_active_records_count without altering single-role shapes', async () => {
+  const { createWorkstationNavService } = require('../src/modules/clinical/workstation-nav.service');
+  const pool = {
+    async query(sql) {
+      if (sql.includes('FROM public.thongbao')) return { rows: [{ cnt: '2' }] };
+      if (sql.includes('/* staff_active_records */')) return { rows: [{ cnt: '3' }] };
+      if (sql.includes('/* patient_active_records */')) return { rows: [{ cnt: '1' }] };
+      return { rows: [] };
+    },
+  };
+  const svc = createWorkstationNavService({ pool, actionPermissions: DEFAULT_ACTION_PERMISSIONS });
+  const dual = await svc.counters({ account_id: '20', staff_id: '7', patient_id: '7', permissions: ['manage_medical_records'] });
+  assert.equal(dual.patient_active_records_count, 1);
+  assert.equal(dual.active_records_count, 3);
+});
+
+test('S2-25: patient-dashboard filters past follow-up dates and requires AND on active UAS cycle', async () => {
+  const { createPatientDashboardService } = require('../src/modules/clinical/patient-dashboard.service');
+  const seenSql = [];
+  const client = {
+    async query(sql, values = []) {
+      seenSql.push({ sql, values });
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = { async connect() { return client; } };
+  const svc = createPatientDashboardService({ pool, today: () => '2026-12-25' });
+  await svc.readDashboard({ account_id: '30', patient_id: '11' });
+  const recordsSql = seenSql.find((q) => q.sql.includes('FROM public.hosobenhan'));
+  assert.match(recordsSql.sql, /ngay_hen_tai_kham >= \$2::date/);
+  assert.deepEqual(recordsSql.values, ['11', '2026-12-25']);
+  const cycleSql = seenSql.find((q) => q.sql.includes('FROM public.v_chukytheodoiuas7'));
+  assert.match(cycleSql.sql, /trang_thai_chu_ky = 'DANG_THEO_DOI'\s+AND\s+\(\$2::date BETWEEN/i);
 });

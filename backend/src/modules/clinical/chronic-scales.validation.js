@@ -11,8 +11,7 @@ function decimal(value, { precision, scale, nonNegative = false }) {
   const unsigned = value.replace(/^-/, '');
   const [whole, fraction = ''] = unsigned.split('.');
   if (fraction.length > scale || whole.replace(/^0+/, '').length > precision - scale) throw invalid();
-  const nonzero = /[1-9]/.test(whole + fraction);
-  if (nonNegative && value.startsWith('-') && nonzero) throw invalid();
+  if (nonNegative && value.startsWith('-')) throw invalid();
   return value;
 }
 
@@ -81,6 +80,7 @@ function validateDailyAasInput(body, todayDate) {
       scores[key] = body[key];
     }
   } else {
+    if (thoi_diem_xuat_hien !== null) throw invalid();
     for (const key of scoreKeys) {
       if (body[key] !== undefined && body[key] !== null) throw invalid();
       scores[key] = null;
@@ -270,6 +270,14 @@ function validateUasAssessmentInput(body) {
     ghi_chu,
   ];
   if (valuesToCheck.every((v) => v === null)) throw invalid();
+
+  for (const [hss, iss, uas] of [
+    [hss7_san_phu_khong_dung_thuoc, iss7_ngua_khong_dung_thuoc, uas7_tong_khong_dung_thuoc],
+    [hss7_san_phu_dung_thuoc_deu, iss7_ngua_dung_thuoc_deu, uas7_tong_dung_thuoc_deu],
+    [hss7_san_phu_dung_thuoc_khong_deu, iss7_ngua_dung_thuoc_khong_deu, uas7_tong_dung_thuoc_khong_deu],
+  ]) {
+    if (hss !== null && iss !== null && uas !== null && uas !== hss + iss) throw invalid();
+  }
 
   return {
     du_du_lieu_7_ngay,

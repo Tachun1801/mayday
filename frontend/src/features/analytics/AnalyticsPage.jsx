@@ -177,12 +177,28 @@ export function AnalyticsPage({ initialData = null }) {
       ]
     : []
 
-  const ladderRows = Array.isArray(cohort?.treatment_ladder)
-    ? cohort.treatment_ladder.map((item) => ({
-        label: formatTreatmentStepLabel(item.step_code),
-        value: item.item_count,
-        color: 'var(--dm-primary)',
-      }))
+  const EAACI_STEPS = ['KHONG_THUOC', 'BAC_1_H1_CHUAN', 'BAC_2_H1_TANG_LIEU', 'BAC_3_OMALIZUMAB', 'BAC_4_CYCLOSPORINE']
+  const ladderMap = new Map(
+    (Array.isArray(cohort?.treatment_ladder) ? cohort.treatment_ladder : []).map((item) => [
+      String(item.step_code || ''),
+      Number(item.item_count || 0),
+    ]),
+  )
+  const ladderRows = cohort?.treatment_ladder
+    ? [
+        ...EAACI_STEPS.map((code) => ({
+          label: formatTreatmentStepLabel(code),
+          value: ladderMap.get(code) || 0,
+          color: 'var(--dm-primary)',
+        })),
+        ...[...ladderMap.entries()]
+          .filter(([code]) => code && !EAACI_STEPS.includes(code))
+          .map(([code, count]) => ({
+            label: formatTreatmentStepLabel(code),
+            value: count,
+            color: 'var(--dm-info-fg)',
+          })),
+      ]
     : []
 
   return (
@@ -320,7 +336,12 @@ export function AnalyticsPage({ initialData = null }) {
               <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 700 }}>
                 {ops.branch_summary?.total_departments || 0} khoa · {ops.branch_summary?.total_rooms || 0} phòng
               </div>
-              <small className="tabular-nums">Nhân sự hoạt động: {ops.branch_summary?.active_staff_count || 0}</small>
+              <small className="tabular-nums">
+                Nhân sự hoạt động: {ops.branch_summary?.active_staff_count || 0}
+                {Number(ops.branch_summary?.unassigned_rooms_count || 0) > 0
+                  ? ` · ${ops.branch_summary.unassigned_rooms_count} phòng chưa gắn khoa`
+                  : ''}
+              </small>
             </div>
 
             <div style={{ padding: '0.65rem 0.8rem', borderRadius: '8px', border: '1px solid var(--dm-border)' }}>
@@ -329,7 +350,7 @@ export function AnalyticsPage({ initialData = null }) {
                 {ops.branch_summary?.active_records_count || 0}
               </div>
               {ops.branch_summary?.pending_queue_count != null && (
-                <small className="tabular-nums">Hàng đợi chờ nhận: {ops.branch_summary.pending_queue_count} ca</small>
+                <small className="tabular-nums">Hàng đợi chờ nhận (toàn hệ thống): {ops.branch_summary.pending_queue_count} ca</small>
               )}
             </div>
 

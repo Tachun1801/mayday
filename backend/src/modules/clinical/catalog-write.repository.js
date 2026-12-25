@@ -11,6 +11,10 @@ function createCatalogWriteRepository(client) {
       const { rows } = await client.query('SELECT ma_chi_nhanh::text AS id FROM public.nhanvien WHERE ma_nhan_vien = $1 FOR SHARE', [staffId]);
       return rows[0]?.id;
     },
+    async departmentInBranch(departmentId, branchId) {
+      const { rows } = await client.query('SELECT 1 FROM public.khoaphong WHERE ma_khoa_phong = $1 AND ma_chi_nhanh = $2', [departmentId, branchId]);
+      return rows.length > 0;
+    },
     async save(kind, id, input, branchId) {
       const definition = definitions[kind], entries = Object.entries(input);
       if (id !== null) {

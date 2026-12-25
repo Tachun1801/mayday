@@ -202,12 +202,16 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
                 )}
               </div>
               <dl className="details" style={{ width: '100%' }}>
-                {Object.entries(form.answers || {}).map(([code, val]) => (
-                  <div key={code}>
-                    <dt>{questionLabels.get(code) || code}</dt>
-                    <dd>{Array.isArray(val) ? val.join(', ') : showValue(val)}</dd>
-                  </div>
-                ))}
+                {Object.entries(form.answers || {}).map(([code, val]) => {
+                  const optMap = form.option_labels?.[code]
+                  const renderVal = (v) => (optMap && Object.hasOwn(optMap, String(v)) ? optMap[String(v)] : showValue(v))
+                  return (
+                    <div key={code}>
+                      <dt>{form.question_labels?.[code] || questionLabels.get(code) || code}</dt>
+                      <dd>{Array.isArray(val) ? val.map(renderVal).join(', ') : renderVal(val)}</dd>
+                    </div>
+                  )
+                })}
               </dl>
             </li>
           ))}
@@ -232,7 +236,7 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
                 {sections.map((section) => (
                   <div key={section.ma_phan} style={{ display: 'grid', gap: '0.85rem' }}>
                     <h3>{section.tieu_de}</h3>
-                    {(section.cau_hoi || []).filter((q) => isQuestionVisible(q, values)).map((q) => {
+                    {(section.cau_hoi || []).filter((q) => isQuestionVisible(q, values, allQuestions)).map((q) => {
                       const fieldId = `${id}-${q.ma_code}`
                       if (q.loai === 'CO_KHONG') {
                         return <label key={q.ma_code} htmlFor={fieldId}>{q.noi_dung}

@@ -1,4 +1,5 @@
 const { toDomainRecord } = require('./consultation.mapper');
+const { publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
 const { checkStaffRoom, historyRow, insertFields, insertVisit, updateFields } = require('./clinical-write.repository');
 const { setActorContext } = require('../forms/forms.repository');
 
@@ -19,8 +20,14 @@ function createConsultationReadsRepository(pool) {
         `SELECT h.ma_ho_so::text AS record_id,
                 h.ma_benh_nhan::text AS patient_id,
                 n.ho_ten AS full_name,
+                n.so_dien_thoai AS phone,
                 h.loai_benh_an,
-                h.trang_thai AS status
+                h.trang_thai AS status,
+                COALESCE(
+                  h.thoi_diem_kham_lan_dau,
+                  (SELECT MIN(p.thoi_diem_tao) FROM public.phieutraloi p WHERE p.ma_ho_so = h.ma_ho_so),
+                  (SELECT MIN(t.thoi_diem_tao) FROM public.tepdinhkem t WHERE t.ma_ho_so = h.ma_ho_so)
+                ) AS submitted_at
          FROM public.hosobenhan h
          JOIN public.nguoi n ON n.ma_nguoi = h.ma_benh_nhan
          WHERE ${QUEUE_PREDICATE}
@@ -97,6 +104,13 @@ function createConsultationTxRepositories(client) {
         return Boolean(rows[0]);
       },
 
+      async markInProgress(recordId) {
+        await client.query(
+          "UPDATE public.hosobenhan SET trang_thai = 'in_progress' WHERE ma_ho_so = $1",
+          [recordId],
+        );
+      },
+
       async patchSelfReport(recordId, recordFields = {}) {
         if (!Object.keys(recordFields).length) return;
         await updateFields(client, 'hosobenhan', 'ma_ho_so', recordId, recordFields);
@@ -132,6 +146,18 @@ function createConsultationTxRepositories(client) {
           ma_mau: templateId,
         });
         return { visitId: String(created.visit_id) };
+      },
+    },
+
+    notifications: {
+      async publishAccepted({ patientId, recordId, staffId }) {
+        await publishPatientNotificationSafely(client, {
+          patientId,
+          type: 'HE_THONG',
+          title: 'Hồ sơ bệnh án đã được bác sĩ tiếp nhận',
+          content: `Hồ sơ #${recordId} đã chuyển sang trạng thái đang khám.`,
+          data: { medical_record_id: recordId, assigned_doctor_id: staffId, status: 'in_progress' },
+        });
       },
     },
   };

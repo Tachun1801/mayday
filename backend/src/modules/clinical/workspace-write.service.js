@@ -10,7 +10,7 @@ const { assertTreatingDoctorRole } = require('./record-access');
 const { findProvocationTypesByIds } = require('./chronic-scales.repository');
 const { invalidOtherCause } = require('./chronic-scales.validation');
 const { createFormsRepository, setActorContext } = require('../forms/forms.repository');
-const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { publishPatientNotification, publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
 const { serialize } = require('./clinical.service');
 const wsValidate = require('./workspace-write.validation');
 const wsRepo = require('./workspace-write.repository');
@@ -141,9 +141,9 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
       return runWorkspaceTx(pool, async (client) => {
         let preLockedPatientId = null;
         if (patientBranch) {
-          const candidatePatientId = await wsRepo.findRecordPatientId(client, recordId);
+          const candidatePatientId = await wsRepo.findRecordPatientId(client, recordId, staffId);
           if (candidatePatientId) {
-            if (!await wsRepo.lockPatientForWorkspace(client, candidatePatientId)) {
+            if (!await wsRepo.lockPatientForWorkspace(client, candidatePatientId, recordId, staffId)) {
               throw new HttpError(404, '4001', 'Patient not found');
             }
             preLockedPatientId = String(candidatePatientId);
@@ -187,8 +187,9 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
           updatedSections.push('patient');
         }
 
+        let lockedVisit = null;
         if (needsVisitLock) {
-          await clinicalWriteRepo.lockVisit(client, recordId, visitId, staffId);
+          lockedVisit = await clinicalWriteRepo.lockVisit(client, recordId, visitId, staffId);
         }
 
         if (recordBranch) {
@@ -206,12 +207,13 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
           if (visitBranch.subtypeTable) {
             await clinicalWriteRepo.updateFields(client, visitBranch.subtypeTable, 'ma_phien_kham', visitId, visitBranch.detail);
           }
-          if (visitBranch.common.ngay_hen_tai_kham) {
+          const nextFollowUp = visitBranch.common.ngay_hen_tai_kham;
+          if (nextFollowUp && nextFollowUp !== (lockedVisit?.ngay_hen_tai_kham ?? null)) {
             await wsRepo.publishFollowUpNotification(client, {
               patientId: record.patient_id,
               recordId,
               visitId,
-              followUpDate: visitBranch.common.ngay_hen_tai_kham,
+              followUpDate: nextFollowUp,
             });
           }
           updatedSections.push('visit');
@@ -244,13 +246,21 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
         }
 
         if (uasBranch) {
-          const assessorId = identifier(String(principal.person_id || principal.staff_id));
-          await wsRepo.upsertUasAssessment(client, visitId, assessorId, uasBranch);
+          if (uasBranch.clear) {
+            await wsRepo.deleteUasAssessment(client, visitId);
+          } else {
+            const assessorId = identifier(String(principal.person_id || principal.staff_id));
+            await wsRepo.upsertUasAssessment(client, visitId, assessorId, uasBranch);
+          }
           updatedSections.push('uas_assessment');
         }
 
         if (promsBranch) {
-          await wsRepo.upsertProms(client, visitId, promsBranch);
+          if (promsBranch.clear) {
+            await wsRepo.deleteProms(client, visitId);
+          } else {
+            await wsRepo.upsertProms(client, visitId, promsBranch);
+          }
           updatedSections.push('proms');
         }
 
@@ -282,12 +292,14 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
             await setActorContext(client, principal);
             fulfilledLabItems = await wsRepo.fulfillPendingLabOrders(client, {
               recordId,
+              visitId,
+              staffId,
               resultId,
               subtypeTable: labBranch.subtypeTable,
             });
           }
           if (inserted || fulfilledLabItems > 0) {
-            await publishPatientNotification(client, {
+            await publishPatientNotificationSafely(client, {
               patientId: record.patient_id,
               type: 'KET_QUA_CAN_LAM_SANG',
               title: 'Đã có kết quả cận lâm sàng',

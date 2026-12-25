@@ -5,7 +5,7 @@ const { createRequestLogMiddleware } = require('../shared/request-log');
 const { corsMiddleware } = require('./cors');
 const { createWritePolicy } = require('./write-policy');
 
-function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSender = null, aiConfig = null, databaseWriteEnabled = false, corsOrigins = [], trustProxyHops = 0, logger, createRequestId } = {}) {
+function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSender = null, aiConfig = null, databaseWriteEnabled = false, corsOrigins = [], trustProxyHops = 0, nodeEnv = 'development', webSessionCookieSecure = 'auto', refreshReuseGraceSeconds = 0, logger, createRequestId } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxyHops);
@@ -24,7 +24,7 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSende
     const { createClinicalRouter } = require('../modules/clinical/clinical.routes');
     const { createAdministrationRouter } = require('../modules/administration/administration.routes');
     const { createMediaRouter } = require('../modules/media/media.routes');
-    const auth = createAuthModule({ pool, ...authConfig, smsSender });
+    const auth = createAuthModule({ pool, ...authConfig, smsSender, nodeEnv, webSessionCookieSecure, refreshReuseGraceSeconds });
     const { createCapacity } = require('../modules/media/capacity');
     const capacity = createCapacity();
     const { createAvatarService } = require('../modules/auth/avatar.service');
@@ -77,7 +77,7 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSende
     const { createFormsRouter } = require('../modules/forms/forms.routes');
     app.use('/api/v1/templates', createFormsRouter(dependencies));
     const { createAiPredictRouter } = require('../modules/integrations/ai-predict.routes');
-    app.use('/api/v1/ai', createAiPredictRouter({ aiConfig, authenticate: auth.authenticate, capacity }));
+    app.use('/api/v1/ai', createAiPredictRouter({ aiConfig, authenticate: auth.authenticate, authorize: auth.authorize, capacity }));
     const { createOpenApiRouter } = require('../modules/health/openapi.routes');
     app.use('/api/v1', createOpenApiRouter({ authenticate: auth.authenticate }));
     const { createAnalyticsRouter } = require('../modules/clinical/analytics.routes');

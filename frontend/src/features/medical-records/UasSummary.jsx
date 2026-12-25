@@ -109,14 +109,14 @@ export function UasCycleRecordPreview({ recordPath, cycleId }) {
     <p>Dữ liệu hiển thị trong phạm vi hồ sơ hiện tại.</p>
     <FieldDetails record={displaySummary} fields={cycleSummaryFields} />
     {medicationRows.length > 0 && <>
-      <h3>Tổng hợp theo nhóm trạng thái dùng thuốc (ngày HOP_LE)</h3>
+      <h3>Tổng hợp theo nhóm trạng thái dùng thuốc (ngày hợp lệ)</h3>
       <DataTable
         title={`Tổng hợp dùng thuốc chu kỳ ${summary.cycle_id}`}
         items={medicationRows}
         idField="nhom_key"
         columns={[
           ['nhom_thuoc', 'Nhóm dùng thuốc'],
-          ['so_ngay_hop_le', 'Số ngày HOP_LE'],
+          ['so_ngay_hop_le', 'Số ngày hợp lệ'],
           ['tong_hss', 'Tổng HSS'],
           ['tong_iss', 'Tổng ISS'],
           ['tong_uas', 'Tổng UAS'],
@@ -332,7 +332,7 @@ export function UasRecordSummary({ recordPath }) {
       path={`${recordPath}/uas-cycles`}
       recordPath={recordPath}
       title="Chu kỳ UAS7 gắn hồ sơ"
-      validCountLabel="Số ngày HOP_LE (trong hồ sơ)"
+      validCountLabel="Số ngày hợp lệ (trong hồ sơ)"
     />
     <RemoteTable
       title="Đánh giá mức độ hoạt động bệnh đã lưu"

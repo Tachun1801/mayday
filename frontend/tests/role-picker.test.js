@@ -8,8 +8,9 @@ import { build } from 'vite'
 import react from '@vitejs/plugin-react'
 
 test('RolePicker loads the full roles contract and renders over 20 choices without pagination', async () => {
-  const sourceRoot = fileURLToPath(new URL('../src/', import.meta.url))
-  const entry = fileURLToPath(new URL('./render-fixture.js', import.meta.url))
+  const toPosix = (value) => value.replace(/\\/g, '/')
+  const sourceRoot = toPosix(fileURLToPath(new URL('../src/', import.meta.url)))
+  const entry = toPosix(fileURLToPath(new URL('./render-fixture.js', import.meta.url)))
   const temporary = await mkdtemp(join(tmpdir(), 'mayday-role-picker-'))
   try {
     const result = await build({
@@ -18,7 +19,7 @@ test('RolePicker loads the full roles contract and renders over 20 choices witho
         name: 'role-picker-resource-fixture', enforce: 'pre',
         resolveId(id) {
           if (id === 'role-resource') return '\0role-resource'
-          if (id.endsWith('/use-resource.js')) return '\0role-resource'
+          if (toPosix(id).endsWith('/use-resource.js')) return '\0role-resource'
         },
         load(id) {
           if (id === '\0role-resource') return `
@@ -28,12 +29,12 @@ test('RolePicker loads the full roles contract and renders over 20 choices witho
             export function configure(next) { state = next }
             export function useResource(path, options) { request = { path, ...options }; return state }
           `
-          if (id === entry) return `
+          if (toPosix(id) === entry) return `
             export { createElement } from 'react'
             export { renderToStaticMarkup } from 'react-dom/server'
-            export { RoleManagementPanel } from '${sourceRoot}features/admin/RoleManagementPanel.jsx'
-            export { RolePicker } from '${sourceRoot}shared/ui/CatalogPickers.jsx'
-            export { SessionContext } from '${sourceRoot}shared/session/context.js'
+            export { RoleManagementPanel } from ${JSON.stringify(`${sourceRoot}features/admin/RoleManagementPanel.jsx`)}
+            export { RolePicker } from ${JSON.stringify(`${sourceRoot}shared/ui/CatalogPickers.jsx`)}
+            export { SessionContext } from ${JSON.stringify(`${sourceRoot}shared/session/context.js`)}
             export { configure, getRequest } from 'role-resource'
           `
         },

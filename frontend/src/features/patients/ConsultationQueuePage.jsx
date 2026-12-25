@@ -235,9 +235,10 @@ export function ConsultationQueuePage() {
                 <thead>
                   <tr>
                     <th scope="col">Mã hồ sơ</th>
-                    <th scope="col">Mã bệnh nhân</th>
                     <th scope="col">Họ tên</th>
+                    <th scope="col">SĐT</th>
                     <th scope="col">Mẫu khai báo</th>
+                    <th scope="col">Thời gian gửi</th>
                     <th scope="col">Trạng thái</th>
                     <th scope="col">Thao tác</th>
                   </tr>
@@ -245,14 +246,15 @@ export function ConsultationQueuePage() {
                 <tbody>
                   {items.map((item) => (
                     <tr key={String(item.record_id)}>
-                      <td>{showValue(item.record_id)}</td>
-                      <td>{showValue(item.patient_id)}</td>
+                      <td>#{showValue(item.record_id)}</td>
                       <td>{showValue(item.full_name)}</td>
+                      <td className="tabular-nums">{item.phone_masked || '—'}</td>
                       <td>{showValue(item.loai_benh_an)}</td>
+                      <td className="tabular-nums">{showValue(item.submitted_at)}</td>
                       <td>{showValue(item.status)}</td>
                       <td>
                         {nurseRole ? (
-                          <span className="badge badge-draft">Chờ bác sĩ tiếp nhận</span>
+                          <span style={{ color: 'var(--dm-text-muted)', fontSize: '0.86rem' }}>Chờ bác sĩ tiếp nhận</span>
                         ) : (
                           <QueueRowAcceptForm
                             item={item}

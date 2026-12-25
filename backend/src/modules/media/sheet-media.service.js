@@ -44,13 +44,24 @@ function createSheetMediaService(pool, storage, { warn = () => console.warn('Ima
       const account = principalOf(auth);
       if (Object.hasOwn(fields, 'question_id')) throw new HttpError(400, '2003', 'question_id is not supported');
       if (Object.hasOwn(fields, 'media_type') && fields.media_type !== 'image') throw new HttpError(400, '6002', 'Only image files are supported');
-      if (Object.keys(fields).some((key) => !['medical_record_id', 'user_id', 'media_type', 'category', 'description'].includes(key))) throw new HttpError(400, '2003', 'Invalid parameter value');
+      if (Object.keys(fields).some((key) => !['medical_record_id', 'user_id', 'media_type', 'category', 'description', 'blur_scores'].includes(key))) throw new HttpError(400, '2003', 'Invalid parameter value');
       if (Object.hasOwn(fields, 'user_id') && fields.user_id !== '') {
         if (id(fields.user_id) !== account) throw foreign();
       }
       if (!Array.isArray(files) || files.length === 0) throw new HttpError(400, '6001', 'Image file is required');
       if (files.length > MAX_BATCH_FILES) throw new HttpError(400, '6004', 'Exceeded maximum batch upload count');
       if (fields.medical_record_id === undefined || fields.medical_record_id === '') throw new HttpError(400, '2001', 'Missing required parameter');
+      let parsedBlurScores = null;
+      if (fields.blur_scores !== undefined && fields.blur_scores !== '') {
+        try {
+          parsedBlurScores = typeof fields.blur_scores === 'string' ? JSON.parse(fields.blur_scores) : fields.blur_scores;
+        } catch {
+          throw new HttpError(400, '2003', 'Invalid blur_scores');
+        }
+        if (!Array.isArray(parsedBlurScores) || parsedBlurScores.length !== files.length) {
+          throw new HttpError(400, '2003', 'Invalid blur_scores');
+        }
+      }
       const recordId = id(fields.medical_record_id);
       for (const file of files) image(file.buffer, file.mimetype);
       const owner = await findRecordOwner(db(), recordId);
@@ -59,8 +70,11 @@ function createSheetMediaService(pool, storage, { warn = () => console.warn('Ima
       const isAssigned = auth.staff_id && await staffHasVisit(db(), recordId, String(auth.staff_id));
       if (!isOwner && !isAssigned) throw auth.staff_id ? new HttpError(403, '3105', 'Doctor not assigned to this record') : foreign();
       if (!['draft', 'in_progress'].includes(owner.status)) throw new HttpError(409, owner.status === 'completed' ? '4003' : '4009', 'Medical record is not writable');
-      const created = await uploads.uploadBatch(auth, recordId, files.map((file) => ({
-        buffer: file.buffer, mime: file.mimetype, encodedName: encodeName(file.originalname),
+      const created = await uploads.uploadBatch(auth, recordId, files.map((file, idx) => ({
+        buffer: file.buffer,
+        mime: file.mimetype,
+        encodedName: encodeName(file.originalname),
+        ...(parsedBlurScores ? { blurScore: parsedBlurScores[idx] } : {}),
       })), {
         category: fields.category,
         description: fields.description,

@@ -22,23 +22,45 @@ export function AttachmentDeleteAction({ attachmentId, writable, onDeleted }) {
 
 export function PrivateImage({ path }) {
   const { session, signOut } = useSession()
-  const [url, setUrl] = useState(''), [error, setError] = useState(''), [loading, setLoading] = useState(false)
+  const [imgState, setImgState] = useState({ path, url: '', error: '', loading: false })
   const request = useRef(null), objectUrl = useRef('')
-  useEffect(() => () => { request.current?.abort(); if (objectUrl.current) URL.revokeObjectURL(objectUrl.current) }, [])
-  function hide() { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current); objectUrl.current = ''; setUrl('') }
+  const url = imgState.path === path ? imgState.url : ''
+  const error = imgState.path === path ? imgState.error : ''
+  const loading = imgState.path === path ? imgState.loading : false
+  useEffect(() => () => {
+    request.current?.abort()
+    request.current = null
+    if (objectUrl.current) {
+      URL.revokeObjectURL(objectUrl.current)
+      objectUrl.current = ''
+    }
+  }, [path])
+  function hide() {
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
+    objectUrl.current = ''
+    setImgState({ path, url: '', error: '', loading: false })
+  }
   async function view() {
     if (request.current) return
     const expectedSessionId = session?.id
-    const controller = new AbortController(); request.current = controller; setLoading(true); setError('')
+    const controller = new AbortController(); request.current = controller
+    setImgState({ path, url: '', error: '', loading: true })
     try {
       const blob = await fetchImage(path, { token: session.token, signal: controller.signal })
       if (controller.signal.aborted) return
-      objectUrl.current = URL.createObjectURL(blob); setUrl(objectUrl.current)
-    } catch (failure) { if (!controller.signal.aborted) { if (failure.status === 401) signOut(expectedSessionId); else setError(failure.message) } }
-    finally { if (!controller.signal.aborted) { request.current = null; setLoading(false) } }
+      objectUrl.current = URL.createObjectURL(blob)
+      setImgState({ path, url: objectUrl.current, error: '', loading: false })
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        if (failure.status === 401) signOut(expectedSessionId)
+        else setImgState({ path, url: '', error: failure.message, loading: false })
+      }
+    } finally {
+      if (request.current === controller) request.current = null
+    }
   }
   return <div>
-    {url ? <><img className="private-image" src={url} alt="Ảnh đính kèm hồ sơ, chỉ hiển thị sau khi kiểm tra quyền" onError={() => { hide(); setError('Ảnh không thể hiển thị. Vui lòng kiểm tra tệp gốc trước khi tải lại.') }} /><button type="button" onClick={hide}>Ẩn ảnh</button></>
+    {url ? <><img className="private-image" src={url} alt="Ảnh đính kèm hồ sơ, chỉ hiển thị sau khi kiểm tra quyền" onError={() => { hide(); setImgState({ path, url: '', error: 'Ảnh không thể hiển thị. Vui lòng kiểm tra tệp gốc trước khi tải lại.', loading: false }) }} /><button type="button" onClick={hide}>Ẩn ảnh</button></>
       : <button type="button" disabled={loading} onClick={view}>{loading ? 'Đang tải ảnh…' : 'Xem ảnh được cấp quyền'}</button>}
     {error && <p role="alert">{error}</p>}
   </div>
@@ -123,7 +145,18 @@ export function UploadForm({ path, latch, onFinished }) {
     let failureMessage = ''
     try {
       if (batchMode && recordId) {
-        const savedItems = await uploadImagesBatch(decodeURIComponent(recordId), files, { token: requestToken, signal: controller.signal, category, description })
+        const blurScores = files.map((file) => {
+          const score = blurScoresRef.current.get(`${file.name}::${file.size}`)
+          return typeof score === 'number' && Number.isFinite(score) ? score : null
+        })
+        const hasAnyBlur = blurScores.some((s) => s !== null)
+        const savedItems = await uploadImagesBatch(decodeURIComponent(recordId), files, {
+          token: requestToken,
+          signal: controller.signal,
+          category,
+          description,
+          ...(hasAnyBlur ? { blurScores } : {}),
+        })
         for (const item of savedItems) confirmedIds.push(item.id)
       } else {
         for (const file of files) {
@@ -175,9 +208,9 @@ export function UploadForm({ path, latch, onFinished }) {
       <label htmlFor={`${id}-cat`}>Phân loại mục đích ảnh (tùy chọn)
         <select id={`${id}-cat`} name="category" defaultValue="">
           <option value="">-- Chưa phân loại --</option>
-          <option value="TON_THUONG">Ảnh tổn thương da (TON_THUONG)</option>
-          <option value="XET_NGHIEM">Kết quả xét nghiệm (XET_NGHIEM)</option>
-          <option value="DON_THUOC_CU">Đơn thuốc / Hồ sơ cũ (DON_THUOC_CU)</option>
+          <option value="TON_THUONG">Ảnh tổn thương da</option>
+          <option value="XET_NGHIEM">Kết quả xét nghiệm</option>
+          <option value="DON_THUOC_CU">Đơn thuốc / Hồ sơ cũ</option>
           <option value="KHAC">Tài liệu khác (KHAC)</option>
         </select>
       </label>

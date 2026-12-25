@@ -103,7 +103,7 @@ test('forms-payload supports BENH_AN visibility, copy payload, and conditional q
 
 test('TemplateShareCopyActions and StatusBadge(TUY_CHINH) render sharing badge, visibility toggle, copy form, and custom record badge', () => {
   const badgeHtml = render('RecordTypeBadge', { type: 'TUY_CHINH' })
-  assert.match(badgeHtml, /TUY_CHINH · Bệnh án theo mẫu/)
+  assert.match(badgeHtml, /Bệnh án theo mẫu/)
 
   const shareHtml = render('TemplateShareCopyActions', {
     template: {

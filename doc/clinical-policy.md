@@ -30,7 +30,7 @@ Khóa transaction hiện tại: tạo cycle khóa patient `FOR NO KEY UPDATE` �
 
 ## N03, đơn thuốc, kết quả và media
 
-- AAS ngày được tạo một lần cho patient/ngày, generated score do DB tính; không tự tính AAS7 hoặc mở sửa lịch sử. PROMs có thể append nhiều dòng; nghiệm pháp một phiên cho mỗi lần khám MAN. Sàng lọc dùng bốn boolean tường minh và điều hướng backend trả về, không tự thêm số cấp cứu/chẩn đoán.
+- AAS ngày được tạo một lần cho patient/ngày, generated score do DB tính; không tự tính AAS7 hoặc mở sửa lịch sử. PROMs có thể append nhiều dòng; nghiệm pháp một phiên cho mỗi lần khám MAN. Sàng lọc dùng bốn boolean tường minh và điều hướng backend trả về; khi có dấu hiệu nguy hiểm (`hasDanger` hoặc `co_nguy_co_phan_ve = true`), giao diện hiển thị cảnh báo gọi cấp cứu (`VITE_EMERGENCY_PHONE || '115'`, xác nhận Q-UX2 ngày 2026-12-25) và vẫn không tự chẩn đoán.
 - Lưu đơn/items/chỉ dẫn trong transaction. Đã có hủy đơn đang điều trị trên hồ sơ active; chưa sửa/version đơn, lý do hủy bền vững hoặc duyệt/ký kết quả CLS. Quản lý kết quả hiện có không thay phiếu chỉ định.
 - Ảnh private, owner/assigned doctor và same-record references. Unlink không đồng nghĩa destroy object; retention, quyền xóa và reconciliation bền vững cần policy/persistence tương ứng. Không xóa asset khi COMMIT chưa rõ hoặc vẫn có tham chiếu.
 - Recovery trong memory không bảo đảm exactly-once qua reload/tab/restart. Đối soát bằng ID/trạng thái/payload snapshot; PROMs thiếu operation key nên lost response vẫn phải đối soát thủ công, không tự mở gửi lại từ candidate trùng điểm.

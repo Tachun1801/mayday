@@ -15,12 +15,14 @@ import { RecordCancelAction } from '../medical-records/RecordCancelAction.jsx'
 import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
 import {
   buildWorkspacePatchPayload,
+  commitDraftBaseline,
   computeEmrProgress,
   computeProvenanceDiff,
   getAdjacentEmrStep,
   hasEmrUnsavedChanges,
   hydrateEmrDraft,
   loadSessionDraft,
+  mergeRestoredSessionDraft,
   removeSessionDraft,
   saveSessionDraft,
   validateBeforeComplete,
@@ -183,6 +185,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   const [newVisitRoom, setNewVisitRoom] = useState('')
   const [completeModal, setCompleteModal] = useState(null)
   const [completeInstructions, setCompleteInstructions] = useState('')
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false)
 
   const worklistPath = `/doctor/worklist?status=${encodeURIComponent(filter)}&limit=40${appliedSearch ? `&keyword=${encodeURIComponent(appliedSearch)}` : ''}`
   const worklist = useResource(worklistPath, { refreshKey: worklistRev, enabled: Boolean(staffId && !blockedFromEmr) })
@@ -229,12 +232,22 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
         }
         const hydrated = hydrateEmrDraft(data, preferredVisitId)
         const cached = loadSessionDraft(accountId, targetId)
+        const isHydratedWritable = Boolean(
+          hydrated.record?.assigned && ['draft', 'in_progress'].includes(hydrated.record?.status),
+        )
+        if (!isHydratedWritable && cached) {
+          removeSessionDraft(accountId, targetId)
+        }
+        const canRestoreCached = Boolean(
+          isHydratedWritable
+          && cached
+          && String(cached.record?.id || '') === String(hydrated.record.id)
+          && String(cached.visitId || '') === String(hydrated.visitId || ''),
+        )
         setSnapshotState({ recordId: targetId, error: '', data })
         setWorkspaceRev((rev) => rev + 1)
         setDraft(hydrated)
-        setRestorableSessionDraft(
-          cached && String(cached.visitId || '') === String(hydrated.visitId || '') ? cached : null,
-        )
+        setRestorableSessionDraft(canRestoreCached ? cached : null)
         return true
       })
       .catch((err) => {
@@ -294,12 +307,16 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     setDraft((prev) => {
       if (!prev) return prev
       const next = typeof updater === 'function' ? updater(prev) : updater
-      if (accountId && activeRecordId) {
-        saveSessionDraft(accountId, activeRecordId, next)
+      if (accountId && activeRecordId && String(prev.record?.id || '') === String(activeRecordId)) {
+        if (hasEmrUnsavedChanges(next, { canPatientsWrite, canEditVisit })) {
+          saveSessionDraft(accountId, activeRecordId, next)
+        } else {
+          removeSessionDraft(accountId, activeRecordId)
+        }
       }
       return next
     })
-  }, [accountId, activeRecordId])
+  }, [accountId, activeRecordId, canPatientsWrite, canEditVisit])
 
   const handleSaveDraft = useCallback(async ({ silentIfUnchanged = false, reloadAfterSave = true } = {}) => {
     if (saving) return false
@@ -311,6 +328,23 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     if (!Object.keys(payload).length) {
       if (!silentIfUnchanged) notify('Chưa có thay đổi mới cần lưu.', 'info')
       return true
+    }
+    if (payload.provocation_test?.items?.length) {
+      const provCatalog = Array.isArray(activeSnapshot?.provocation_catalog) ? activeSnapshot.provocation_catalog : []
+      for (const item of payload.provocation_test.items) {
+        const meta = provCatalog.find((pt) => String(pt.ma_nghiem_phap) === String(item.loai_nghiem_phap))
+        if (meta?.la_can_nguyen_khac && !String(item.can_nguyen_khac_ten || '').trim()) {
+          notify('Bước 8: Vui lòng nhập tên căn nguyên khác cho nghiệm pháp đã chọn.', 'error')
+          return false
+        }
+        for (const nrsKey of ['diem_ngua_nrs', 'diem_bong_rat_nrs', 'diem_dau_nrs']) {
+          const val = item[nrsKey]
+          if (val !== null && val !== undefined && (!Number.isInteger(val) || val < 0 || val > 10)) {
+            notify('Bước 8: Điểm NRS nghiệm pháp phải là số nguyên từ 0 đến 10.', 'error')
+            return false
+          }
+        }
+      }
     }
     setSaving(true)
     try {
@@ -332,6 +366,8 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
       dispatchCountersRefresh()
       if (reloadAfterSave) {
         await loadWorkspace(activeRecordId, activeDraft.visitId)
+      } else {
+        setDraft((prev) => (prev ? commitDraftBaseline(prev) : prev))
       }
       return true
     } catch (err) {
@@ -341,21 +377,22 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     } finally {
       setSaving(false)
     }
-  }, [activeDraft, activeRecordId, recordWritable, saving, canPatientsWrite, canEditVisit, accountId, notify, signOut, loadWorkspace])
+  }, [activeDraft, activeRecordId, activeSnapshot, recordWritable, saving, canPatientsWrite, canEditVisit, accountId, notify, signOut, loadWorkspace])
 
   useEffect(() => {
-    if (!completeModal && !remindModal && !newVisitModal) return undefined
+    if (!completeModal && !remindModal && !newVisitModal && !printPreviewOpen) return undefined
     const onEscape = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault()
         setCompleteModal(null)
         setRemindModal(false)
         setNewVisitModal(false)
+        setPrintPreviewOpen(false)
       }
     }
     window.addEventListener('keydown', onEscape)
     return () => window.removeEventListener('keydown', onEscape)
-  }, [completeModal, remindModal, newVisitModal])
+  }, [completeModal, remindModal, newVisitModal, printPreviewOpen])
 
   useEffect(() => {
     if (!activeRecordId || !recordWritable) return undefined
@@ -418,7 +455,11 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
       await loadWorkspace(activeRecordId, draft?.visitId)
       notify(nextStatus === 'completed' ? 'Đã hoàn tất và khóa bệnh án.' : 'Đã bắt đầu phiên khám bệnh án.', 'ok')
     } catch (err) {
-      if (err?.status === 401) signOut(sessionIdRef.current)
+      if (err?.status === 401) {
+        signOut(sessionIdRef.current)
+      } else {
+        await loadWorkspace(activeRecordId, activeDraft?.visitId)
+      }
       notify(err?.message || 'Không thể chuyển trạng thái hồ sơ.', 'error')
     } finally {
       setSaving(false)
@@ -693,7 +734,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
               todayDate={todayStr}
               focusMode={focusMode}
               onToggleFocus={() => setFocusMode((v) => !v)}
-              onPrint={() => window.print()}
+              onPrint={() => setPrintPreviewOpen(true)}
               onRemindDiary={recordWritable ? () => setRemindModal(true) : null}
               remindingDiary={remindingDiary}
               activeTab={activeTab}
@@ -701,7 +742,17 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
               tabsMeta={tabsMeta}
               visitsList={visitsList}
               selectedVisitId={activeDraft.visitId || ''}
-              onSelectVisit={(chosenId) => setDraft(hydrateEmrDraft(activeSnapshot, chosenId))}
+              onSelectVisit={(chosenId) => {
+                if (String(chosenId) === String(activeDraft.visitId || '')) return
+                if (hasEmrUnsavedChanges(activeDraft, { canPatientsWrite, canEditVisit })) {
+                  if (typeof window !== 'undefined' && !window.confirm('Bạn có thay đổi chưa lưu ở phiên khám hiện tại. Bỏ thay đổi và chuyển phiên khám?')) {
+                    return
+                  }
+                }
+                removeSessionDraft(accountId, activeRecordId)
+                setRestorableSessionDraft(null)
+                setDraft(hydrateEmrDraft(activeSnapshot, chosenId))
+              }}
               recordWritable={recordWritable}
               onCreateVisit={() => {
                 setNewVisitDate(todayStr)
@@ -733,8 +784,8 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                     <button
                       type="button"
                       onClick={() => {
-                        const restoredBaseline = hydrateEmrDraft(activeSnapshot, restorableSessionDraft.visitId).baseline
-                        setDraft({ ...restorableSessionDraft, baseline: restoredBaseline })
+                        const fresh = hydrateEmrDraft(activeSnapshot, restorableSessionDraft.visitId)
+                        setDraft(mergeRestoredSessionDraft(fresh, restorableSessionDraft))
                         setRestorableSessionDraft(null)
                         notify('Đã khôi phục bản nháp phiên làm việc.', 'ok')
                       }}
@@ -1039,6 +1090,26 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                     <button type="submit" disabled={creatingVisit}>{creatingVisit ? 'Đang tạo…' : 'Tạo phiên mới'}</button>
                   </div>
                 </form>
+              </div>
+            )}
+
+            {printPreviewOpen && (
+              <div className="dm-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem trước bản in A4 bệnh án" onClick={(e) => { if (e.target === e.currentTarget) setPrintPreviewOpen(false) }}>
+                <div className="dm-modal" style={{ maxWidth: '860px', width: '95vw', maxHeight: '90vh', overflow: 'auto' }}>
+                  <div className="dm-modal__head">
+                    <h3>Xem trước phiếu tóm tắt bệnh án (A4)</h3>
+                    <div className="confirm-actions-row">
+                      <button type="button" onClick={() => window.print()}>In ngay (Ctrl+P)</button>
+                      <button type="button" className="secondary" onClick={() => setPrintPreviewOpen(false)}>Đóng</button>
+                    </div>
+                  </div>
+                  <EmrPrintSheet
+                    draft={activeDraft}
+                    snapshot={activeSnapshot}
+                    doctorName={user?.full_name || ''}
+                    preview
+                  />
+                </div>
               </div>
             )}
 

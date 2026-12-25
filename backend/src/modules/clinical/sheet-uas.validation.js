@@ -38,7 +38,10 @@ function addDays(isoDate, delta) {
 
 // Sheet `GET /api/uas7-scores/week/:patientId`: optional start_date (YYYY-MM-DD), defaults to the 7 days ending today (Asia/Ho_Chi_Minh).
 function weekRange(query, today) {
-  if (!query || typeof query !== 'object' || Array.isArray(query)) return { startDate: addDays(today(), -6), endDate: today() };
+  if (!query || typeof query !== 'object' || Array.isArray(query)) {
+    const endDate = today();
+    return { startDate: addDays(endDate, -6), endDate };
+  }
   if (Object.keys(query).some((key) => key !== 'start_date')) throw fail('2003', 'Invalid parameter value');
   if (query.start_date === undefined || query.start_date === '') {
     const endDate = today();

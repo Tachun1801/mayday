@@ -16,7 +16,15 @@ function startServer() {
   const smsSender = config.databaseEnabled ? createTelegramOtpSender(readSmsConfig()) : null;
   const aiConfig = config.databaseEnabled && typeof readAiConfig === 'function' ? readAiConfig() : null;
   const pool = createDatabasePool(config);
-  const server = createApp({ pool, authConfig, mediaStorage, smsSender, aiConfig, databaseWriteEnabled: config.databaseWriteEnabled, corsOrigins: config.corsOrigins, trustProxyHops: config.trustProxyHops }).listen(config.port, config.host, () => {
+  const server = createApp({
+    pool, authConfig, mediaStorage, smsSender, aiConfig,
+    databaseWriteEnabled: config.databaseWriteEnabled,
+    corsOrigins: config.corsOrigins,
+    trustProxyHops: config.trustProxyHops,
+    nodeEnv: config.nodeEnv,
+    webSessionCookieSecure: config.webSessionCookieSecure,
+    refreshReuseGraceSeconds: config.refreshReuseGraceSeconds,
+  }).listen(config.port, config.host, () => {
     console.info(`Mayday API listening on port ${config.port}`);
   });
   const stopCleanup = createSessionCleanup({

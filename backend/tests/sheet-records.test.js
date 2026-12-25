@@ -16,6 +16,7 @@ function setup({ lockRow = { id: '5', patient_id: '3', kind: 'MAN', status: 'dra
     if (sql.includes('FROM public.phienkham v WHERE v.ma_ho_so = $1 LIMIT 1')) return { rows: lockRow?.has_visit ? [{}] : [] };
     if (sql.includes('FOR UPDATE OF h')) return { rows: lockRow ? [lockRow] : [] };
     if (sql.startsWith('SELECT 1 FROM public.phienkham WHERE ma_ho_so')) return { rows: mine ? [{}] : [] };
+    if (sql.includes('JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so')) return { rows: mine ? [{}] : [] };
     if (sql.includes('AS medical_record_id')) return { rows: detail ? [detail] : [] };
     if (sql.includes('FROM public.vaitro')) return { rows: [{ id: '4' }] };
     if (sql.includes('FROM public.nhanvien')) return { rows: [{ branch_id: '1' }] };
@@ -30,8 +31,8 @@ function setup({ lockRow = { id: '5', patient_id: '3', kind: 'MAN', status: 'dra
     const who = req.get('x-who');
     req.auth = who === 'patient' ? { patient_id: '3', person_id: '3', account_id: '30' }
       : who === 'other' ? { patient_id: '4', person_id: '4', account_id: '40' }
-        : who === 'dual' ? { staff_id: '2', patient_id: '3', person_id: '2', account_id: '20' }
-          : { staff_id: '2', person_id: '2', account_id: '20' };
+        : who === 'dual' ? { staff_id: '2', patient_id: '3', person_id: '2', account_id: '20', role_name: 'bac_si' }
+          : { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' };
     next();
   };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
@@ -201,4 +202,72 @@ test('sheet-records mappers preserve patient_name and instructions on listShape 
   assert.equal(listShape(row).patient_name, 'BN E2E Browser');
   assert.equal(listShape(row).instructions, 'Tái khám đúng hẹn');
   assert.equal(fullShape(row).instructions, 'Tái khám đúng hẹn');
+});
+
+test('S1-09: staff reads on sheet-records enforce recordScope (3105 when unassigned), preserve dual-identity own access, and scope list/search SQL by ma_bac_si', async (t) => {
+  const unassigned = setup({ mine: false });
+  const callUnassigned = await serve(t, unassigned.app);
+  assert.deepEqual(pair(await callUnassigned('GET', '/medical_records/5', undefined, 'staff')), [403, pc('3105')]);
+  assert.deepEqual(pair(await callUnassigned('GET', '/medical_records/5/summary', undefined, 'staff')), [403, pc('3105')]);
+  assert.deepEqual(pair(await callUnassigned('GET', '/medical_records/patients/3/history', undefined, 'staff')), [403, pc('3105')]);
+
+  // Dual-identity user (staff_id='2', patient_id='3') can still read their own record and history even when not assigned doctor
+  assert.equal((await callUnassigned('GET', '/medical_records/5', undefined, 'dual')).status, 200);
+  assert.equal((await callUnassigned('GET', '/medical_records/patients/3/history', undefined, 'dual')).status, 200);
+
+  // List & patient search SQL must scope to caller staff_id via phienkham.ma_bac_si
+  const assigned = setup({ mine: true });
+  const callAssigned = await serve(t, assigned.app);
+  assert.equal((await callAssigned('GET', '/medical_records/all', undefined, 'staff')).status, 200);
+  const listSql = assigned.calls.findLast((c) => c.sql?.includes('SELECT r.* FROM'));
+  assert.match(listSql.sql, /phienkham[\s\S]*ma_bac_si\s*=\s*\$\d+/);
+  assert.ok(listSql.values.includes('2'));
+
+  assert.equal((await callAssigned('GET', '/doctor/patients/search?keyword=09', undefined, 'staff')).status, 200);
+  const searchSql = assigned.calls.findLast((c) => c.sql?.includes('FROM public.benhnhan p JOIN public.nguoi n'));
+  assert.match(searchSql.sql, /phienkham[\s\S]*ma_bac_si\s*=\s*\$\d+/);
+  assert.ok(searchSql.values.includes('2'));
+
+  assert.equal((await callAssigned('GET', '/medical_records/patients/3/history', undefined, 'staff')).status, 200);
+  const histSql = assigned.calls.findLast((c) => c.sql?.includes('SELECT r.* FROM'));
+  assert.match(histSql.sql, /phienkham[\s\S]*ma_bac_si\s*=\s*\$\d+/);
+});
+
+test('S3-#6: POST /medical_records rejects RIENG_TU custom template owned by another doctor at service layer', async () => {
+  const { createSheetRecordService } = require('../src/modules/clinical/sheet-records.service');
+  const client = {
+    async query(sql) {
+      if (sql.includes('FROM public.benhnhan')) return { rows: [{ '?column?': 1 }] };
+      if (sql.includes('FROM public.maubieu')) {
+        return { rows: [{ id: '50', code: 'PRIVATE_DOC1', type: 'BENH_AN', name: 'Private', status: 'DANG_DUNG', visibility: 'RIENG_TU', created_by: '7' }] };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const svc = createSheetRecordService({ pool: { async connect() { return client; } } });
+  await assert.rejects(
+    svc.createRecord({ account_id: '2', staff_id: '8', person_id: '8', role_name: 'bac_si', permissions: ['manage_medical_records'] }, { patient_id: '3', template_id: '50' }),
+    { status: 403, code: '3103' },
+  );
+
+  // S2-16: PUT /medical_records/:id cannot jump draft -> completed (409/4009)
+  const draftClient = {
+    async query(sql) {
+      if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '5', patient_id: '3', status: 'draft', has_visit: true }] };
+      if (sql.includes('FROM public.phienkham')) return { rows: [{ '?column?': 1 }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const closeSvc = createSheetRecordService({ pool: { async connect() { return draftClient; } } });
+  await assert.rejects(
+    closeSvc.close(
+      { account_id: '2', staff_id: '7', person_id: '7', role_name: 'bac_si' },
+      '5',
+      { status: 'completed' },
+      { fields: ['status', 'instructions', 'reason'], statuses: ['completed', 'cancelled'] },
+    ),
+    { status: 409, code: '4009' },
+  );
 });

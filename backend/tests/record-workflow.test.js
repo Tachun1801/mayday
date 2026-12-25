@@ -55,7 +55,7 @@ function database({ status = 'draft', assigned = true, updateMissing = false, fa
 }
 
 const id = '9007199254740993';
-const doctor = { staff_id: '7' };
+const doctor = { staff_id: '7', role_name: 'bac_si' };
 
 for (const [source, target] of [['draft', 'in_progress'], ['in_progress', 'completed']]) {
   test(`assigned doctor changes ${source} to ${target} using one transaction`, async () => {

@@ -2,11 +2,11 @@ import { useId, useState } from 'react'
 import { useMutation } from '../../shared/use-mutation.js'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 const groups = [
-  ['Khang histamine H1 TH2', 'Kháng histamine H1 thế hệ 2 (Khang histamine H1 TH2)'],
-  ['Sinh hoc/dich', 'Sinh học / đích (Sinh hoc/dich)'],
-  ['Uc che mien dich', 'Ức chế miễn dịch (Uc che mien dich)'],
-  ['Corticosteroid toan than', 'Corticosteroid toàn thân (Corticosteroid toan than)'],
-  ['Khac', 'Khác (Khac)'],
+  ['Khang histamine H1 TH2', 'Kháng histamine H1 thế hệ 2'],
+  ['Sinh hoc/dich', 'Sinh học / đích'],
+  ['Uc che mien dich', 'Ức chế miễn dịch'],
+  ['Corticosteroid toan than', 'Corticosteroid toàn thân'],
+  ['Khac', 'Khác'],
 ]
 const idFields = {
   branches: 'ma_chi_nhanh',
@@ -17,12 +17,12 @@ const idFields = {
 }
 const definitions = {
   branches: [['ten_chi_nhanh', 'Tên chi nhánh', 150, true], ['dia_chi', 'Địa chỉ', 8000, true], ['so_dien_thoai', 'Điện thoại', 20], ['trang_thai', 'Trạng thái hoạt động', 'boolean', true]],
-  departments: [['ten_khoa_phong', 'Tên khoa/phòng', 150, true], ['loai_khoa', 'Loại khoa', 50, true], ['mo_ta', 'Mô tả', 8000]],
+  departments: [['ten_khoa_phong', 'Tên khoa chuyên môn', 150, true], ['loai_khoa', 'Loại khoa', 50, true], ['mo_ta', 'Mô tả', 8000]],
   rooms: [['ten_phong_kham', 'Tên phòng khám', 150, true], ['ma_khoa_phong', 'Mã khoa trực thuộc (bỏ trống nếu chưa gắn khoa)', 20]],
   drugs: [['ten_thuoc', 'Tên thuốc', 255, true], ['hoat_chat', 'Hoạt chất', 255], ['nhom_dieu_tri', 'Nhóm điều trị', groups]],
   'wheal-characteristics': [['ten_dac_diem', 'Tên đặc điểm sẩn phù', 150, true], ['mo_ta', 'Mô tả', 8000]],
 }
-export function CatalogForm({ kind, initial, id: resourceId, reload, recovery }) {
+export function CatalogForm({ kind, initial, id: resourceId, reload, recovery, inline = false }) {
   const id = useId(), creating = resourceId == null, [error, setError] = useState('')
   const [baseline, setBaseline] = useState(null)
   const currentInitial = creating ? null : (baseline || initial)
@@ -57,7 +57,7 @@ export function CatalogForm({ kind, initial, id: resourceId, reload, recovery })
     } : undefined,
   }
   const formKey = creating ? `create-${mutation.recovery.generation}` : JSON.stringify(currentInitial)
-  return <details><summary>{creating ? 'Thêm bản ghi danh mục' : 'Cập nhật bản ghi'}</summary><form key={formKey} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
+  const formBody = <form key={formKey} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>{creating ? 'Tạo mới' : `Cập nhật ${resourceId}`}</legend>
       {creating && kind === 'drugs' && <label htmlFor={`${id}-code`}>Mã thuốc<input id={`${id}-code`} name="ma_thuoc" required maxLength={50} /></label>}
       {definitions[kind].map(([key, label, type, required]) => <label key={key} htmlFor={`${id}-${key}`}>{label}
@@ -80,5 +80,6 @@ export function CatalogForm({ kind, initial, id: resourceId, reload, recovery })
           />}
       </label>)}<button type="submit">{creating ? 'Thêm mới' : 'Lưu thay đổi'}</button>
     </fieldset>{error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
-  </form></details>
+  </form>
+  return inline ? formBody : <details><summary>{creating ? 'Thêm bản ghi danh mục' : 'Cập nhật bản ghi'}</summary>{formBody}</details>
 }

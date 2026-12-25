@@ -2,7 +2,7 @@ const { HttpError } = require('../../shared/errors');
 const { withTransaction } = require('../../database/transaction');
 const repository = require('./sheet-labs.repository');
 const { idValue, labCode, createLabRequestInput, catalogScope, cancelLabInput, linkResultInput } = require('./sheet-labs.validation');
-const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
 const { assertTreatingDoctorRole } = require('./record-access');
 
 function mapDbError(error) {
@@ -79,8 +79,15 @@ function createSheetLabService(pool) {
       const recordId = idValue(rawRecordId, '2001');
       const record = await repository.findRecord(db(), recordId);
       if (!record) throw new HttpError(404, '4001', 'Medical record not found');
-      if (!auth?.staff_id && String(auth?.patient_id) !== String(record.patient_id)) {
-        throw new HttpError(403, '3106', "Cannot access another user's data");
+      const isOwnPatient = Boolean(auth?.patient_id && String(auth.patient_id) === String(record.patient_id));
+      if (!isOwnPatient) {
+        if (auth?.staff_id) {
+          if (!await repository.isAssignedDoctor(db(), recordId, String(auth.staff_id))) {
+            throw new HttpError(403, '3105', 'Doctor not assigned to this record');
+          }
+        } else {
+          throw new HttpError(403, '3106', "Cannot access another user's data");
+        }
       }
       const [requests, results] = await Promise.all([
         repository.listLabRequestsByRecord(db(), recordId),
@@ -135,12 +142,14 @@ function createSheetLabService(pool) {
           const resultRow = await repository.findLabResultForRecord(client, resultId, existing.record_id);
           if (!resultRow) throw new HttpError(400, '2003', 'Lab result does not belong to this medical record');
           const linked = await repository.linkLabResult(client, { labRequestId: existing.id, resultId, codes });
-          await publishPatientNotification(client, {
-            patientId: existing.patient_id,
-            type: 'KET_QUA_CAN_LAM_SANG',
-            title: 'Đã có kết quả cận lâm sàng',
-            data: { medical_record_id: existing.record_id, lab_request_id: existing.id, result_id: resultId },
-          });
+          if (linked > 0) {
+            await publishPatientNotificationSafely(client, {
+              patientId: existing.patient_id,
+              type: 'KET_QUA_CAN_LAM_SANG',
+              title: 'Đã có kết quả cận lâm sàng',
+              data: { medical_record_id: existing.record_id, lab_request_id: existing.id, result_id: resultId },
+            });
+          }
           return { lab_request_id: existing.id, result_id: resultId, linked_items: linked };
         });
       } catch (error) {

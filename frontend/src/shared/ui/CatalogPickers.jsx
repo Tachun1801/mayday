@@ -170,7 +170,9 @@ export function DrugPicker({ id: externalId, name, defaultValue = '' }) {
   </div>
 }
 
-export function RolePicker({ id: externalId, name = 'role_id', defaultValue = '' }) {
+const CORE_STAFF_ROLE_NAMES = new Set(['admin', 'bac_si', 'dieu_duong'])
+
+export function RolePicker({ id: externalId, name = 'role_id', defaultValue = '', staffOnly = false }) {
   const generatedId = useId()
   const inputId = externalId || `${generatedId}-role`
   const selectId = `${inputId}-picker`
@@ -179,7 +181,10 @@ export function RolePicker({ id: externalId, name = 'role_id', defaultValue = ''
   const [value, setValue] = useState(defaultValue == null ? '' : String(defaultValue))
   const [selectedLabel, setSelectedLabel] = useState('')
   const state = useResource('/roles', { enabled: canReadRoles })
-  const items = Array.isArray(state.data) ? state.data : []
+  const rawItems = Array.isArray(state.data) ? state.data : []
+  const items = staffOnly ? rawItems.filter((r) => String(r?.name || '').toLowerCase() !== 'benh_nhan') : rawItems
+  const coreRoles = staffOnly ? items.filter((r) => CORE_STAFF_ROLE_NAMES.has(String(r?.name || '').toLowerCase())) : []
+  const customRoles = staffOnly ? items.filter((r) => !CORE_STAFF_ROLE_NAMES.has(String(r?.name || '').toLowerCase())) : []
 
   const useSelectControl = Boolean(canReadRoles && !state.error && items.length > 0)
   const { selectValue, fallbackOption } = resolvePickerSelection(items, 'id', value, selectedLabel, '#')
@@ -204,11 +209,30 @@ export function RolePicker({ id: externalId, name = 'role_id', defaultValue = ''
             {fallbackOption && (
               <option value={fallbackOption.value}>{fallbackOption.label}</option>
             )}
-            {items.map((role) => (
-              <option key={role.id} value={String(role.id)}>
-                #{role.id} · {role.display_name || role.name}
-              </option>
-            ))}
+            {staffOnly && coreRoles.length > 0 && customRoles.length > 0 ? (
+              <>
+                <optgroup label="Vai trò chuẩn hệ thống">
+                  {coreRoles.map((role) => (
+                    <option key={role.id} value={String(role.id)}>
+                      #{role.id} · {role.display_name || role.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Vai trò tùy chỉnh">
+                  {customRoles.map((role) => (
+                    <option key={role.id} value={String(role.id)}>
+                      #{role.id} · {role.display_name || role.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </>
+            ) : (
+              items.map((role) => (
+                <option key={role.id} value={String(role.id)}>
+                  #{role.id} · {role.display_name || role.name}
+                </option>
+              ))
+            )}
           </select>
         </label>
       </div>

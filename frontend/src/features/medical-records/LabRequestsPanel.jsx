@@ -108,7 +108,7 @@ export function LabRequestsPanel({ recordId, recordType = '', writable = false, 
               {catalogItems.map((item) => (
                 <label key={item.code}>
                   <input type="checkbox" name="lab_code" value={item.code} checked={selectedCodes.includes(item.code)} onChange={() => toggleCode(item.code)} />
-                  {' '}{item.name} ({item.code})
+                  {' '}{item.name}
                 </label>
               ))}
             </div>

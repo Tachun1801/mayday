@@ -7,7 +7,7 @@ import {
 } from '../../shared/ui/clinical-labels.js'
 import { computePrimaryUasSummary } from './emr-state.js'
 
-export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
+export function EmrPrintSheet({ draft, snapshot = null, doctorName = '', preview = false }) {
   const person = draft?.patient?.person || {}
   const pat = draft?.patient?.patient || {}
   const rec = draft?.record || {}
@@ -21,8 +21,11 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
     ? snapshot.prescriptions.filter((rx) => rx.trang_thai_don !== 'HUY')
     : []
   const customTemplate = snapshot?.active_template_structure || snapshot?.forms?.initial_template || null
-  const customAnswerForm = Array.isArray(snapshot?.forms?.answers)
-    ? snapshot.forms.answers.find((f) => f?.type === 'BENH_AN' || f?.loai_mau === 'BENH_AN') || snapshot.forms.answers[0]
+  const formRows = Array.isArray(snapshot?.forms?.items)
+    ? snapshot.forms.items
+    : (Array.isArray(snapshot?.forms?.answers) ? snapshot.forms.answers : [])
+  const customAnswerForm = formRows.length > 0
+    ? formRows.find((f) => f?.type === 'BENH_AN' || f?.loai_mau === 'BENH_AN') || formRows[0]
     : null
   const customAnswers = (draft?.formAnswers?.answers && Object.keys(draft.formAnswers.answers).length > 0)
     ? draft.formAnswers.answers
@@ -31,6 +34,17 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
     if (rec.type !== 'TUY_CHINH' || !customAnswers || typeof customAnswers !== 'object') return []
     const rows = []
     const seenCodes = new Set()
+    const qLabelMap = customAnswerForm?.question_labels || {}
+    const optLabelMap = customAnswerForm?.option_labels || {}
+    const formatAnswerValue = (code, val) => {
+      const optMap = optLabelMap[code]
+      const mapOne = (v) => {
+        if (optMap && Object.hasOwn(optMap, String(v))) return optMap[String(v)]
+        if (typeof v === 'boolean') return v ? 'Có' : 'Không'
+        return String(v)
+      }
+      return Array.isArray(val) ? val.map(mapOne).join(', ') : mapOne(val)
+    }
     for (const sec of customTemplate?.phan || []) {
       for (const q of sec?.cau_hoi || []) {
         const val = customAnswers[q.ma_code]
@@ -38,8 +52,8 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
         seenCodes.add(q.ma_code)
         rows.push({
           code: q.ma_code,
-          label: q.noi_dung || q.ma_code,
-          value: Array.isArray(val) ? val.join(', ') : (typeof val === 'boolean' ? (val ? 'Có' : 'Không') : String(val)),
+          label: q.noi_dung || qLabelMap[q.ma_code] || q.ma_code,
+          value: formatAnswerValue(q.ma_code, val),
         })
       }
     }
@@ -47,8 +61,8 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
       if (seenCodes.has(code) || val === undefined || val === null || val === '') continue
       rows.push({
         code,
-        label: code,
-        value: Array.isArray(val) ? val.join(', ') : (typeof val === 'boolean' ? (val ? 'Có' : 'Không') : String(val)),
+        label: qLabelMap[code] || code,
+        value: formatAnswerValue(code, val),
       })
     }
     return rows
@@ -67,7 +81,7 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '' }) {
       : 'PHIẾU TÓM TẮT BỆNH ÁN MÀY ĐAY MẠN TÍNH'
 
   return (
-    <article className="emr-print-sheet" aria-label="Bản in A4 tóm tắt bệnh án và đơn thuốc">
+    <article className={preview ? 'emr-print-sheet emr-print-sheet--preview' : 'emr-print-sheet'} aria-label="Bản in A4 tóm tắt bệnh án và đơn thuốc">
       <div className="emr-print-header">
         <div>
           <strong>PHÒNG KHÁM CHUYÊN KHOA DỊ ỨNG – MIỄN DỊCH DRMAYDAY</strong>

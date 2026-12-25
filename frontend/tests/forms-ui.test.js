@@ -8,6 +8,7 @@ import {
   buildQuestionPayload,
   buildQuestionUpdatePayload,
   buildAnswersPayload,
+  isQuestionVisible,
   templateStatusLabel,
   questionTypeLabel,
 } from '../src/features/forms/forms-payload.js'
@@ -78,4 +79,22 @@ test('draft update payload builders validate template, section and question edit
     { content: 'Nội dung mới', required: false, order: 2, parent_question_id: null, display_condition: null },
   )
   assert.throws(() => buildQuestionUpdatePayload({ type: 'SO', content: 'Số?', order: 1, minValue: '10', maxValue: '2' }), /nhỏ hơn/)
+})
+
+test('Review Focus #5 (S3-#18): isQuestionVisible checks 3-level ancestor visibility recursively and terminates safely on cycles', () => {
+  const tree = [
+    { ma_code: 'GRAND', loai: 'CO_KHONG', ma_code_cau_hoi_cha: null, dieu_kien_hien_thi: null },
+    { ma_code: 'PARENT', loai: 'CO_KHONG', ma_code_cau_hoi_cha: 'GRAND', dieu_kien_hien_thi: { equals: 'true' } },
+    { ma_code: 'CHILD', loai: 'CHU', ma_code_cau_hoi_cha: 'PARENT', dieu_kien_hien_thi: { equals: 'true' } },
+  ]
+  // GRAND is false -> PARENT is hidden -> CHILD MUST be hidden even if stale values.PARENT === 'true'
+  assert.equal(isQuestionVisible(tree[2], { GRAND: 'false', PARENT: 'true' }, tree), false)
+  assert.equal(isQuestionVisible(tree[2], { GRAND: 'true', PARENT: 'true' }, tree), true)
+
+  // Cycle A <-> B must not stack overflow
+  const cyclic = [
+    { ma_code: 'A', loai: 'CO_KHONG', ma_code_cau_hoi_cha: 'B', dieu_kien_hien_thi: { equals: 'true' } },
+    { ma_code: 'B', loai: 'CO_KHONG', ma_code_cau_hoi_cha: 'A', dieu_kien_hien_thi: { equals: 'true' } },
+  ]
+  assert.equal(isQuestionVisible(cyclic[0], { A: 'true', B: 'true' }, cyclic), false)
 })

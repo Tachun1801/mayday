@@ -23,9 +23,10 @@ import { QuickSearchModal } from '../shared/ui/QuickSearchModal.jsx'
 import { ToastProvider } from '../shared/ui/Toast.jsx'
 import { formatStaffAssignment, useWorkspaceCounters } from '../shared/use-workspace-counters.js'
 import { EMR_DRAFT_STORAGE_PREFIX } from '../features/emr/emr-state.js'
-import { PatientWorkspace, PatientHome } from '../features/patient-portal/PatientPortal.jsx'
 
 const lazyNamed = (loader, name) => lazy(() => loader().then((mod) => ({ default: mod[name] })))
+const PatientWorkspace = lazyNamed(() => import('../features/patient-portal/PatientPortal.jsx'), 'PatientWorkspace')
+const PatientHome = lazyNamed(() => import('../features/patient-portal/PatientPortal.jsx'), 'PatientHome')
 const ForgotPasswordPage = lazyNamed(() => import('../features/auth/ForgotPasswordPage.jsx'), 'ForgotPasswordPage')
 const ProfilePage = lazyNamed(() => import('../features/auth/ProfilePage.jsx'), 'ProfilePage')
 const NewIntakePage = lazyNamed(() => import('../features/patients/NewIntakePage.jsx'), 'NewIntakePage')
@@ -58,7 +59,7 @@ export function Workspace({ countersOverride = null }) {
   const isEmrRoute = Boolean(useMatch('/emr/*'))
   const active = isSessionActive(session) && Boolean(session?.user?.staff_id)
   const counters = useWorkspaceCounters(countersOverride, { enabled: active })
-  const canQuickSearch = active && (
+  const canQuickSearch = active && !isAdminRole(session.user) && (
     hasAllowedAction(session.user, 'patients.read') || hasAllowedAction(session.user, 'records.read')
   )
   useEffect(() => {
@@ -255,7 +256,7 @@ export function Workspace({ countersOverride = null }) {
           </div>
         </div>
       </aside>
-      <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {canQuickSearch && searchOpen && <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />}
       <main id="main-content" className={isEmrRoute ? 'workspace-main--flush' : undefined}><Outlet /></main>
     </div>
   )

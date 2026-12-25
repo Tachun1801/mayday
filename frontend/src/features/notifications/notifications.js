@@ -18,3 +18,11 @@ export function notificationsPath({ page = 1, limit = 20, unreadOnly = false, ty
   if (type) params.set('type', type)
   return `/notifications?${params.toString()}`
 }
+
+export function nextPageAfterNotificationAction({ page = 1, itemCount = 0, action = 'read', unreadOnly = false } = {}) {
+  const current = Math.max(1, Number(page) || 1)
+  if (action === 'read-all') return unreadOnly ? 1 : current
+  if (action === 'delete' && itemCount <= 1 && current > 1) return current - 1
+  if (action === 'read' && unreadOnly && itemCount <= 1 && current > 1) return current - 1
+  return current
+}

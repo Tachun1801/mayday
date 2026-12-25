@@ -200,6 +200,8 @@ function createAnalyticsRepository(client) {
          SELECT
            (SELECT count(*)::int FROM public.khoaphong kp WHERE kp.ma_chi_nhanh = $1) AS total_departments,
            (SELECT count(*)::int FROM public.phongkham rm WHERE rm.ma_chi_nhanh = $1) AS total_rooms,
+           (SELECT count(*)::int FROM public.phongkham rm WHERE rm.ma_chi_nhanh = $1 AND rm.ma_khoa_phong IS NOT NULL) AS assigned_rooms_count,
+           (SELECT count(*)::int FROM public.phongkham rm WHERE rm.ma_chi_nhanh = $1 AND rm.ma_khoa_phong IS NULL) AS unassigned_rooms_count,
            (
              SELECT count(*)::int
              FROM public.nhanvien nv
@@ -235,7 +237,7 @@ function createAnalyticsRepository(client) {
            kp.ma_khoa_phong::text AS department_id,
            kp.ten_khoa_phong AS department_name,
            kp.loai_khoa AS department_type,
-           (SELECT count(*)::int FROM public.phongkham r WHERE r.ma_khoa_phong = kp.ma_khoa_phong) AS room_count,
+           (SELECT count(*)::int FROM public.phongkham r WHERE r.ma_khoa_phong = kp.ma_khoa_phong AND r.ma_chi_nhanh = $1) AS room_count,
            (SELECT count(*)::int FROM public.nhanvien s WHERE s.ma_khoa_phong = kp.ma_khoa_phong AND s.ma_chi_nhanh = $1) AS staff_count,
            (
              SELECT count(*)::int

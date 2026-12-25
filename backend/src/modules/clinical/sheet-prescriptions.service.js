@@ -4,7 +4,7 @@ const { lockVisit, insertPrescription } = require('./clinical-write.repository')
 const { scoreDate } = require('./uas.service');
 const repository = require('./sheet-prescriptions.repository');
 const { createPrescriptionInput } = require('./sheet-prescriptions.validation');
-const { publishPatientNotification } = require('../notifications/notifications.publisher');
+const { publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
 const { assertTreatingDoctorRole } = require('./record-access');
 
 function createSheetPrescriptionService(pool, { today = scoreDate } = {}) {
@@ -27,7 +27,7 @@ function createSheetPrescriptionService(pool, { today = scoreDate } = {}) {
           await lockVisit(client, input.recordId, visit.id, staffId);
           const id = await insertPrescription(client, input.recordId, visit.id,
             { ngay_ke_don: today(), ghi_chu_dieu_tri: input.note, items: input.items, stop_instructions: [] });
-          await publishPatientNotification(client, {
+          await publishPatientNotificationSafely(client, {
             patientId: record.patient_id,
             type: 'DON_THUOC',
             title: 'Bạn có đơn thuốc mới',

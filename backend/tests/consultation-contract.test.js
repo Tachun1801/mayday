@@ -62,7 +62,7 @@ test('consultation contract and mapper work with pure in-memory ports without lo
       },
     },
   });
-  assert.deepEqual(await workflow({ staff_id: '7' }, '21', { status: 'in_progress' }), { id: '21', status: 'in_progress' });
+  assert.deepEqual(await workflow({ staff_id: '7', role_name: 'bac_si' }, '21', { status: 'in_progress' }), { id: '21', status: 'in_progress' });
 });
 
 test('consultation UoW commits before resolving and rolls back + releases on work or COMMIT failure', async () => {

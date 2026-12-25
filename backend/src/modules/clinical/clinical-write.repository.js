@@ -30,7 +30,7 @@ async function checkStaffRoom(client, staffId, roomId) {
 }
 async function lockVisit(client, recordId, visitId, staffId) {
   const { rows } = await client.query(`SELECT v.ma_phien_kham::text AS id, v.loai_benh_an,
-    v.ngay_kham::text AS ngay_kham FROM public.phienkham v
+    v.ngay_kham::text AS ngay_kham, v.ngay_hen_tai_kham::text AS ngay_hen_tai_kham FROM public.phienkham v
     WHERE v.ma_ho_so = $1 AND v.ma_phien_kham = $2 AND v.ma_bac_si = $3 FOR UPDATE OF v`, [recordId, visitId, staffId]);
   if (!rows[0]) throw new HttpError(404, '4001', 'Visit not found');
   return rows[0];

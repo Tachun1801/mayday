@@ -3,6 +3,13 @@ export function ownRecord(record, patientId) {
   return identifier(patientId) && identifier(record?.ma_ho_so) && String(record?.ma_benh_nhan) === patientId
 }
 export function activeRecord(record) { return ['draft', 'in_progress'].includes(record?.trang_thai) }
+export function parseRequestedRecordId(raw) {
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  return identifier(value) ? value : null
+}
+export function isEligibleUasRecord(record, patientId) {
+  return ownRecord(record, String(patientId || '')) && record?.loai_benh_an === 'MAN' && activeRecord(record)
+}
 export function todayInVietnam(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
@@ -50,7 +57,7 @@ export function dailyAasPayload({
       ma_ho_so_man: String(recordId),
       ngay_theo_doi: day,
       co_dot_sung_phu: false,
-      thoi_diem_xuat_hien: timeText || null,
+      thoi_diem_xuat_hien: null,
       muc_kho_chiu: null,
       han_che_hoat_dong: null,
       anh_huong_ngoai_hinh: null,

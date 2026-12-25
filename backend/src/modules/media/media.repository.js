@@ -34,10 +34,10 @@ async function confirmAttachment(pool, recordId, accountId, locator) {
 }
 async function listAttachments(pool, principal, recordId, paging) {
   const values = [recordId], where = recordScope(principal, values);
-  const from = `FROM public.tepdinhkem t JOIN public.hosobenhan h ON h.ma_ho_so = t.ma_ho_so WHERE h.ma_ho_so = $1 AND ${where}`;
+  const from = `FROM public.tepdinhkem t JOIN public.hosobenhan h ON h.ma_ho_so = t.ma_ho_so LEFT JOIN public.taikhoan tk ON tk.ma_tai_khoan = t.ma_tai_khoan LEFT JOIN public.vaitro vt ON vt.ma_vai_tro = tk.ma_vai_tro WHERE h.ma_ho_so = $1 AND ${where}`;
   const count = await pool.query(`SELECT count(*)::text AS total ${from}`, values);
   const result = await pool.query(`SELECT t.ma_tep_dinh_kem::text AS id, t.ten_tep_goc, t.dinh_dang_tep,
-    t.loai_phuong_tien, t.dung_luong_byte::text AS dung_luong_byte, t.phan_loai_muc_dich, t.mo_ta_tep, t.diem_do_mo::text AS diem_do_mo, t.thoi_diem_tao ${from}
+    t.loai_phuong_tien, t.dung_luong_byte::text AS dung_luong_byte, t.phan_loai_muc_dich, t.mo_ta_tep, t.diem_do_mo::text AS diem_do_mo, t.thoi_diem_tao, vt.ten_vai_tro AS uploaded_by_role ${from}
     ORDER BY t.ma_tep_dinh_kem DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, paging.limit, paging.offset]);
   return { items: result.rows, total: Number(count.rows[0].total), page: paging.page, limit: paging.limit };
 }

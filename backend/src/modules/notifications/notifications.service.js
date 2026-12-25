@@ -18,7 +18,7 @@ function createNotificationsService(pool) {
     const row = await repository.findActiveOwner(id);
     if (!row) throw new HttpError(404, '9102', 'Notification not found');
     const ownerId = typeof row === 'object' ? row.account_id : row;
-    if (String(ownerId) !== String(accountId)) throw new HttpError(403, '3106', "Cannot access another user's notification");
+    if (String(ownerId) !== String(accountId)) throw new HttpError(404, '9102', 'Notification not found');
     return typeof row === 'object' ? row : { account_id: ownerId, read_at: null };
   }
 
@@ -35,10 +35,10 @@ function createNotificationsService(pool) {
         const times = await repository.deviceTimes(deviceId);
         const iso = (value) => (value instanceof Date ? value.toISOString() : value ?? null);
         return {
-          // Sheet token01 fields next to the native ones.
+          // Sheet token01 fields next to the native ones; raw fcm_token is masked to token_preview (S3-#4).
           id: deviceId,
           user_id: String(auth.account_id),
-          fcm_token: input.token,
+          token_preview: maskPushToken(input.token),
           device_type: input.platform ? input.platform.toLowerCase() : null,
           created_at: iso(times.created_at),
           updated_at: iso(times.updated_at),
@@ -115,9 +115,8 @@ function createNotificationsService(pool) {
       const deviceId = notificationId(rawDeviceId);
       const accountId = String(auth.account_id);
       const existing = await repository.findActiveDeviceOwner(deviceId);
-      if (!existing) throw new HttpError(404, '9102', 'Push device not found');
-      if (String(existing.account_id) !== accountId) {
-        throw new HttpError(403, '3106', "Cannot access another user's device");
+      if (!existing || String(existing.account_id) !== accountId) {
+        throw new HttpError(404, '9102', 'Push device not found');
       }
       const deactivated = await repository.deactivateDevice(deviceId, accountId);
       if (!deactivated) throw new HttpError(404, '9102', 'Push device not found');

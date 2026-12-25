@@ -19,18 +19,21 @@ import {
   createCyclePayload,
   dailyPayload,
   eligibleCyclesForDay,
+  isEligibleUasRecord,
   isValidCycleDto,
   matchCycleConflictReadback,
   matchCycleReadback,
   msUntilNextVietnamDay,
   ownRecord,
+  parseRequestedRecordId,
   todayInVietnam,
 } from './portal.js'
 
-function useVietnamDay() {
+function useVietnamDay(enabled = true) {
   const [day, setDay] = useState(() => todayInVietnam())
 
   useEffect(() => {
+    if (!enabled) return undefined
     let timerId = null
     const syncDay = () => {
       const nextDay = todayInVietnam()
@@ -38,7 +41,7 @@ function useVietnamDay() {
     }
     const schedule = () => {
       if (timerId !== null) clearTimeout(timerId)
-      const waitMs = Math.min(msUntilNextVietnamDay(new Date()) + 50, 1000)
+      const waitMs = Math.min(msUntilNextVietnamDay(new Date()) + 50, 60_000)
       timerId = setTimeout(() => {
         syncDay()
         schedule()
@@ -67,7 +70,7 @@ function useVietnamDay() {
         document.removeEventListener('visibilitychange', handleWake)
       }
     }
-  }, [])
+  }, [enabled])
 
   return day
 }
@@ -75,13 +78,12 @@ function useVietnamDay() {
 export function PatientUasPage() {
   const { session } = useSession(), patientId = session.user.patient_id
   const [searchParams] = useSearchParams()
-  const requestedRecordId = searchParams.get('record')
+  const rawRequestedRecord = searchParams.get('record')
+  const requestedRecordId = parseRequestedRecordId(rawRequestedRecord)
   const canWrite = hasAllowedAction(session.user, 'uas.write')
-  const [record, setRecord] = useState(() => (
-    requestedRecordId && /^[1-9]\d*$/.test(requestedRecordId)
-      ? { ma_ho_so: requestedRecordId, ma_benh_nhan: String(patientId), loai_benh_an: 'MAN', trang_thai: 'in_progress' }
-      : null
-  )), [saved, setSaved] = useState(null)
+  const [selectedRecord, setSelectedRecord] = useState(null)
+  const [dismissedRequested, setDismissedRequested] = useState(false)
+  const [saved, setSaved] = useState(null)
   const [createdCycle, setCreatedCycle] = useState(null)
   const [cyclePage, setCyclePage] = useState(1)
   const [historyRevision, setHistoryRevision] = useState(0)
@@ -89,6 +91,27 @@ export function PatientUasPage() {
   const reloadHistory = () => setHistoryRevision((value) => value + 1)
   const activeToday = useVietnamDay()
   const prevDayRef = useRef(activeToday)
+  const requestedRecordState = useResource(
+    requestedRecordId ? `/medical-records/${encodeURIComponent(requestedRecordId)}` : '',
+    { enabled: Boolean(requestedRecordId && !selectedRecord && !dismissedRequested) },
+  )
+  const verifiedRequestedRecord = !selectedRecord && !dismissedRequested && requestedRecordState.data && isEligibleUasRecord(requestedRecordState.data, patientId)
+    ? requestedRecordState.data
+    : null
+  const requestedRecordNotice = !selectedRecord && !dismissedRequested && rawRequestedRecord
+    ? (!requestedRecordId
+        ? 'Mã hồ sơ trên đường dẫn không hợp lệ. Vui lòng chọn hồ sơ mề đay mạn đang theo dõi bên dưới.'
+        : requestedRecordState.error
+          ? `Không thể mở hồ sơ #${requestedRecordId}: ${requestedRecordState.error}`
+          : (!requestedRecordState.loading && requestedRecordState.data && !verifiedRequestedRecord
+              ? `Hồ sơ #${requestedRecordId} không thuộc loại mề đay mạn đang theo dõi của bạn.`
+              : ''))
+    : ''
+  const record = selectedRecord || verifiedRequestedRecord
+  const setRecord = (next) => {
+    if (next === null) setDismissedRequested(true)
+    setSelectedRecord(next)
+  }
   const cyclesState = useResource(`/patients/${encodeURIComponent(patientId)}/uas-cycles?page=${cyclePage}&limit=20`, { refreshKey: historyRevision })
   const eligibilityState = useResource('/uas7-scores/eligibility', { enabled: Boolean(patientId), refreshKey: historyRevision })
   const existingTodayUas = useExistingEntry(`/patients/${encodeURIComponent(patientId)}/uas`, 'ngay_cham_diem', activeToday, {
@@ -116,12 +139,14 @@ export function PatientUasPage() {
       allowToggleAll={false}
       badges={<span className="badge badge-neutral tabular-nums">Ngày {activeToday}</span>}
       sections={[
-        { id: 'puas-today', label: 'Chấm điểm hôm nay' },
+        { id: 'puas-today', label: 'Chấm điểm UAS hôm nay' },
+        record && { id: 'puas-aas', label: 'Nhật ký phù mạch (AAS)' },
         { id: 'puas-history', label: 'Lịch sử & Biểu đồ UAS' },
         { id: 'puas-cycles', label: 'Chu kỳ & Mức độ tuần' },
       ]}
     />
     <div id="puas-today" className="jump-section">
+      {requestedRecordNotice && <p role="alert" className="error">{requestedRecordNotice}</p>}
       {!canWrite && <p role="status">Tài khoản chỉ được xem nhật ký; không có quyền ghi UAS/AAS hoặc tạo chu kỳ.</p>}
       {existingTodayEntry && (
         <p role="status">Lịch sử đã ghi nhận điểm UAS hôm nay ({existingTodayEntry.ngay_cham_diem} · UAS ngày: {existingTodayEntry.diem_uas_ngay}). Mỗi ngày chỉ ghi một lần.</p>
@@ -153,6 +178,7 @@ export function PatientUasPage() {
           record={record}
           patientId={patientId}
           activeDay={activeToday}
+          existingState={existingTodayUas}
           cycles={availableCycles}
           cyclesState={cyclesState}
           cyclePage={cyclePage}
@@ -170,7 +196,8 @@ export function PatientUasPage() {
         ]} renderDetails={(item) => ownRecord(item, patientId) && item.loai_benh_an === 'MAN' && activeRecord(item)
           ? <button type="button" onClick={() => setRecord(item)}>Chọn hồ sơ này để ghi UAS</button>
           : <p>Chỉ ghi điểm trên hồ sơ mề đay mạn còn đang theo dõi của bạn.</p>} /></>}
-    {record && <>
+    </div>
+    {record && <div id="puas-aas" className="jump-section">
       {canWrite && <DailyAasForm
         key={`aas:${record.ma_ho_so}:${activeToday}`}
         record={record}
@@ -190,8 +217,7 @@ export function PatientUasPage() {
         ]}
       />
       <AasTrendChart path={`/medical-records/${encodeURIComponent(record.ma_ho_so)}/aas`} refreshKey={historyRevision} />
-    </>}
-    </div>
+    </div>}
     <div id="puas-history" className="jump-section">
       <UasTrendChart path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} />
       <RemoteTable title="Lịch sử điểm đã lưu" path={`/patients/${encodeURIComponent(patientId)}/uas`} refreshKey={historyRevision} idField="ma_nhat_ky_uas" columns={[
@@ -207,7 +233,7 @@ export function PatientUasPage() {
 export function UasCycleCreateForm({ record, patientId, activeDay = null, hasEligibleCycle = false, createdCycle = null, onCreated, reload, recovery }) {
   const { session } = useSession()
   const resolvedPatientId = patientId || session?.user?.patient_id
-  const observedDay = useVietnamDay()
+  const observedDay = useVietnamDay(!activeDay)
   const [overrideDay, setOverrideDay] = useState(null)
   const day = overrideDay && overrideDay > (activeDay || observedDay) ? overrideDay : (activeDay || observedDay)
   const lastVerifiedCycleRef = useRef(null)
@@ -295,6 +321,7 @@ export function DailyUasForm({
   record,
   patientId,
   activeDay = null,
+  existingState = null,
   cycles = [],
   cyclesState = null,
   cyclePage = 1,
@@ -309,7 +336,7 @@ export function DailyUasForm({
   const { session } = useSession()
   const resolvedPatientId = patientId || session?.user?.patient_id
   const id = useId()
-  const observedDay = useVietnamDay()
+  const observedDay = useVietnamDay(!activeDay)
   const [overrideDay, setOverrideDay] = useState(null)
   const day = overrideDay && overrideDay > (activeDay || observedDay) ? overrideDay : (activeDay || observedDay)
   const mutation = useMutation('/uas/daily', 'POST', onSaved, { recovery, kind: 'create' })
@@ -411,8 +438,13 @@ export function DailyUasForm({
       if (todayRow) onSaved(todayRow)
     },
   } : null
+  const alreadyRecordedToday = Boolean(
+    existingState?.entry
+    && existingState.entry.ngay_cham_diem === day
+    && !mutation.requiresReadback,
+  )
   return <div><form key={`${mutation.recovery.generation}:${day}`} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
-    <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Điểm ngày {day} · hồ sơ {record.ma_ho_so}</legend>
+    <fieldset disabled={mutation.pending || mutation.requiresReadback || alreadyRecordedToday} hidden={alreadyRecordedToday}><legend>Điểm ngày {day} · hồ sơ {record.ma_ho_so}</legend>
       <input type="hidden" name="hss" value={currentHss} />
       <div className="uas-field-block">
         <span className="emr-field__label">Điểm sẩn phù (HSS · 0–3)</span>

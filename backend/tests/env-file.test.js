@@ -51,7 +51,22 @@ test('quoted assignments preserve URI characters rather than treating them as co
     databaseUrl: uri,
     corsOrigins: [],
     trustProxyHops: 0,
+    webSessionCookieSecure: 'auto',
+    refreshReuseGraceSeconds: 0,
   });
+});
+
+test('web session cookie security and refresh reuse grace settings validate and fail closed in production', (t) => {
+  const filePath = createEnvFile(t, 'NODE_ENV=development\nDATABASE_ENABLED=false\n');
+  assert.equal(readConfig({}, filePath).webSessionCookieSecure, 'auto');
+  assert.equal(readConfig({}, filePath).refreshReuseGraceSeconds, 0);
+  assert.equal(readConfig({ WEB_SESSION_COOKIE_SECURE: 'false', REFRESH_REUSE_GRACE_SECONDS: '5' }, filePath).webSessionCookieSecure, 'false');
+  assert.equal(readConfig({ REFRESH_REUSE_GRACE_SECONDS: '5' }, filePath).refreshReuseGraceSeconds, 5);
+  assert.throws(() => readConfig({ NODE_ENV: 'production', WEB_SESSION_COOKIE_SECURE: 'false' }, filePath), /WEB_SESSION_COOKIE_SECURE/);
+  assert.throws(() => readConfig({ WEB_SESSION_COOKIE_SECURE: 'sometimes' }, filePath), /WEB_SESSION_COOKIE_SECURE/);
+  for (const bad of ['-1', '31', 'abc', '1.5']) {
+    assert.throws(() => readConfig({ REFRESH_REUSE_GRACE_SECONDS: bad }, filePath), /REFRESH_REUSE_GRACE_SECONDS/);
+  }
 });
 
 test('process environment overrides file configuration and can disable its database', (t) => {

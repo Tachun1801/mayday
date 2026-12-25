@@ -7,7 +7,7 @@ import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
-import { NOTIFICATION_TYPES, notificationTypeLabel, notificationsPath } from './notifications.js'
+import { NOTIFICATION_TYPES, nextPageAfterNotificationAction, notificationTypeLabel, notificationsPath } from './notifications.js'
 
 function resolveNotificationAction(item, { isPatientView, user }) {
   const rawRecordId = item?.data?.medical_record_id ?? item?.data?.record_id ?? item?.data?.ma_ho_so
@@ -75,6 +75,14 @@ export function NotificationsPage({
   const total = Number(state.data?.total || 0)
   const unreadCount = Number(state.data?.unread_count || 0)
 
+  useEffect(() => {
+    if (!initialData && !state.loading && !state.error && page > 1 && items.length === 0) {
+      const timer = setTimeout(() => setPage((p) => Math.max(1, p - 1)), 0)
+      return () => clearTimeout(timer)
+    }
+    return undefined
+  }, [initialData, state.loading, state.error, page, items.length])
+
   async function runAction(key, apiPath, method, successMessage, onDone) {
     if (busyId || !session?.token) return
     const expectedSessionId = session.id
@@ -122,7 +130,7 @@ export function NotificationsPage({
         <input id={`${id}-unread`} name="unread_only" type="checkbox" checked={unreadOnly} onChange={(e) => { setUnreadOnly(e.target.checked); setPage(1) }} />
         Chỉ hiện chưa đọc
       </label>
-      <button type="button" className="secondary" disabled={Boolean(busyId) || (unreadCount === 0 && !type)} onClick={() => runAction('all', '/notifications/read-all', 'PUT', 'Đã đánh dấu đọc tất cả thông báo.')}>
+      <button type="button" className="secondary" disabled={Boolean(busyId) || (unreadCount === 0 && !type)} onClick={() => runAction('all', '/notifications/read-all', 'PUT', 'Đã đánh dấu đọc tất cả thông báo.', () => setPage((p) => nextPageAfterNotificationAction({ page: p, itemCount: items.length, action: 'read-all', unreadOnly })))}>
         {busyId === 'all' ? 'Đang cập nhật…' : 'Đánh dấu đọc tất cả'}
       </button>
     </div>
@@ -164,13 +172,13 @@ export function NotificationsPage({
                       </Link>
                     )}
                     {!item.is_read && (
-                      <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => runAction(`read:${item.id}`, `/notifications/${encodeURIComponent(item.id)}/read`, 'PUT', 'Đã đánh dấu đã đọc.')}>
+                      <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => runAction(`read:${item.id}`, `/notifications/${encodeURIComponent(item.id)}/read`, 'PUT', 'Đã đánh dấu đã đọc.', () => setPage((p) => nextPageAfterNotificationAction({ page: p, itemCount: items.length, action: 'read', unreadOnly })))}>
                         Đánh dấu đã đọc
                       </button>
                     )}
                     {confirmDeleteId === String(item.id) ? (
                       <>
-                        <button type="button" className="danger" disabled={Boolean(busyId)} onClick={() => runAction(`del:${item.id}`, `/notifications/${encodeURIComponent(item.id)}`, 'DELETE', 'Đã xóa thông báo.', () => { setConfirmDeleteId(''); if (items.length === 1 && page > 1) setPage((p) => Math.max(1, p - 1)) })}>
+                        <button type="button" className="danger" disabled={Boolean(busyId)} onClick={() => runAction(`del:${item.id}`, `/notifications/${encodeURIComponent(item.id)}`, 'DELETE', 'Đã xóa thông báo.', () => { setConfirmDeleteId(''); setPage((p) => nextPageAfterNotificationAction({ page: p, itemCount: items.length, action: 'delete', unreadOnly })) })}>
                           Xác nhận xóa
                         </button>
                         <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => setConfirmDeleteId('')}>
@@ -178,7 +186,7 @@ export function NotificationsPage({
                         </button>
                       </>
                     ) : (
-                      <button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => setConfirmDeleteId(String(item.id))}>
+                      <button type="button" className="danger-outline" disabled={Boolean(busyId)} onClick={() => setConfirmDeleteId(String(item.id))}>
                         Xóa
                       </button>
                     )}

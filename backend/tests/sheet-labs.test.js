@@ -44,7 +44,8 @@ function setup({
     const who = req.get('x-who');
     req.auth = who === 'patient' ? { patient_id: '3', person_id: '3', account_id: '30' }
       : who === 'other' ? { patient_id: '4', person_id: '4', account_id: '40' }
-        : { staff_id: '2', person_id: '2', account_id: '20' };
+        : who === 'dual' ? { staff_id: '2', patient_id: '3', person_id: '2', account_id: '20', role_name: 'bac_si' }
+          : { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' };
     next();
   };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
@@ -151,4 +152,32 @@ test('cancel request, cancel item, and link result call DB functions and map err
   assert.deepEqual(pair(await completed('PATCH', '/lab-requests/12/cancel', {})), [409, pc('4003')]);
   const wrongResult = await serve(t, setup({ resultRecordMatch: false }).app);
   assert.deepEqual(pair(await wrongResult('POST', '/lab-requests/12/link-result', { result_id: '999' })), [400, pc('2003')]);
+});
+
+test('S1-11: GET /lab-results/:record_id enforces doctor assignment (3105) for staff while preserving dual-identity own access', async (t) => {
+  const unassigned = await serve(t, setup({ mine: false }).app);
+  assert.deepEqual(pair(await unassigned('GET', '/lab-results/5', undefined, 'staff')), [403, pc('3105')]);
+  assert.equal((await unassigned('GET', '/lab-results/5', undefined, 'dual')).status, 200);
+});
+
+test('S3-#14: POST /lab-requests/:id/link-result skips patient notification when linked === 0', async () => {
+  const { createSheetLabService } = require('../src/modules/clinical/sheet-labs.service');
+  const calls = [];
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes('FROM public.chidinhcanlamsang')) return { rows: [{ id: '12', record_id: '5', patient_id: '3', status: 'CHO_KET_QUA' }] };
+      if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '5', patient_id: '3', status: 'in_progress' }] };
+      if (sql.includes('FROM public.phienkham')) return { rows: [{ '?column?': 1 }] };
+      if (sql.includes('FROM public.ketquacanlamsang')) return { rows: [{ id: '99' }] };
+      if (sql.includes('UPDATE public.chitietchidinhcanlamsang')) return { rowCount: 0, rows: [] };
+      if (sql.includes('FROM public.taikhoan')) return { rows: [{ ma_tai_khoan: '30' }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const svc = createSheetLabService({ async connect() { return client; } });
+  const res = await svc.linkResult({ account_id: '2', staff_id: '7', person_id: '7', role_name: 'bac_si' }, '12', { result_id: '99' });
+  assert.equal(res.linked_items, 0);
+  assert.equal(calls.some((c) => c.sql.includes('INSERT INTO public.thongbao')), false);
 });

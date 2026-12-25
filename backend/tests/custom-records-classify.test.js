@@ -168,8 +168,8 @@ function buildHarness({
   const authenticate = (req, _res, next) => {
     const who = req.get('x-who') || 'doc1';
     if (who === 'patient') req.auth = { patient_id: '3', person_id: '3', account_id: '30' };
-    else if (who === 'doc2') req.auth = { staff_id: '9', person_id: '9', account_id: '90', role: 'bac_si' };
-    else req.auth = { staff_id: '2', person_id: '2', account_id: '20', role: 'bac_si' };
+    else if (who === 'doc2') req.auth = { staff_id: '9', person_id: '9', account_id: '90', role_name: 'bac_si' };
+    else req.auth = { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' };
     next();
   };
   const authorize = () => (_req, _res, next) => next();

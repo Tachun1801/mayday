@@ -25,7 +25,7 @@ function createSheetRecordRouters({ pool, authenticate, authorize, patientSignup
   const records = Router();
   records.use(authenticate);
   records.get('/classify-questions', anyone, authorize('records.read'), recordForms.classifyQuestions);
-  records.post('/classify', anyone, authorize('records.read'), recordForms.classify);
+  records.post('/classify', anyone, authorize('records.write'), recordForms.classify);
   records.post('/', anyone, authorize('records.write'), controller.createRecord);
   records.get('/all', staffOnly, authorize('records.read'), controller.listRecords);
   records.get('/patients/:id/history', anyone, authorize('records.read'), controller.history);

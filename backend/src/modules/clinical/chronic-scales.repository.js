@@ -130,9 +130,10 @@ async function insertRedFlagScreening(client, patientId, input) {
     values.push(input.ma_phien_ung_dung);
   }
   const placeholders = values.map((_, index) => `$${index + 1}`).join(', ');
+  const conflictClause = input.ma_phien_ung_dung !== null ? ' ON CONFLICT (ma_phien_ung_dung) DO NOTHING' : '';
   const { rows } = await client.query(
     `INSERT INTO public.sanglocbaodongdo (${cols.join(', ')})
-      VALUES (${placeholders})
+      VALUES (${placeholders})${conflictClause}
       RETURNING ma_luot_sang_loc::text AS id,
         ma_phien_ung_dung::text AS ma_phien_ung_dung,
         phien_ban_bo_cau_hoi,
@@ -141,7 +142,23 @@ async function insertRedFlagScreening(client, patientId, input) {
         thoi_diem_hoan_tat`,
     values,
   );
-  return rows[0];
+  return rows[0] || null;
+}
+
+async function findRedFlagScreeningBySession(client, patientId, sessionUuid) {
+  const { rows } = await client.query(
+    `SELECT ma_luot_sang_loc::text AS id,
+        ma_phien_ung_dung::text AS ma_phien_ung_dung,
+        phien_ban_bo_cau_hoi,
+        co_nguy_co_phan_ve,
+        ket_qua_dieu_huong,
+        thoi_diem_hoan_tat
+      FROM public.sanglocbaodongdo
+      WHERE ma_benh_nhan = $1 AND ma_phien_ung_dung = $2
+      LIMIT 1`,
+    [patientId, sessionUuid],
+  );
+  return rows[0] || null;
 }
 
 async function listPatientRedFlagScreenings(pool, patientId, paging) {
@@ -210,5 +227,6 @@ module.exports = {
   findProvocationTypesByIds,
   insertProvocationSession,
   insertRedFlagScreening,
+  findRedFlagScreeningBySession,
   listPatientRedFlagScreenings,
 };

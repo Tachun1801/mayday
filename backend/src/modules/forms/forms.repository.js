@@ -156,7 +156,8 @@ function createFormsRepository(pool) {
     async findSection(db, id, lock = false) {
       const { rows } = await db.query(
         `SELECT p.ma_phan::text AS id, p.ma_mau::text AS template_id, p.tieu_de AS title,
-          p.mo_ta AS description, p.thu_tu AS "order", m.trang_thai AS template_status
+          p.mo_ta AS description, p.thu_tu AS "order", m.trang_thai AS template_status,
+          m.loai_mau AS template_type, m.ma_nguoi_tao::text AS template_created_by
          FROM public.phanmau p JOIN public.maubieu m ON m.ma_mau = p.ma_mau
          WHERE p.ma_phan = $1${lock ? ' FOR UPDATE OF m' : ''}`,
         [id],
@@ -218,7 +219,9 @@ function createFormsRepository(pool) {
       const { rows } = await db.query(
         `SELECT q.ma_cau_hoi::text AS id, q.ma_mau::text AS template_id, q.ma_phan::text AS section_id,
           q.ma_code AS code, q.noi_dung AS content, q.loai_cau_hoi AS type, q.bat_buoc AS required,
-          q.thu_tu AS "order", m.trang_thai AS template_status
+          q.thu_tu AS "order", q.gia_tri_nho_nhat AS min_value, q.gia_tri_lon_nhat AS max_value,
+          q.ma_cau_hoi_cha::text AS parent_question_id, q.dieu_kien_hien_thi AS display_condition,
+          m.trang_thai AS template_status, m.loai_mau AS template_type, m.ma_nguoi_tao::text AS template_created_by
          FROM public.cauhoi q JOIN public.maubieu m ON m.ma_mau = q.ma_mau
          WHERE q.ma_cau_hoi = $1${lock ? ' FOR UPDATE OF m' : ''}`,
         [id],
@@ -297,7 +300,45 @@ function createFormsRepository(pool) {
          ORDER BY p.thoi_diem_tao DESC, p.ma_phieu DESC`,
         [recordId],
       );
-      return rows;
+      if (!rows.length) return rows;
+      const templateIds = [...new Set(rows.map((r) => r.template_id).filter(Boolean))];
+      if (!templateIds.length) return rows;
+      const { rows: qRows } = await pool.query(
+        `SELECT pm.ma_mau::text AS template_id, ch.ma_cau_hoi::text AS question_id, ch.ma_code AS question_code, ch.noi_dung AS question_label
+         FROM public.phanmau pm
+         JOIN public.cauhoi ch ON ch.ma_phan = pm.ma_phan
+         WHERE pm.ma_mau = ANY($1::bigint[])`,
+        [templateIds],
+      );
+      if (!qRows.length) return rows;
+      const qIds = qRows.map((q) => q.question_id);
+      const { rows: optRows } = await pool.query(
+        `SELECT lc.ma_cau_hoi::text AS question_id, lc.ma_code AS option_code, lc.noi_dung AS option_label
+         FROM public.luachon lc
+         WHERE lc.ma_cau_hoi = ANY($1::bigint[])`,
+        [qIds],
+      );
+      const qByTpl = new Map();
+      const qCodeById = new Map();
+      for (const q of qRows) {
+        if (!qByTpl.has(q.template_id)) qByTpl.set(q.template_id, {});
+        qByTpl.get(q.template_id)[q.question_code] = q.question_label;
+        qCodeById.set(q.question_id, { templateId: q.template_id, code: q.question_code });
+      }
+      const optByTpl = new Map();
+      for (const opt of optRows) {
+        const meta = qCodeById.get(opt.question_id);
+        if (!meta) continue;
+        if (!optByTpl.has(meta.templateId)) optByTpl.set(meta.templateId, {});
+        const map = optByTpl.get(meta.templateId);
+        if (!map[meta.code]) map[meta.code] = {};
+        map[meta.code][opt.option_code] = opt.option_label;
+      }
+      return rows.map((row) => ({
+        ...row,
+        ...(qByTpl.has(row.template_id) ? { question_labels: qByTpl.get(row.template_id) } : {}),
+        ...(optByTpl.has(row.template_id) ? { option_labels: optByTpl.get(row.template_id) } : {}),
+      }));
     },
 
     async findRecordFormById(client, formId, recordId) {

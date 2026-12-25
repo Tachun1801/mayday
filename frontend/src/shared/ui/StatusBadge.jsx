@@ -8,9 +8,9 @@ const STATUS_META = {
 
 export function RecordTypeBadge({ type }) {
   if (!type) return null
-  if (type === 'CAP') return <span className="badge badge-type-cap">CAP · Mề đay cấp</span>
-  if (type === 'MAN') return <span className="badge badge-type-man">MAN · Mề đay mạn</span>
-  if (type === 'TUY_CHINH') return <span className="badge badge-in-progress">TUY_CHINH · Bệnh án theo mẫu</span>
+  if (type === 'CAP') return <span className="badge badge-type-cap">Mề đay cấp</span>
+  if (type === 'MAN') return <span className="badge badge-type-man">Mề đay mạn</span>
+  if (type === 'TUY_CHINH') return <span className="badge badge-in-progress">Bệnh án theo mẫu</span>
   return <span className="badge badge-draft">{type}</span>
 }
 

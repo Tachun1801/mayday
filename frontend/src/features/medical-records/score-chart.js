@@ -13,6 +13,7 @@ export function normalizeUasSeries(items) {
   if (!Array.isArray(items)) return []
   const points = []
   for (const row of items) {
+    if (row?.trang_thai_ngay != null && row.trang_thai_ngay !== 'HOP_LE') continue
     const date = validDate(row?.ngay_cham_diem)
     const hss = toNumber(row?.diem_san_phu_hss, 0, 3)
     const iss = toNumber(row?.diem_ngua_iss, 0, 3)

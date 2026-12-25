@@ -565,7 +565,7 @@ test('Urticaria diagnosis integrity: companion clearing, validation gates, clini
     },
     patientName: 'Nguyễn Thị Hoa',
   })
-  assert.match(careSheetHtml, /Phân loại:.*Mày đay mạn tính/)
+  assert.match(careSheetHtml, /Phân loại:.*Mề đay mạn tính/)
   assert.match(careSheetHtml, /Chẩn đoán ghi nhận:.*Mày đay mạn tính cảm ứng \(CIndU\).*Mày đay do lạnh/)
 })
 

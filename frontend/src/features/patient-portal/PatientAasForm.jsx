@@ -115,6 +115,7 @@ export function DailyAasForm({ record, activeDay = null, onSaved = null, reload 
               const next = event.target.value
               setHasSwelling(next)
               if (next !== 'true') {
+                setTimeSlot('')
                 setScores({ muc_kho_chiu: '', han_che_hoat_dong: '', anh_huong_ngoai_hinh: '', do_nang_tong_the: '' })
               }
             }}
@@ -130,9 +131,10 @@ export function DailyAasForm({ record, activeDay = null, onSaved = null, reload 
             name="thoi_diem_xuat_hien"
             type="text"
             maxLength={50}
-            value={timeSlot}
+            disabled={!swellingEnabled}
+            value={swellingEnabled ? timeSlot : ''}
             onChange={(event) => setTimeSlot(event.target.value)}
-            placeholder="VD: Buổi sáng / 08:00"
+            placeholder={swellingEnabled ? 'VD: Buổi sáng / 08:00' : 'Chỉ nhập khi có đợt sưng phù'}
           />
         </label>
         {[

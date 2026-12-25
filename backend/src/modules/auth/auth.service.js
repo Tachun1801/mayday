@@ -89,7 +89,7 @@ function validateProfilePatch(input) {
   return changes;
 }
 
-function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcryptPassword, actionPermissions = {} }) {
+function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcryptPassword, actionPermissions = {}, refreshReuseGraceSeconds = 0 }) {
   if (typeof jwtSecret !== 'string' || Buffer.byteLength(jwtSecret) < 32) {
     throw new Error('Authentication requires a JWT secret of at least 32 bytes');
   }
@@ -112,11 +112,11 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
     return { token, expired: String(TOKEN_TTL_SECONDS), expires_in: TOKEN_TTL_SECONDS };
   }
 
-  async function authenticate(token) {
+  async function authenticate(token, { ignoreExpiration = false } = {}) {
     let claims;
     try {
       claims = jwt.verify(token, jwtSecret, {
-        algorithms: ['HS256'], issuer: JWT_OPTIONS.issuer, audience: JWT_OPTIONS.audience,
+        algorithms: ['HS256'], issuer: JWT_OPTIONS.issuer, audience: JWT_OPTIONS.audience, ignoreExpiration,
       });
     } catch (error) {
       if (error.name === 'TokenExpiredError') throw authError(401, '3002', 'Token expired');
@@ -170,8 +170,7 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
         } else account = candidates[0] || null;
       }
       const passwordMatches = await passwordVerifier(input.password, account?.password_hash || DUMMY_BCRYPT_HASH);
-      if (!account || account.is_active !== true) throw authError(401, '3007', 'User account not found');
-      if (!passwordMatches) throw authError(401, '3008', 'Password incorrect');
+      if (!account || account.is_active !== true || !passwordMatches) throw authError(401, '3008', 'Invalid credentials');
       const refreshToken = newRefreshToken();
       let sessionId;
       try {
@@ -179,7 +178,7 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
           input.device_name?.trim() ?? null, clientIp(ip), account.person_id);
       } catch (error) {
         // The DB function raises a plain exception (P0001) when the account is missing or locked.
-        if (error?.code === 'P0001') throw authError(401, '3007', 'User account not found');
+        if (error?.code === 'P0001') throw authError(401, '3008', 'Invalid credentials');
         throw error;
       }
       return { ...accessResponse(account, sessionId), refresh_token: refreshToken, user_info: safeUserInfo(account, actionPermissions),
@@ -195,14 +194,15 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       if (!REFRESH_TOKEN_SHAPE.test(input.refresh_token)) throw authError(401, '3001', 'Token is invalid');
       const replacement = newRefreshToken();
       const replacementHash = hashRefreshToken(replacement);
-      const status = await repository.rotateRefreshToken(hashRefreshToken(input.refresh_token), replacementHash, clientIp(ip));
+      const status = await repository.rotateRefreshToken(hashRefreshToken(input.refresh_token), replacementHash, clientIp(ip), refreshReuseGraceSeconds);
       if (status === 'HET_HAN') throw authError(401, '3002', 'Token expired');
-      if (status !== 'OK') throw authError(401, '3001', 'Token is invalid'); // KHONG_HOP_LE, DA_THU_HOI, TAI_SU_DUNG
+      if (status === 'DA_THU_HOI') throw authError(401, '3001', 'Session was revoked or signed in on another device');
+      if (status !== 'OK') throw authError(401, '3001', 'Token is invalid'); // KHONG_HOP_LE, TAI_SU_DUNG
       const session = await repository.findSessionByTokenHash(replacementHash);
       if (!session) throw authError(401, '3001', 'Token is invalid');
       const account = await currentAccount(session.account_id);
       return { ...accessResponse(account, session.session_id), refresh_token: replacement,
-        ...(webSession ? { web_session_id: String(session.session_id) } : {}) };
+        ...(webSession ? { web_session_id: String(session.session_id), user_info: safeUserInfo(account, actionPermissions) } : {}) };
     },
     async logout(auth, sessionId) {
       let revoked;

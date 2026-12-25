@@ -39,23 +39,33 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
     const permissions = await repository.permissions(roleId);
     if (!permissions.every((permission) => names.has(permission.name))) throw denied();
   }
+  async function assertRoleScope(repository, roleId, actor) {
+    if (actor.role_name === 'admin') return;
+    if (await repository.roleHasOtherScope(roleId, actor.branch_id)) throw denied();
+  }
   return {
     async createStaff(principal, body) {
       const input = validate.staffInput(body);
       // Hash only validated input. No passwords/hashes are returned or logged.
       if (!principal?.staff_id) throw denied();
       const hash = await hashPassword(input.password);
-      if (input.branch_id && String(input.branch_id) !== String(principal.branch_id)) throw denied();
       // Patient role accounts get nguoi + benhnhan + taikhoan (same rows as public signup); everything else is staff.
-      const patient = patientRoleId !== null && input.role_id === String(patientRoleId);
-      if (patient && !allowPatientCreate) throw new HttpError(400, '2003', 'Cannot create a patient account on a staff endpoint');
+      const configuredPatient = patientRoleId !== null && input.role_id === String(patientRoleId);
+      if (configuredPatient && !allowPatientCreate) throw new HttpError(400, '2003', 'Cannot create a patient account on a staff endpoint');
       return run(principal, async (repository, actor, names) => {
+        const anyBranch = actor.role_name === 'admin';
+        if (input.branch_id && !anyBranch && String(input.branch_id) !== String(actor.branch_id)) throw denied();
+        const targetRole = await repository.role(input.role_id);
+        if (!targetRole) throw validate.invalid();
+        const patient = configuredPatient || targetRole.name === 'benh_nhan';
+        if (patient && !allowPatientCreate) throw new HttpError(400, '2003', 'Cannot create a patient account on a staff endpoint');
         if (patient) {
           if (input.department_id != null || input.room_id != null) throw validate.invalid();
           return repository.createPatient(input, hash);
         }
         await grantable(repository, input.role_id, names);
-        const created = await repository.createStaff(input, actor, hash);
+        const targetBranchId = input.branch_id ?? actor.branch_id;
+        const created = await repository.createStaff(input, actor, hash, targetBranchId);
         if (!created) throw validate.invalid();
         return created;
       }).catch((error) => {
@@ -66,12 +76,13 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
     async assignStaff(principal, id, body) {
       const targetId = validate.identifier(id), input = validate.assignInput(body);
       return run(principal, async (repository, actor, names) => {
-        if (input.branch_id && String(input.branch_id) !== String(actor.branch_id)) throw denied();
-        const target = await repository.account(targetId, actor.branch_id);
+        const anyBranch = actor.role_name === 'admin';
+        if (input.branch_id && !anyBranch && String(input.branch_id) !== String(actor.branch_id)) throw denied();
+        const target = await repository.account(targetId, actor.branch_id, { anyBranch });
         if (!target) throw new HttpError(404, '3007', 'User account not found');
         if (target.is_patient) throw new HttpError(400, '2003', 'Patient account cannot be assigned to a department or room');
         await grantable(repository, target.role_id, names);
-        const branchId = input.branch_id ?? actor.branch_id;
+        const branchId = input.branch_id ?? target.branch_id ?? actor.branch_id;
         const placement = await repository.resolvePlacement(branchId, input.department_id, input.room_id);
         if (!placement) throw validate.invalid();
         await repository.assignStaff(target.person_id, branchId, placement.department_id, placement.room_id);
@@ -87,14 +98,18 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       const targetId = validate.identifier(id), input = validate.accountPatch(body);
       return run(principal, async (repository, actor, names) => {
         if (targetId === actor.account_id && (Object.hasOwn(input, 'role_id') || Object.hasOwn(input, 'is_active'))) throw denied();
-        const target = await repository.account(targetId, actor.branch_id);
+        const target = await repository.account(targetId, actor.branch_id, { anyBranch: actor.role_name === 'admin' });
         if (!target) throw new HttpError(404, '3007', 'User account not found');
         if (target.is_patient) {
           // Patients keep the patient role: giving one a staff role would create an account without a staff row.
           if (input.role_id) throw new HttpError(400, '2003', 'Role of a patient account cannot be changed');
         } else {
-          if (patientRoleId !== null && input.role_id && String(input.role_id) === String(patientRoleId)) {
-            throw new HttpError(400, '2003', 'Staff account cannot be assigned the patient role');
+          if (input.role_id) {
+            const targetRole = await repository.role(input.role_id);
+            if (!targetRole) throw validate.invalid();
+            if ((patientRoleId !== null && String(input.role_id) === String(patientRoleId)) || targetRole.name === 'benh_nhan') {
+              throw new HttpError(400, '2003', 'Staff account cannot be assigned the patient role');
+            }
           }
           await grantable(repository, target.role_id, names);
           if (input.role_id) await grantable(repository, input.role_id, names);
@@ -116,7 +131,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       const targetId = validate.identifier(id);
       return run(principal, async (repository, actor, names) => {
         if (targetId === actor.account_id) throw denied();
-        const target = await repository.account(targetId, actor.branch_id);
+        const target = await repository.account(targetId, actor.branch_id, { anyBranch: actor.role_name === 'admin' });
         if (!target) throw new HttpError(404, '3007', 'User account not found');
         if (!target.is_patient) await grantable(repository, target.role_id, names);
         await repository.deleteAccount(target);
@@ -153,7 +168,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       return run(principal, async (repository, actor, names) => {
         if (input.role_id === actor.role_id) throw denied();
         if (!await repository.role(input.role_id, true)) throw missing('Role not found');
-        if (await repository.roleHasOtherScope(input.role_id, actor.branch_id)) throw denied();
+        await assertRoleScope(repository, input.role_id, actor);
         const previous = await repository.permissions(input.role_id);
         if (!previous.every((permission) => names.has(permission.name))) throw denied();
         const requested = await repository.permissionIds(input.permission_ids);
@@ -168,7 +183,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       return run(principal, async (repository, actor, names) => {
         if (roleId === actor.role_id) throw denied();
         if (!await repository.role(roleId, true)) throw missing('Role not found');
-        if (await repository.roleHasOtherScope(roleId, actor.branch_id)) throw denied();
+        await assertRoleScope(repository, roleId, actor);
         const previous = await repository.permissions(roleId);
         if (!previous.every((permission) => names.has(permission.name))) throw denied();
         const [permission] = await repository.permissionIds([permissionId]);
@@ -187,7 +202,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       return run(principal, async (repository, actor, names) => {
         if (roleId === actor.role_id) throw denied();
         if (!await repository.role(roleId, true)) throw missing('Role not found');
-        if (await repository.roleHasOtherScope(roleId, actor.branch_id)) throw denied();
+        await assertRoleScope(repository, roleId, actor);
         const previous = await repository.permissions(roleId);
         if (!previous.every((permission) => names.has(permission.name))) throw denied();
         const requested = await repository.permissionIds(ids);
@@ -201,7 +216,7 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
       return run(principal, async (repository, actor, names) => {
         if (roleId === actor.role_id) throw denied();
         if (!await repository.role(roleId, true)) throw missing('Role not found');
-        if (await repository.roleHasOtherScope(roleId, actor.branch_id)) throw denied();
+        await assertRoleScope(repository, roleId, actor);
         const previous = await repository.permissions(roleId);
         if (!previous.every((permission) => names.has(permission.name))) throw denied();
         return repository.updateRoleSessionPolicy(roleId, input);

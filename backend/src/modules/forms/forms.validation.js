@@ -203,7 +203,7 @@ function createQuestionInput(body) {
   return { code, content, type, required, order, unit, minValue, maxValue, parentQuestionId, displayCondition, options };
 }
 
-function updateQuestionInput(body, currentType) {
+function updateQuestionInput(body, currentType, existing = null) {
   plainObject(body, [
     'content', 'noi_dung', 'required', 'bat_buoc', 'order', 'thu_tu', 'unit', 'don_vi',
     'min_value', 'gia_tri_nho_nhat', 'max_value', 'gia_tri_lon_nhat',
@@ -224,7 +224,13 @@ function updateQuestionInput(body, currentType) {
   ) {
     throw fail(400, '2003', 'Numeric bounds and unit require question type SO');
   }
-  if (changes.minValue !== undefined && changes.minValue !== null && changes.maxValue !== undefined && changes.maxValue !== null && changes.minValue > changes.maxValue) {
+  const effMin = Object.hasOwn(changes, 'minValue')
+    ? changes.minValue
+    : (existing?.min_value != null ? Number(existing.min_value) : null);
+  const effMax = Object.hasOwn(changes, 'maxValue')
+    ? changes.maxValue
+    : (existing?.max_value != null ? Number(existing.max_value) : null);
+  if (effMin !== null && effMax !== null && effMin > effMax) {
     throw fail(400, '2003', 'min_value cannot exceed max_value');
   }
   if (Object.hasOwn(body, 'parent_question_id') || Object.hasOwn(body, 'ma_cau_hoi_cha')) {
@@ -238,6 +244,18 @@ function updateQuestionInput(body, currentType) {
     }
     if (rawCond !== null && changes.parentQuestionId === null) throw fail(400, '2003', 'Invalid display_condition');
     changes.displayCondition = rawCond;
+  }
+  const effParent = Object.hasOwn(changes, 'parentQuestionId')
+    ? changes.parentQuestionId
+    : (existing?.parent_question_id ?? null);
+  const effCond = Object.hasOwn(changes, 'displayCondition')
+    ? changes.displayCondition
+    : (existing?.display_condition ?? null);
+  if (effParent !== null && existing?.id && String(effParent) === String(existing.id)) {
+    throw fail(400, '2003', 'Question cannot reference itself as parent');
+  }
+  if (effCond !== null && effParent === null) {
+    throw fail(400, '2003', 'Invalid display_condition');
   }
   const options = parseOptions(body.options, currentType);
   if (options !== undefined && CHOICE_TYPES.has(currentType) && options.length === 0) {

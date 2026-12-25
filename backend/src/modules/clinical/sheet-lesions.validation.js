@@ -91,10 +91,10 @@ function milestone(value) {
   return value;
 }
 function symptoms(body, out) {
-  if (Object.hasOwn(body, 'itch_score')) out.diem_ngua_nrs = score(body.itch_score);
-  if (Object.hasOwn(body, 'pain_score')) out.diem_dau_nrs = score(body.pain_score);
-  if (Object.hasOwn(body, 'burn_score')) out.diem_bong_rat_nrs = score(body.burn_score);
-  if (Object.hasOwn(body, 'hives_count')) out.so_luong_not_san = count(body.hives_count);
+  if (Object.hasOwn(body, 'itch_score')) out.diem_ngua_nrs = body.itch_score === null ? null : score(body.itch_score);
+  if (Object.hasOwn(body, 'pain_score')) out.diem_dau_nrs = body.pain_score === null ? null : score(body.pain_score);
+  if (Object.hasOwn(body, 'burn_score')) out.diem_bong_rat_nrs = body.burn_score === null ? null : score(body.burn_score);
+  if (Object.hasOwn(body, 'hives_count')) out.so_luong_not_san = body.hives_count === null ? null : count(body.hives_count);
 }
 // taken_at is required: thoi_diem_chup is NOT NULL while the Sheet marks it optional.
 function createPhoto(body) {

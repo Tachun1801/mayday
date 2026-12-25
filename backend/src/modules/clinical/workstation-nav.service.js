@@ -2,6 +2,7 @@ const { HttpError } = require('../../shared/errors');
 const { DEFAULT_ACTION_PERMISSIONS, isActionAllowed } = require('../../config/auth');
 const { identifier } = require('./clinical.validation');
 const { parseWorklistQuery, parseOmnisearchQuery } = require('./workstation-nav.validation');
+const { assertTreatingDoctorRole } = require('./record-access');
 const { createWorkstationNavRepository } = require('./workstation-nav.repository');
 
 function hasCapability(principal, action, actionPermissions = DEFAULT_ACTION_PERMISSIONS) {
@@ -70,6 +71,7 @@ function createWorkstationNavService({ pool, actionPermissions = DEFAULT_ACTION_
       if (!principal?.staff_id) {
         throw new HttpError(403, '3101', 'Permission denied');
       }
+      assertTreatingDoctorRole(principal);
       const staffId = identifier(String(principal.staff_id));
       const filters = parseWorklistQuery(rawQuery);
       const canQueue = hasCapability(principal, 'patients.write', actionPermissions)
@@ -101,18 +103,23 @@ function createWorkstationNavService({ pool, actionPermissions = DEFAULT_ACTION_
 
       if (principal.staff_id) {
         const staffId = identifier(String(principal.staff_id));
+        const dualPatientId = principal.patient_id ? identifier(String(principal.patient_id)) : null;
         const canQueue = hasCapability(principal, 'patients.write', actionPermissions)
           && hasCapability(principal, 'records.write', actionPermissions);
         const canRecords = hasCapability(principal, 'records.read', actionPermissions);
-        const [pendingQueueCount, activeRecordsCount, assignment] = await Promise.all([
+        const [pendingQueueCount, activeRecordsCount, assignment, patientActiveRecordsCount] = await Promise.all([
           canQueue ? repository.countPendingQueue() : Promise.resolve(null),
           canRecords ? repository.countStaffActiveRecords(staffId) : Promise.resolve(0),
           repository.findStaffAssignment(staffId),
+          dualPatientId
+            ? (canRecords ? repository.countPatientActiveRecords(dualPatientId) : Promise.resolve(0))
+            : Promise.resolve(undefined),
         ]);
         return {
           unread_notifications: unread,
           pending_queue_count: pendingQueueCount,
           active_records_count: activeRecordsCount,
+          ...(patientActiveRecordsCount !== undefined ? { patient_active_records_count: patientActiveRecordsCount } : {}),
           staff_assignment: assignment
             ? {
                 branch_id: assignment.branch_id ?? null,

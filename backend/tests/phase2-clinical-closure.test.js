@@ -55,7 +55,7 @@ function makeWorkspaceHarness({ principal, actionPermissions = DEFAULT_ACTION_PE
 
 test('GET /api/v1/medical-records/:id/workspace enriches cancellation_info, red_flag_screenings, provocation_catalog, RBAC-gated lab_catalog, pending_classifications, diem_do_mo, and timeline treatment_steps', async (t) => {
   const { app, calls, getReleased } = makeWorkspaceHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values) => {
       if (sql === 'BEGIN TRANSACTION READ ONLY' || sql === 'ROLLBACK') return { rows: [] };
       if (sql.includes('FROM public.hosobenhan h WHERE h.ma_ho_so = $1')) {
@@ -282,7 +282,7 @@ test('PATCH /api/v1/medical-records/:id/workspace auto_fulfill_orders links sati
   };
 
   const { app } = makeWorkspaceHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
         if (sql === 'BEGIN') actorGucValue = null;
@@ -431,7 +431,7 @@ test('POST /api/v1/medical-records/:id/visits/:visitId/prescriptions persists EA
     '/api/v1',
     createClinicalRouter({
       pool,
-      authenticate: (req, _res, next) => { req.auth = { account_id: '20', person_id: '7', staff_id: '7' }; next(); },
+      authenticate: (req, _res, next) => { req.auth = { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si' }; next(); },
       authorize: () => (_req, _res, next) => next(),
     }),
   );
@@ -527,7 +527,7 @@ test('POST & GET /api/v1/medical-records/:id/attachments persist valid X-File-Bl
     createMediaRouter({
       pool,
       mediaStorage: storage,
-      authenticate: (req, _res, next) => { req.auth = { account_id: '20', person_id: '7', staff_id: '7' }; next(); },
+      authenticate: (req, _res, next) => { req.auth = { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si' }; next(); },
       authorize: () => (_req, _res, next) => next(),
     }),
   );

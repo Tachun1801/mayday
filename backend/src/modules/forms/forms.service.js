@@ -42,6 +42,14 @@ function createFormsService(pool) {
   const repository = createFormsRepository(pool);
   const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };
 
+  function assertBenhAnOwner(auth, type, createdBy) {
+    if (type !== 'BENH_AN' || !createdBy) return;
+    const actorId = String(auth?.person_id || auth?.staff_id || '');
+    if (String(createdBy) !== actorId) {
+      throw new HttpError(403, '3103', 'Doctor permission required for this template');
+    }
+  }
+
   return {
     async listTypes() {
       db();
@@ -169,6 +177,7 @@ function createFormsService(pool) {
           await setActorContext(client, auth);
           const existing = await repository.findTemplate(client, id, true);
           if (!existing) throw new HttpError(404, '4101', 'Template not found');
+          assertBenhAnOwner(auth, existing.type, existing.created_by);
           if (existing.status !== 'NHAP') throw new HttpError(409, '4105', 'Template is not in NHAP status');
           await repository.publishTemplate(client, id);
           return repository.getTemplateTree(client, id);
@@ -185,6 +194,7 @@ function createFormsService(pool) {
           await setActorContext(client, auth);
           const existing = await repository.findTemplate(client, id, true);
           if (!existing) throw new HttpError(404, '4101', 'Template not found');
+          assertBenhAnOwner(auth, existing.type, existing.created_by);
           if (existing.status !== 'NHAP') throw new HttpError(409, '4105', 'Active or retired template cannot be deleted');
           const deleted = await repository.deleteTemplate(client, id);
           if (!deleted) throw new HttpError(404, '4101', 'Template not found');
@@ -203,6 +213,7 @@ function createFormsService(pool) {
           await setActorContext(client, auth);
           const template = await repository.findTemplate(client, templateId, true);
           if (!template) throw new HttpError(404, '4101', 'Template not found');
+          assertBenhAnOwner(auth, template.type, template.created_by);
           if (template.status !== 'NHAP') throw new HttpError(409, '4105', 'Cannot add sections to a published template');
           return repository.createSection(client, { templateId, ...input });
         });
@@ -219,6 +230,7 @@ function createFormsService(pool) {
           await setActorContext(client, auth);
           const existing = await repository.findSection(client, id, true);
           if (!existing) throw new HttpError(404, '4103', 'Section not found');
+          assertBenhAnOwner(auth, existing.template_type, existing.template_created_by);
           if (existing.template_status !== 'NHAP') throw new HttpError(409, '4105', 'Cannot edit section of a published template');
           return repository.updateSection(client, id, changes);
         });
@@ -234,6 +246,7 @@ function createFormsService(pool) {
           await setActorContext(client, auth);
           const existing = await repository.findSection(client, id, true);
           if (!existing) throw new HttpError(404, '4103', 'Section not found');
+          assertBenhAnOwner(auth, existing.template_type, existing.template_created_by);
           if (existing.template_status !== 'NHAP') throw new HttpError(409, '4105', 'Cannot delete section of a published template');
           await repository.deleteSection(client, id);
           return {};
@@ -251,6 +264,7 @@ function createFormsService(pool) {
           await setActorContext(client, auth);
           const section = await repository.findSection(client, sectionId, true);
           if (!section) throw new HttpError(404, '4103', 'Section not found');
+          assertBenhAnOwner(auth, section.template_type, section.template_created_by);
           if (section.template_status !== 'NHAP') throw new HttpError(409, '4105', 'Cannot add questions to a published template');
           const question = await repository.createQuestion(client, {
             templateId: section.template_id,
@@ -275,8 +289,9 @@ function createFormsService(pool) {
           await setActorContext(client, auth);
           const existing = await repository.findQuestion(client, id, true);
           if (!existing) throw new HttpError(404, '4104', 'Question not found');
+          assertBenhAnOwner(auth, existing.template_type, existing.template_created_by);
           if (existing.template_status !== 'NHAP') throw new HttpError(409, '4105', 'Cannot edit question of a published template');
-          const { changes, options } = updateQuestionInput(body, existing.type);
+          const { changes, options } = updateQuestionInput(body, existing.type, existing);
           const updated = await repository.updateQuestion(client, id, changes);
           const updatedOptions = options !== undefined
             ? await repository.replaceOptions(client, { questionId: id, questionType: existing.type, options })
@@ -296,6 +311,7 @@ function createFormsService(pool) {
           await setActorContext(client, auth);
           const existing = await repository.findQuestion(client, id, true);
           if (!existing) throw new HttpError(404, '4104', 'Question not found');
+          assertBenhAnOwner(auth, existing.template_type, existing.template_created_by);
           if (existing.template_status !== 'NHAP') throw new HttpError(409, '4105', 'Cannot delete question of a published template');
           await repository.deleteQuestion(client, id);
           return {};
@@ -417,22 +433,24 @@ function createFormsService(pool) {
             form = await repository.findRecordFormById(client, formId, recordId);
             if (!form) throw new HttpError(404, '4001', 'Answer form not found on this medical record');
           } else if (templateId) {
-            form = await repository.findDraftFormForTemplate(client, recordId, templateId, visitId);
+            const template = await repository.findTemplate(client, templateId);
+            let resolvedVisitId = visitId;
+            if (template?.type === 'BENH_AN' && auth?.staff_id) {
+              if (resolvedVisitId) {
+                const ownedVisit = await repository.lockDoctorVisit(client, recordId, String(resolvedVisitId), String(auth.staff_id));
+                if (!ownedVisit) throw new HttpError(404, '4001', 'Visit not found for this doctor');
+              } else {
+                resolvedVisitId = await repository.findDoctorLatestVisit(client, recordId, String(auth.staff_id));
+              }
+            }
+            form = await repository.findDraftFormForTemplate(client, recordId, templateId, resolvedVisitId);
             if (!form) {
-              const template = await repository.findTemplate(client, templateId);
               if (!template) throw new HttpError(404, '4101', 'Template not found');
               if (template.status !== 'DANG_DUNG') throw new HttpError(409, '4105', 'Template is not published');
-              let resolvedVisitId = visitId;
               if (template.type === 'BENH_AN') {
                 if (!auth?.staff_id) throw new HttpError(403, '3103', 'Only the examining doctor can create a BENH_AN form');
                 if (template.visibility !== 'CONG_KHAI' && String(template.created_by) !== String(auth.staff_id)) {
                   throw new HttpError(403, '3103', 'Doctor permission required for this template');
-                }
-                if (resolvedVisitId) {
-                  const ownedVisit = await repository.lockDoctorVisit(client, recordId, String(resolvedVisitId), String(auth.staff_id));
-                  if (!ownedVisit) throw new HttpError(404, '4001', 'Visit not found for this doctor');
-                } else {
-                  resolvedVisitId = await repository.findDoctorLatestVisit(client, recordId, String(auth.staff_id));
                 }
                 if (!resolvedVisitId) throw new HttpError(409, '4004', 'Medical record has no active visit for this doctor');
               }

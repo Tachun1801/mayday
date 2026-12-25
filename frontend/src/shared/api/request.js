@@ -35,7 +35,7 @@ function messageForError(status, code, retryAfterSeconds, path = '') {
 }
 
 export class ApiError extends Error {
-  constructor(status, { code = null, retryAfterSeconds = null, path = '' } = {}) {
+  constructor(status, { code = null, retryAfterSeconds = null, path = '', webRefreshable = false } = {}) {
     const safeCode = typeof code === 'string' && /^[0-9]{4}$/.test(code) ? code : null
     const safeRetry = typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0 && retryAfterSeconds <= 86400
       ? Math.ceil(retryAfterSeconds)
@@ -44,10 +44,19 @@ export class ApiError extends Error {
     this.status = status
     this.code = safeCode
     this.retryAfterSeconds = safeRetry
+    this.webRefreshable = Boolean(webRefreshable)
   }
 }
 
-export async function performRequest(client, path, { token, signal, method = 'GET', data, webSession = false } = {}) {
+const AUTH_NO_RETRY_RE = /(?:^|\/)auth\/(login|refresh-token|web-session|logout|signup|forgot-password|verify-otp|reset-password|change-password)(?:$|\?)/
+
+function isWebRefreshableHeader(headers) {
+  const raw = headers?.['x-mayday-web-refreshable'] ?? headers?.['X-Mayday-Web-Refreshable'] ?? headers?.get?.('x-mayday-web-refreshable')
+  return raw === '1'
+}
+
+export async function performRequest(client, path, options = {}) {
+  const { token, signal, method = 'GET', data, webSession = false, onUnauthorized = null, _retried = false } = options
   try {
     const response = await client.request({
       url: path, method, signal, data,
@@ -60,14 +69,31 @@ export async function performRequest(client, path, { token, signal, method = 'GE
     if (response.data?.code !== '1000') {
       throw new ApiError(response.status || 500, { code: response.data?.code, path })
     }
-    return response.data.data
+    const payload = response.data.data
+    if (Array.isArray(payload) && response.data.total !== undefined && response.data.total !== null) {
+      const numericTotal = Number(response.data.total)
+      if (Number.isFinite(numericTotal)) {
+        Object.defineProperty(payload, 'total', { value: numericTotal, enumerable: false, configurable: true })
+      }
+    }
+    return payload
   } catch (error) {
     if (signal?.aborted) throw error
-    if (error instanceof ApiError) throw error
-    throw new ApiError(error.response?.status || 0, {
-      code: error.response?.data?.code,
-      retryAfterSeconds: parseRetryAfter(error.response?.headers),
-      path,
-    })
+    const apiError = error instanceof ApiError
+      ? error
+      : new ApiError(error.response?.status || 0, {
+        code: error.response?.data?.code,
+        retryAfterSeconds: parseRetryAfter(error.response?.headers),
+        path,
+        webRefreshable: isWebRefreshableHeader(error.response?.headers),
+      })
+    if (apiError.status === 401 && token && !_retried && typeof onUnauthorized === 'function' && !AUTH_NO_RETRY_RE.test(path)) {
+      const freshToken = await onUnauthorized(token, { signal })
+      if (signal?.aborted) throw Object.assign(new Error('Request aborted'), { aborted: true })
+      if (freshToken) {
+        return performRequest(client, path, { ...options, token: freshToken, _retried: true })
+      }
+    }
+    throw apiError
   }
 }

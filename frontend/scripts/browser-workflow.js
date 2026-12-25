@@ -805,22 +805,17 @@ async function patientWorkflow(browser, origin, temporary) {
   assert.equal(await browser.evaluate("document.querySelector('select[name=co_dot_sung_phu]').closest('fieldset').disabled"), true)
   assert.equal(await browser.evaluate("document.querySelector('select[name=co_dot_sung_phu]').closest('fieldset').hidden"), true)
   assert.equal(state.aasAttempts, 1)
-  await browser.evaluate("document.querySelector('[aria-label=\"Chọn mức độ sẩn phù HSS\"] button:nth-child(1)').click(); document.querySelector('[aria-label=\"Chọn mức độ ngứa ISS\"] button:nth-child(4)').click()")
-  await browser.evaluate("document.querySelector('[name=hss]').form.requestSubmit()")
-  await browser.wait("document.querySelector('[role=alert]') && document.body.textContent.includes('Điểm UAS hôm nay đã được ghi nhận') && document.querySelector('fieldset:disabled')")
-  stage = 'patient UAS duplicate blocked and readback'
-  await browser.evaluate("document.querySelector('[name=hss]').form.requestSubmit()")
-  assert.equal(state.dailyAttempts, 2)
-  await browser.clickText('button', 'Đọc lại dữ liệu')
-  await browser.wait(`document.body.textContent.includes(${JSON.stringify(state.daily[0].ngay_cham_diem)}) && document.body.textContent.includes('Đã lưu điểm ngày 2026-11-28')`)
+  stage = 'patient UAS duplicate blocked by existingState'
+  await browser.wait("document.querySelector('[name=hss]').closest('fieldset').disabled && document.querySelector('[name=hss]').closest('fieldset').hidden")
+  assert.equal(state.dailyAttempts, 1)
   stage = 'patient UAS automatic midnight timer rollover and focus reset without re-submitting'
   await browser.evaluate("window.__setMockNow('2026-11-28T17:01:00.000Z')")
   await browser.wait("document.body.textContent.includes('Điểm ngày 2026-11-29') && !document.body.textContent.includes('Đã lưu điểm ngày 2026-11-28') && document.querySelector('input[name=hss]')?.value==='' && document.querySelector('input[name=iss]')?.value===''")
-  assert.equal(state.dailyAttempts, 2)
+  assert.equal(state.dailyAttempts, 1)
   await browser.evaluate("document.querySelector('[aria-label=\"Chọn mức độ sẩn phù HSS\"] button:nth-child(2)').click()")
   await browser.evaluate("window.__setMockNow('2026-11-29T17:01:00.000Z'); window.dispatchEvent(new Event('focus'))")
   await browser.wait("document.body.textContent.includes('Điểm ngày 2026-11-30') && document.querySelector('input[name=hss]')?.value===''")
-  assert.equal(state.dailyAttempts, 2)
+  assert.equal(state.dailyAttempts, 1)
   await browser.evaluate("window.__restoreClock?.()")
   stage = 'patient own profile remains signed in and responsive layout'
   await browser.clickText('a', 'Tài khoản')

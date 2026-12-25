@@ -4,6 +4,7 @@ const { identifier } = require('./clinical.validation');
 const { invalid } = require('./clinical-write.validation');
 const { lockVisit } = require('./clinical-write.repository');
 const { lockAssignedRecord } = require('./record-workflow.repository');
+const { assertTreatingDoctorRole } = require('./record-access');
 const { lockPatientRecord } = require('./uas.repository');
 const { scoreDate } = require('./uas.service');
 const { serialize } = require('./clinical.service');
@@ -58,6 +59,7 @@ function createChronicScalesService(pool, { today = scoreDate } = {}) {
 
     async addProms(principal, recordId, visitId, body) {
       if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
+      assertTreatingDoctorRole(principal);
       identifier(String(principal.staff_id));
       identifier(recordId);
       identifier(visitId);
@@ -71,6 +73,7 @@ function createChronicScalesService(pool, { today = scoreDate } = {}) {
 
     async addUasAssessment(principal, recordId, visitId, body) {
       if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
+      assertTreatingDoctorRole(principal);
       const assessorId = identifier(String(principal.person_id || principal.staff_id));
       identifier(recordId);
       identifier(visitId);
@@ -98,6 +101,7 @@ function createChronicScalesService(pool, { today = scoreDate } = {}) {
 
     async addProvocationTest(principal, recordId, visitId, body) {
       if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
+      assertTreatingDoctorRole(principal);
       identifier(String(principal.staff_id));
       identifier(recordId);
       identifier(visitId);
@@ -126,7 +130,15 @@ function createChronicScalesService(pool, { today = scoreDate } = {}) {
       if (!principal?.patient_id) throw new HttpError(403, '3101', 'Permission denied');
       const patientId = identifier(String(principal.patient_id));
       const input = validateRedFlagScreeningInput(body);
-      return inTx((client) => repository.insertRedFlagScreening(client, patientId, input));
+      return inTx(async (client) => {
+        const created = await repository.insertRedFlagScreening(client, patientId, input);
+        if (created) return created;
+        if (input.ma_phien_ung_dung !== null) {
+          const existing = await repository.findRedFlagScreeningBySession(client, patientId, input.ma_phien_ung_dung);
+          if (existing) return existing;
+        }
+        throw new HttpError(409, '2003', 'Conflicting clinical record');
+      });
     },
 
     async listOwnRedFlagScreenings(principal, paging) {

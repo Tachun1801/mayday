@@ -52,7 +52,7 @@ function makeHarness({ principal, actionPermissions = DEFAULT_ACTION_PERMISSIONS
 test('PATCH /api/v1/medical-records/:id/workspace saves multi-section EMR draft atomically, normalizes paired false flags to null, and enriches NHAC_TAI_KHAM with stop_instructions', async (t) => {
   const notifications = [];
   const { app, calls } = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
       if (sql.includes('FOR UPDATE OF h')) {
@@ -159,7 +159,7 @@ test('PATCH /api/v1/medical-records/:id/workspace saves multi-section EMR draft 
 
 test('PATCH /api/v1/medical-records/:id/workspace rolls back entire transaction on mid-flight DB error', async (t) => {
   const { app, calls, getReleased } = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql) => {
       if (sql === 'BEGIN' || sql === 'ROLLBACK') return { rows: [] };
       if (sql.includes('FOR UPDATE OF h')) {
@@ -198,7 +198,7 @@ test('PATCH /api/v1/medical-records/:id/workspace updates existing lab_result in
   const notifications = [];
   const executed = [];
   const h1 = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values) => {
       executed.push({ sql, values });
       if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
@@ -235,7 +235,7 @@ test('PATCH /api/v1/medical-records/:id/workspace updates existing lab_result in
     'patients.write': ['pat_w'],
   };
   const h2 = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['rec_w'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['rec_w'] },
     actionPermissions: customActions,
     clientQuery: async () => ({ rows: [] }),
   });
@@ -250,7 +250,7 @@ test('PATCH /api/v1/medical-records/:id/workspace updates existing lab_result in
 
   // 3. Review Focus #3: Doctor B targeting Visit #1 owned by Doctor A -> 404
   const h3 = makeHarness({
-    principal: { account_id: '22', person_id: '9', staff_id: '9', permissions: ['manage_medical_records'] },
+    principal: { account_id: '22', person_id: '9', staff_id: '9', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql) => {
       if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
       if (sql.includes('FOR UPDATE OF v')) return { rows: [] };
@@ -271,7 +271,7 @@ test('POST /api/v1/medical-records/:id/remind-diary emits NHAC_NHAT_KY, prevents
   let alreadySentToday = false;
   let hasPatientAccount = true;
   const { app } = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql) => {
       if (sql.includes('FOR UPDATE OF h')) {
         return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
@@ -322,7 +322,7 @@ test('POST /api/v1/medical-records/:id/remind-diary emits NHAC_NHAT_KY, prevents
 test('PATCH /api/v1/medical-records/:id/workspace enforces lockVisit on visit-bound form_answers and normalizes null/cleared flags & allergy/acute pairs', async (t) => {
   // 1. Doctor B cannot overwrite Doctor A's visit-bound form_answers via form_id or visit_id
   const hHijack = makeHarness({
-    principal: { account_id: '22', person_id: '9', staff_id: '9', permissions: ['manage_medical_records'] },
+    principal: { account_id: '22', person_id: '9', staff_id: '9', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values) => {
       if (sql.includes('FOR UPDATE OF h')) {
         return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'TUY_CHINH', patient_id: '11' }] };
@@ -361,7 +361,7 @@ test('PATCH /api/v1/medical-records/:id/workspace enforces lockVisit on visit-bo
   // 2. Clearing flags to null + allergy_context + CAP acute lesion dang_ton_thuong != 'Khac' normalizes companions to null
   const executed = [];
   const hNorm = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values) => {
       executed.push({ sql, values });
       if (sql.includes('FOR UPDATE OF h')) {
@@ -473,12 +473,53 @@ test('role boundaries block admin and dieu_duong from physician-only clinical wr
   });
   assert.equal(nurseVitalsAttempt.status, 403);
   assert.equal((await nurseVitalsAttempt.json()).code, pc('3103'));
+
+  // S2-22: custom/unknown role_name is rejected by strict bac_si allowlist
+  const customRoleHarness = makeHarness({
+    principal: { account_id: '25', person_id: '15', staff_id: '15', role_name: 'research_assistant', permissions: ['manage_medical_records'] },
+  });
+  const baseCustom = await serve(t, customRoleHarness.app);
+  const customAttempt = await fetch(`${baseCustom}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ visit_id: '55', vitals: { mach: '78' } }),
+  });
+  assert.equal(customAttempt.status, 403);
+  assert.equal((await customAttempt.json()).code, pc('3103'));
+
+  // Review Focus #1 (S3-#5): unassigned doctor NEVER acquires FOR NO KEY UPDATE OF p on benhnhan
+  const unassignedLocks = [];
+  const hUnassigned = makeHarness({
+    principal: { account_id: '22', person_id: '8', staff_id: '8', role_name: 'bac_si', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql) => {
+      if (sql.includes('SELECT ma_benh_nhan::text AS patient_id FROM public.hosobenhan')) {
+        assert.match(sql, /EXISTS\s*\(\s*SELECT 1 FROM public\.phienkham/i);
+        return { rows: [] };
+      }
+      if (sql.includes('FOR NO KEY UPDATE OF p')) {
+        unassignedLocks.push('benhnhan');
+        return { rows: [{ ma_benh_nhan: '11' }] };
+      }
+      if (sql.includes('FOR UPDATE OF h')) {
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  });
+  const baseUnassigned = await serve(t, hUnassigned.app);
+  const unassignedRes = await fetch(`${baseUnassigned}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ patient: { person: { ho_ten: 'Should Not Lock' } } }),
+  });
+  assert.equal(unassignedRes.status, 404);
+  assert.deepEqual(unassignedLocks, []);
 });
 
 test('Task 2: saveWorkspace locks benhnhan before hosobenhan when patient branch is present and maps P0001 errors', async (t) => {
   const lockOrder = [];
   const hLock = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql) => {
       if (sql.includes('SELECT ma_benh_nhan::text AS patient_id FROM public.hosobenhan')) {
         return { rows: [{ patient_id: '11' }] };
@@ -505,7 +546,7 @@ test('Task 2: saveWorkspace locks benhnhan before hosobenhan when patient branch
 
   // P0001 mapping inside saveWorkspace
   const hP0001 = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql) => {
       if (sql.includes('FOR UPDATE OF h')) {
         return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'TUY_CHINH', patient_id: '11' }] };
@@ -532,7 +573,7 @@ test('Task 2: saveWorkspace locks benhnhan before hosobenhan when patient branch
 test('PATCH /api/v1/medical-records/:id/workspace enforces urticaria diagnosis consistency (clears stale CSU/CIndU companions and rejects conflicting CAP severities)', async (t) => {
   const executed = [];
   const manHarness = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values = []) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
       if (sql.includes('FOR UPDATE OF h')) {
@@ -588,7 +629,7 @@ test('PATCH /api/v1/medical-records/:id/workspace enforces urticaria diagnosis c
   // CAP diagnosis: simultaneous true severity flags rejected (400), single true clears siblings to false
   const capExecuted = [];
   const capHarness = makeHarness({
-    principal: { account_id: '20', person_id: '7', staff_id: '7', permissions: ['manage_medical_records'] },
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values = []) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
       if (sql.includes('FOR UPDATE OF h')) {
@@ -625,4 +666,52 @@ test('PATCH /api/v1/medical-records/:id/workspace enforces urticaria diagnosis c
   assert.match(capUpdate.sql, /cd_may_day_cap_thong_thuong = \$/);
   assert.equal(capUpdate.values.filter((v) => v === true).length, 1);
   assert.equal(capUpdate.values.filter((v) => v === false).length, 3);
+});
+
+test('S2-15: fulfillPendingLabOrders scopes auto-fulfillment strictly to current visit_id and staff_id', async () => {
+  const { fulfillPendingLabOrders } = require('../src/modules/clinical/workspace-write.repository');
+  const calls = [];
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes('FROM public.ketquacanlamsang k')) return { rows: [{ ma_ket_qua_can_lam_sang: '99', crp_mg_l: '1.2' }] };
+      return { rows: [] };
+    },
+  };
+  await fulfillPendingLabOrders(client, { recordId: '21', visitId: '55', staffId: '7', resultId: '99', subtypeTable: 'ketquacanlamsangman' });
+  const pendingQuery = calls.find((c) => c.sql.includes('FROM public.chidinhcanlamsang c'));
+  assert.match(pendingQuery.sql, /c\.ma_phien_kham\s*=\s*\$2/);
+  assert.match(pendingQuery.sql, /c\.ma_bac_si\s*=\s*\$3/);
+  assert.deepEqual(pendingQuery.values, ['21', '55', '7']);
+});
+
+test('S2-13 & S3-#9: PATCH /workspace deletes UAS7/PROMs on null clear and skips duplicate NHAC_TAI_KHAM when follow-up date is unchanged', async (t) => {
+  const executed = [];
+  const h = makeHarness({
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql, values) => {
+      executed.push({ sql, values });
+      if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
+      if (sql.includes('FOR UPDATE OF v')) {
+        return { rows: [{ id: '55', loai_benh_an: 'MAN', ngay_kham: '2026-12-20', ngay_hen_tai_kham: '2027-01-10' }] };
+      }
+      if (sql.includes('FROM public.taikhoan')) return { rows: [{ ma_tai_khoan: '30' }] };
+      return { rows: [{ id: '55' }], rowCount: 1 };
+    },
+  });
+  const base = await serve(t, h.app);
+  const res = await fetch(`${base}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      visit_id: '55',
+      visit: { visit: { ngay_hen_tai_kham: '2027-01-10' }, detail: {} },
+      uas_assessment: null,
+      proms: null,
+    }),
+  });
+  assert.equal(res.status, 200);
+  assert.ok(executed.some((c) => c.sql.includes('DELETE FROM public.danhgiamucdohoatdongbenh')));
+  assert.ok(executed.some((c) => c.sql.includes('DELETE FROM public.ketquaproms')));
+  assert.equal(executed.some((c) => c.sql.includes('INSERT INTO public.thongbao')), false);
 });

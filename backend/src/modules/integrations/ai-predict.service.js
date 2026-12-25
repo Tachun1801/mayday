@@ -3,6 +3,7 @@ const { MAX_IMAGE_BYTES, image } = require('../media/media.validation');
 const { boundedBody } = require('../media/cloudinary.client');
 
 const MAX_JSON_BYTES = 256 * 1024;
+const ALLOWED_UPSTREAM_IMAGES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 function parseItchSeverity(raw) {
   if (raw === undefined || raw === null || raw === '') return null;
@@ -48,6 +49,7 @@ function createAiPredictService(aiConfig = null) {
         response = await fetchImpl(predictUrl, {
           method: 'POST',
           body: upstreamForm,
+          redirect: 'error',
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch {
@@ -55,18 +57,29 @@ function createAiPredictService(aiConfig = null) {
       }
 
       if (!response || !response.ok) {
+        await response?.body?.cancel?.().catch(() => {});
         throw new HttpError(502, '9001', 'AI inference request failed');
       }
 
       const contentType = (response.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase();
-      if (contentType.startsWith('image/')) {
+      if (ALLOWED_UPSTREAM_IMAGES.has(contentType)) {
         let buffer;
         try {
           buffer = await boundedBody(response, MAX_IMAGE_BYTES);
         } catch {
           throw new HttpError(502, '9001', 'AI inference response exceeded size limit');
         }
-        return { kind: 'image', mime: contentType, buffer };
+        try {
+          const verified = image(buffer, contentType);
+          return { kind: 'image', mime: verified.mime, buffer };
+        } catch {
+          throw new HttpError(502, '9001', 'Invalid AI inference image response');
+        }
+      }
+
+      if (contentType !== 'application/json' && !contentType.endsWith('+json')) {
+        await response?.body?.cancel?.().catch(() => {});
+        throw new HttpError(502, '9001', 'Invalid AI inference response');
       }
 
       let rawJson;

@@ -15,6 +15,7 @@ import {
   buildTemplatePayload,
   buildTemplateUpdatePayload,
   questionTypeLabel,
+  slugifyUpperCode,
   templateStatusLabel,
   templateVisibilityLabel,
 } from './forms-payload.js'
@@ -89,6 +90,7 @@ export function TemplatesPage() {
   const [revision, setRevision] = useState(0)
   const [selectedId, setSelectedId] = useState('')
   const [code, setCode] = useState('')
+  const [codeTouched, setCodeTouched] = useState(false)
   const [name, setName] = useState('')
   const [type, setType] = useState('PHAN_LOAI')
   const [visibility, setVisibility] = useState('RIENG_TU')
@@ -98,6 +100,8 @@ export function TemplatesPage() {
   const [secOrder, setSecOrder] = useState('1')
   const [qSectionId, setQSectionId] = useState('')
   const [qCode, setQCode] = useState('')
+  const [qCodeTouched, setQCodeTouched] = useState(false)
+  const createDisclosureRef = useRef(null)
   const [qContent, setQContent] = useState('')
   const [qType, setQType] = useState('CHU')
   const [qOrder, setQOrder] = useState('1')
@@ -222,8 +226,10 @@ export function TemplatesPage() {
     }
     runMutation('/templates', 'POST', payload, 'Đã tạo biểu mẫu nháp mới.', (created) => {
       setCode('')
+      setCodeTouched(false)
       setName('')
       setDescription('')
+      if (createDisclosureRef.current) createDisclosureRef.current.open = false
       if (created?.id) selectTemplate(String(created.id))
     })
   }
@@ -266,9 +272,11 @@ export function TemplatesPage() {
       setActionError(err.message)
       return
     }
-    runMutation(`/templates/${encodeURIComponent(selectedId)}/sections`, 'POST', payload, 'Đã thêm phần mới vào biểu mẫu.', () => {
+    runMutation(`/templates/${encodeURIComponent(selectedId)}/sections`, 'POST', payload, 'Đã thêm phần mới vào biểu mẫu.', (created) => {
       setSecTitle('')
       setSecOrder(String(Number(secOrder || 1) + 1))
+      const createdId = created?.ma_phan ?? created?.id
+      if (createdId) setQSectionId(String(createdId))
     })
   }
 
@@ -304,6 +312,7 @@ export function TemplatesPage() {
     }
     runMutation(`/templates/sections/${encodeURIComponent(qSectionId)}/questions`, 'POST', payload, 'Đã thêm câu hỏi vào phần.', () => {
       setQCode('')
+      setQCodeTouched(false)
       setQContent('')
       setQOptions('')
       setQParentId('')
@@ -405,22 +414,37 @@ export function TemplatesPage() {
     {actionError && <p role="alert" className="error">{actionError}</p>}
 
     {canWrite && (
-      <details className="create-disclosure">
+      <details ref={createDisclosureRef} className="create-disclosure">
         <summary>+ Tạo biểu mẫu khám mới</summary>
-        <form onSubmit={submitTemplate} className="intake-form" aria-busy={busy}>
+        <form onSubmit={submitTemplate} className="intake-form" aria-busy={busy} noValidate>
           <fieldset disabled={busy}>
             <legend>Tạo biểu mẫu nháp mới</legend>
-            <label htmlFor={`${id}-code`}>Mã mẫu (IN HOA)
-              <input id={`${id}-code`} name="code_template" required maxLength={50} value={code} onChange={(e) => setCode(e.target.value)} placeholder="VD: PHAN_LOAI_V1" />
-            </label>
             <label htmlFor={`${id}-name`}>Tên biểu mẫu
-              <input id={`${id}-name`} name="name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+              <input
+                id={`${id}-name`}
+                name="name"
+                required
+                maxLength={200}
+                value={name}
+                onChange={(e) => {
+                  const nextName = e.target.value
+                  setName(nextName)
+                  if (!codeTouched) setCode(slugifyUpperCode(nextName))
+                }}
+                placeholder="VD: Phân loại mề đay đợt đầu"
+              />
+            </label>
+            <label htmlFor={`${id}-code`}>Mã mẫu (tự sinh từ tên, có thể sửa — IN HOA)
+              <input id={`${id}-code`} name="code_template" required maxLength={50} value={code} onChange={(e) => { setCodeTouched(true); setCode(e.target.value) }} placeholder="VD: PHAN_LOAI_V1" />
             </label>
             <label htmlFor={`${id}-type`}>Loại mẫu
               <select id={`${id}-type`} name="type" value={type} onChange={(e) => setType(e.target.value)}>
-                {types.map((t) => <option key={t.code} value={t.code}>{t.name} ({t.code})</option>)}
+                {types.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
               </select>
             </label>
+            {adminRole && types.length <= 1 && (
+              <p className="field-hint">Quản trị viên quản lý biểu mẫu phân loại hệ thống; mẫu bệnh án chuyên khoa do bác sĩ tự tạo và chia sẻ.</p>
+            )}
             {type === 'BENH_AN' && (
               <label htmlFor={`${id}-vis`}>Chế độ chia sẻ mẫu bệnh án
                 <select id={`${id}-vis`} name="visibility" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
@@ -671,11 +695,21 @@ export function TemplatesPage() {
                       {(activeTemplate.phan || []).map((s) => <option key={s.ma_phan} value={s.ma_phan}>{s.tieu_de}</option>)}
                     </select>
                   </label>
-                  <label htmlFor={`${id}-qcode`}>Mã câu hỏi (IN HOA)
-                    <input id={`${id}-qcode`} required maxLength={50} value={qCode} onChange={(e) => setQCode(e.target.value)} placeholder="VD: THOI_GIAN_TUAN" />
-                  </label>
                   <label htmlFor={`${id}-qcontent`}>Nội dung câu hỏi
-                    <input id={`${id}-qcontent`} required value={qContent} onChange={(e) => setQContent(e.target.value)} />
+                    <input
+                      id={`${id}-qcontent`}
+                      required
+                      value={qContent}
+                      onChange={(e) => {
+                        const nextContent = e.target.value
+                        setQContent(nextContent)
+                        if (!qCodeTouched) setQCode(slugifyUpperCode(nextContent))
+                      }}
+                      placeholder="VD: Thời gian xuất hiện (tuần)"
+                    />
+                  </label>
+                  <label htmlFor={`${id}-qcode`}>Mã câu hỏi (tự sinh từ nội dung — IN HOA)
+                    <input id={`${id}-qcode`} required maxLength={50} value={qCode} onChange={(e) => { setQCodeTouched(true); setQCode(e.target.value) }} placeholder="VD: THOI_GIAN_TUAN" />
                   </label>
                   <label htmlFor={`${id}-qtype`}>Loại câu hỏi
                     <select id={`${id}-qtype`} value={qType} onChange={(e) => setQType(e.target.value)}>

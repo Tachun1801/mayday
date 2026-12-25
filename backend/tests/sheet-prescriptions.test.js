@@ -22,7 +22,7 @@ function setup({ record = { id: '5', status: 'in_progress' }, visit = { id: '9',
   };
   const client = { query: run, release() {} };
   const pool = { query: run, async connect() { return client; } };
-  const authenticate = (req, _res, next) => { req.auth = req.get('x-who') === 'patient' ? { patient_id: '3' } : { staff_id: '2' }; next(); };
+  const authenticate = (req, _res, next) => { req.auth = req.get('x-who') === 'patient' ? { patient_id: '3' } : { staff_id: '2', role_name: 'bac_si' }; next(); };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
   const app = express(); app.use(express.json());
   app.use('/prescriptions', createSheetPrescriptionRouter({ pool, authenticate, authorize })); app.use(errorHandler);

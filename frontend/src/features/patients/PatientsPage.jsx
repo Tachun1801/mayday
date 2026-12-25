@@ -68,8 +68,15 @@ export function PatientsPage() {
           </div>
         </div>
       )}
+      {!canDoctorIntake && (
+        <p role="status" className="muted">
+          Danh sách bên dưới chỉ hiển thị bệnh nhân có phiên khám trực tiếp do tài khoản bác sĩ phụ trách.
+          {isNurseRole(user) ? <> Điều dưỡng theo dõi ca chờ khám tại <Link to="/consultations/queue">Hàng đợi khám</Link>.</> : null}
+          {isAdminRole(user) ? <> Quản trị viên quản lý tài khoản bệnh nhân tại <Link to="/admin">Quản trị</Link>.</> : null}
+        </p>
+      )}
       <DoctorPatientSearchPanel />
-      <RemoteTable path="/patients" columns={columns} idField="ma_benh_nhan" detailBase="/patients" />
+      <RemoteTable path="/patients" columns={columns} idField="ma_benh_nhan" detailBase={canDoctorIntake ? '/patients' : undefined} />
     </section>
   )
 }

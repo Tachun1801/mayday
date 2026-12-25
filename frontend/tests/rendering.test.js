@@ -135,6 +135,7 @@ test('empty later pages retain an enabled previous button', () => {
   assert.match(html, /<button type="button">Trước<\/button>/)
   assert.match(html, /<button type="button" disabled="">Sau<\/button>/)
   assert.match(html, /aria-label="Phân trang danh sách"/)
+  assert.match(render('Pagination', { page: 1, total: undefined, onChange() {} }), /<button type="button" disabled="">Sau<\/button>/)
 })
 
 test('loading and controlled errors have accessible status/alert markup', () => {
@@ -436,6 +437,8 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
   const docSearch = render('DoctorPatientSearchPanel', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.read'] } })
   assert.match(docSearch, /name="min_year"/); assert.match(docSearch, /name="max_year"/); assert.match(docSearch, /name="gender"/)
   assert.equal(render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['patients.read', 'patients.write'] } }), '')
+  assert.match(render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', role_name: 'bac_si', allowed_actions: ['patients.write'] } }), /Tạo tài khoản bệnh nhân tại quầy/)
+  assert.equal(render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '8', role_name: 'dieu_duong', allowed_actions: ['patients.write', 'accounts.write'] } }), '')
   const docCreate = render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } })
   assert.match(docCreate, /Tạo tài khoản bệnh nhân/)
   assert.doesNotMatch(docCreate, /name="work_place"|name="year_of_birth"/)
@@ -444,6 +447,7 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
   assert.match(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'draft', has_visit: false } }, { token: 't', user: { patient_id: '11', allowed_actions: ['records.write'] } }), /Hủy hồ sơ/)
   assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'draft', has_visit: true } }, { token: 't', user: { patient_id: '11', allowed_actions: ['records.write'] } }), '')
   assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'completed', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } }), '')
+  assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', ma_benh_nhan: '11', trang_thai: 'completed' }, adminMode: true }, { token: 't', user: { staff_id: '1', role_name: 'admin', allowed_actions: ['accounts.write'] } }), '')
   assert.equal(render('RecordCancelAction', { record: { ma_ho_so: '21', trang_thai: 'cancelled', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } }), '')
 
   const mediaWritable = render('UploadForm', { path: '/medical-records/21/attachments', latch: { locked: false }, onFinished() {} })
@@ -462,7 +466,7 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
   assert.doesNotMatch(adminPermsOnly, /Tài khoản bệnh nhân/)
   const adminFac = render('FacilitiesPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.read', 'accounts.write'] } })
   assert.match(adminFac, /Chi nhánh toàn hệ thống/)
-  assert.match(adminFac, /Khoa\/phòng toàn hệ thống/)
+  assert.match(adminFac, /Khoa chuyên môn toàn hệ thống/)
   assert.match(adminFac, /Phòng khám toàn hệ thống/)
   assert.doesNotMatch(render('FacilitiesPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['facilities.read'] } }), /Chi nhánh toàn hệ thống/)
 })
@@ -538,7 +542,7 @@ test('Clinical Precision UI: decorative SVG icons keep textContent clean, Sectio
     badges: ui.createElement(ui.RecordTypeBadge, { type: 'MAN' }),
     sections: [{ id: 'sec-a', label: 'Tóm tắt' }, null, { id: 'sec-b', label: 'Đơn thuốc' }],
   })
-  assert.match(jumpHtml, /MAN · Mề đay mạn/)
+  assert.match(jumpHtml, /Mề đay mạn/)
   assert.match(jumpHtml, /href="#sec-a"/)
   assert.match(jumpHtml, /href="#sec-b"/)
   assert.match(jumpHtml, /Mở rộng các mục/)

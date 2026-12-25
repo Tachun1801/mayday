@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { requestApi } from '../api/business.js'
 import { useSession } from '../session/context.js'
-import { canAccessEmr, canAccessQueue, hasAllowedAction } from '../../features/auth/session.js'
+import { canAccessEmr, canAccessQueue, canActAsTreatingDoctor, hasAllowedAction, isAdminRole } from '../../features/auth/session.js'
 import { AppIcon } from './icons.jsx'
 import { RecordStatusBadge, RecordTypeBadge } from './StatusBadge.jsx'
 
@@ -198,10 +198,12 @@ export function QuickSearchModal({ open, onClose, initialResults = null }) {
           </div>
         )}
 
-        {canPatients && (
+        {canPatients && !isAdminRole(user) && (
           <div style={{ marginTop: '0.9rem', paddingTop: '0.7rem', borderTop: '1px solid var(--dm-border)', fontSize: '0.82rem' }}>
             <Link to="/patients" onClick={onClose}>
-              Tra cứu toàn viện &amp; tiếp nhận bệnh nhân mới tại danh mục Bệnh nhân →
+              {canActAsTreatingDoctor(user)
+                ? 'Tra cứu toàn viện & tiếp nhận bệnh nhân mới tại danh mục Bệnh nhân →'
+                : 'Tra cứu danh mục Bệnh nhân →'}
             </Link>
           </div>
         )}

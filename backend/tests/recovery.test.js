@@ -96,10 +96,14 @@ test('forgot-password hashes OTP with SHA-256, calls fn_tao_ma_khoi_phuc, sends 
   assert.equal(failed.calls.at(-1).sql, 'ROLLBACK');
 });
 
-test('forgot-password maps KHONG_TIM_THAY, CHO_GUI_LAI, QUA_GIOI_HAN and validates input', async (t) => {
-  const sender = { async sendOtp() {} };
+test('S3-#3: forgot-password hides KHONG_TIM_THAY as 200 OK (anti-enumeration), maps cooldown/rate-limit, and validates input', async (t) => {
+  let sentCount = 0;
+  const sender = { channel: 'TELEGRAM', async sendOtp() { sentCount += 1; } };
   const postNotFound = await serve(t, setup({ smsSender: sender, createResult: { ket_qua: 'KHONG_TIM_THAY' } }).app);
-  assert.deepEqual(pair(await postNotFound('/auth/forgot-password', { username: 'ghost' })), [404, pc('3007')]);
+  const hiddenRes = await postNotFound('/auth/forgot-password', { username: 'ghost' });
+  assert.deepEqual(pair(hiddenRes), [200, '1000']);
+  assert.deepEqual(hiddenRes.body.data, { sent: true, channel: 'TELEGRAM', expires_in: 300 });
+  assert.equal(sentCount, 0);
 
   const postCooldown = await serve(t, setup({ smsSender: sender, createResult: { ket_qua: 'CHO_GUI_LAI' } }).app);
   assert.deepEqual(pair(await postCooldown('/auth/forgot-password', { username: 'user1' })), [429, pc('3101')]);
@@ -178,10 +182,10 @@ test('recovery disambiguates changed/shared phones, accepts any 10-digit phone, 
   await assert.rejects(() => sharedService.forgotPassword({ phone: '0912345678' }), (err) => err.status === 400 && err.code === '2003');
 });
 
-test('Telegram OTP client posts JSON to Bot API sendMessage and masks failures as 503/9903', async () => {
+test('S2-10 & S3-#23: Telegram OTP client exposes channel=TELEGRAM, fails closed without explicit dev fallback, and routes mapped phones', async () => {
   let captured = null;
   const sender = createTelegramOtpSender(
-    { botToken: '12345:AAH_test', chatId: '987654321' },
+    { botToken: '12345:AAH_test', chatId: '987654321', allowSharedChatFallback: true },
     {
       fetchImpl: async (url, init) => {
         captured = { url, init };
@@ -189,6 +193,7 @@ test('Telegram OTP client posts JSON to Bot API sendMessage and masks failures a
       },
     },
   );
+  assert.equal(sender.channel, 'TELEGRAM');
   await sender.sendOtp({ to: '0912345678', code: '482913' });
   assert.equal(captured.url, 'https://api.telegram.org/bot12345:AAH_test/sendMessage');
   const parsed = JSON.parse(captured.init.body);
@@ -196,16 +201,25 @@ test('Telegram OTP client posts JSON to Bot API sendMessage and masks failures a
   assert.match(parsed.text, /482913/);
   assert.match(parsed.text, /0912345678/);
 
+  // Fail-closed by default when phone is not in phoneChatMap (even if chatId is set)
+  const failClosedSender = createTelegramOtpSender(
+    { botToken: '12345:AAH_test', chatId: '987654321', phoneChatMap: { '0988888888': '111222333' } },
+    { fetchImpl: async () => ({ ok: true, status: 200, async json() { return { ok: true }; } }) },
+  );
+  await assert.rejects(() => failClosedSender.sendOtp({ to: '0912345678', code: '222222' }), (err) => err.status === 503 && err.code === '9903');
+  assert.equal(readSmsConfig({ NODE_ENV: 'production', TELEGRAM_BOT_TOKEN: '12345:AAH_test_token_1234567890', TELEGRAM_CHAT_ID: '987654321', TELEGRAM_ALLOW_SHARED_CHAT_FALLBACK: 'true' }, 'nonexistent-env-file').allowSharedChatFallback, false);
+  assert.equal(readSmsConfig({ NODE_ENV: 'development', TELEGRAM_BOT_TOKEN: '12345:AAH_test_token_1234567890', TELEGRAM_CHAT_ID: '987654321', TELEGRAM_ALLOW_SHARED_CHAT_FALLBACK: 'true' }, 'nonexistent-env-file').allowSharedChatFallback, true);
+
   const failing = createTelegramOtpSender(
-    { botToken: '12345:AAH_test', chatId: '987654321' },
+    { botToken: '12345:AAH_test', chatId: '987654321', allowSharedChatFallback: true },
     { fetchImpl: async () => ({ ok: false, status: 403 }) },
   );
   await assert.rejects(() => failing.sendOtp({ to: '0912345678', code: '482913' }), (err) => err.status === 503 && err.code === '9903');
 
-  // Per-phone routing via phoneChatMap with fallback and fail-closed when unmapped & no fallback
+  // Per-phone routing via phoneChatMap with explicit dev fallback
   const routed = [];
   const mappedSender = createTelegramOtpSender(
-    { botToken: '12345:AAH_test', chatId: '987654321', phoneChatMap: { '0988888888': '111222333' } },
+    { botToken: '12345:AAH_test', chatId: '987654321', allowSharedChatFallback: true, phoneChatMap: { '0988888888': '111222333' } },
     { fetchImpl: async (_url, init) => { routed.push(JSON.parse(init.body).chat_id); return { ok: true, status: 200, async json() { return { ok: true }; } }; } },
   );
   await mappedSender.sendOtp({ to: '0988888888', code: '111111' });
