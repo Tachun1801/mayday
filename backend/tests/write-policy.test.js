@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const { resolve } = require('node:path');
 const { createApp } = require('../src/app/app');
 const { readConfig } = require('../src/config/env');
 const { publicCode: pc } = require('../src/shared/response-codes');
@@ -13,6 +14,12 @@ test('write configuration defaults closed and accepts only literal true or false
   for (const value of ['yes', 'TRUE', '1', '', true]) {
     assert.throws(() => readConfig({ DATABASE_WRITE_ENABLED: value }, absent), /DATABASE_WRITE_ENABLED/);
   }
+});
+
+test('development example explicitly enables business writes without enabling a database connection', () => {
+  const config = readConfig({}, resolve(__dirname, '../.env.example'));
+  assert.equal(config.databaseWriteEnabled, true);
+  assert.equal(config.databaseEnabled, false);
 });
 
 test('database writes need the explicit flag but no longer a specific database (data writes on the shared DB are authorized; DDL is not done by the app)', () => {
@@ -46,7 +53,7 @@ test('read-only application denies every mutation family before database and pro
     ['POST', '/medical-records/21/lesions'], ['POST', '/medical-records/21/lesions/1/locations'], ['POST', '/medical-records/21/lesions/1/photos'],
     ['POST', '/medical-records/21/attachments'], ['POST', '/facilities/rooms'], ['PATCH', '/facilities/branches/9'],
     ['POST', '/catalogs/drugs'], ['PATCH', '/catalogs/wheal-characteristics/1'], ['POST', '/admin/staff'], ['PATCH', '/admin/accounts/1'],
-    ['POST', '/admin/roles'], ['PUT', '/admin/roles/3/permissions'], ['DELETE', '/future-resource'],
+    ['PUT', '/admin/users/57/assign'], ['POST', '/admin/roles'], ['PUT', '/admin/roles/3/permissions'], ['DELETE', '/future-resource'],
     ['PUT', '/auth/login'], ['PATCH', '/auth/logout'], ['POST', '/auth/login/extra'], ['POST', '/auth/%6cogin'], ['POST', '/uas/daily/?method=GET'],
   ];
   for (const [method, path] of cases) {
@@ -75,5 +82,7 @@ test('explicit writable fake application still requires authentication and RBAC'
   const server = createApp({ pool, databaseWriteEnabled: true, authConfig: { jwtSecret: 'synthetic-write-policy-secret-longer-than-32' } }).listen(0, '127.0.0.1');
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await once(server, 'listening');
-  assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/v1/intakes`, { method: 'POST' })).status, 401);
+  const base = `http://127.0.0.1:${server.address().port}/api/v1`;
+  assert.equal((await fetch(`${base}/intakes`, { method: 'POST' })).status, 401);
+  assert.equal((await fetch(`${base}/admin/users/57/assign`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department_id: '18', room_id: '87' }) })).status, 401);
 });

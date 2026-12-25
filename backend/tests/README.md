@@ -2,7 +2,7 @@
 
 Bộ 173 case HTTP→PG `test:api` (và `api-contract-runner.test.js`) đã được gỡ ngày 08/12/2026: nó khóa vào DB riêng đã bị bỏ và các kỳ vọng đã lỗi thời sau khi chuyển sang phiên/refresh token. Kiểm thử hiện hành là unit/integration test dùng DB giả trong thư mục này (`npm test`).
 
-`write-policy.test.js` kiểm strict config và barrier mặc định trên các nhóm mutation, whitelist read POST, path/method variations và zero DB/provider calls khi bị chặn. HTTP fixtures cần ghi dùng fake pool và `databaseWriteEnabled:true`; không bật qua env thật. Service tests dùng doubles như trước; không chạy acceptance PG để thử flag.
+`write-policy.test.js` kiểm cấu hình mẫu bật ghi demo nhưng chưa bật kết nối DB, route phân công vẫn cần xác thực khi bật ghi và bị chặn khi chỉ đọc, strict config và barrier mặc định trên các nhóm mutation, whitelist read POST, path/method variations và zero DB/provider calls khi bị chặn. HTTP fixtures cần ghi dùng fake pool và `databaseWriteEnabled:true`; không bật qua env thật. Service tests dùng doubles như trước; không chạy acceptance PG để thử flag.
 
 Từ backend chạy `npm test` (node:test), `npm run lint`; chạy riêng bằng `node --test tests/<file>.test.js`. HTTP tests cần loopback port; không đọc `.env` thật hoặc gọi DB/provider remote.
 
