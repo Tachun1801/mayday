@@ -49,7 +49,7 @@ test('session admin refuses invisible accounts (404/3007), bad ids, unknown sess
   await assert.rejects(createSessionAdminService(broken).revokeAll(admin, '12'), { code: '08006' });
 });
 
-test('S2-02: session admin enforces grantable permission subset on non-patient targets and allows admin cross-branch lookup', async () => {
+test('S2-02: session admin enforces grantable permission subset on non-patient targets and keeps admin lookups within their branch', async () => {
   const manager = { account_id: '2', person_id: '31', staff_id: '31', role_id: '2', role_name: 'branch_manager' };
   const higherTargetPool = fakePool({ targetRoleId: '1' });
   const svc = createSessionAdminService(higherTargetPool);
@@ -57,11 +57,12 @@ test('S2-02: session admin enforces grantable permission subset on non-patient t
   await assert.rejects(svc.revokeAll(manager, '1'), { status: 403, code: '3101' });
   await assert.rejects(svc.revokeOne(manager, '1', '5'), { status: 403, code: '3101' });
 
-  // Global admin (role_name === 'admin') queries without branch restriction
+  // The admin role must also use the branch restriction.
   const adminPrincipal = { account_id: '1', person_id: '30', staff_id: '30', role_id: '1', role_name: 'admin' };
   const adminPool = fakePool({ targetRoleId: '2' });
   assert.equal((await createSessionAdminService(adminPool).list(adminPrincipal, '12'))[0].session_id, '5');
-  assert.doesNotMatch(adminPool.calls[0].sql, /actor\.ma_chi_nhanh/);
+  assert.match(adminPool.calls[0].sql, /actor\.ma_chi_nhanh/);
+  assert.deepEqual(adminPool.calls[0].params, ['30', '12']);
 });
 
 test('HTTP: session routes sit behind the sessions.revoke action and staff-only access', async (t) => {

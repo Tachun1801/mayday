@@ -15,8 +15,7 @@ function createSessionAdminService(pool) {
 
   async function visibleAccount(auth, rawId) {
     const id = identifier(rawId);
-    const anyBranch = auth?.role_name === 'admin';
-    const target = await accounts.user(auth.staff_id, id, { anyBranch });
+    const target = await accounts.user(auth.staff_id, id);
     if (!target) throw new HttpError(404, '3007', 'User account not found');
     if (!target.is_patient && String(target.user_id) !== String(auth.account_id)) {
       if (!auth?.role_id || !target.role_id) throw forbidden();

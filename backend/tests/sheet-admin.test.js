@@ -271,3 +271,49 @@ test('GET /admin/users supports server-side user_type=patient|staff filter befor
   assert.match(calls[3].sql, /s\.ma_nhan_vien IS NOT NULL/);
   await assert.rejects(reads.listUsers({ staff_id: '2' }, { user_type: 'bogus' }), { status: 400, code: '2003' });
 });
+
+test('admin HTTP reads keep staff lists, totals, detail and sessions scoped to the actor branch', async (t) => {
+  const calls = [];
+  const ownStaff = { user_id: '9', full_name: 'Synthetic Staff', phone: '0912345678', role_id: '2', is_active: true, user_type: 'staff', is_patient: false, branch_id: '10' };
+  const pool = { async query(sql, values) {
+    calls.push({ sql, values });
+    assert.match(sql, /s\.ma_chi_nhanh = \(SELECT actor\.ma_chi_nhanh FROM public\.nhanvien actor WHERE actor\.ma_nhan_vien = \$1\)/);
+    assert.equal(values[0], '2', 'scope uses authenticated staff identity, never the query branch');
+    if (sql.startsWith('SELECT count')) return { rows: [{ total: '1' }] };
+    if (sql.includes('n.gioi_tinh AS gender')) {
+      assert.deepEqual(values, ['2', values[1]]);
+      return { rows: values[1] === '9' ? [ownStaff] : [] };
+    }
+    assert.match(sql, /LIMIT \$\d+ OFFSET \$\d+/);
+    return { rows: [ownStaff] };
+  } };
+  const authenticate = (req, _res, next) => {
+    req.auth = { account_id: '1', staff_id: '2', role_name: 'admin', branch_id: 'untrusted' };
+    next();
+  };
+  const routers = createSheetAdminRouters({ pool, authenticate, authorize: () => (_req, _res, next) => next() });
+  const app = express(); app.use('/users', routers.users); app.use(errorHandler);
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}/users`;
+  for (const query of ['', '?user_type=staff&role_id=2&page=2&limit=5&branch_id=20&anyBranch=true']) {
+    const response = await fetch(`${base}${query}`);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.code, '1000');
+    assert.equal(body.total, 1);
+    assert.deepEqual(body.data.map((item) => item.user_id), ['9']);
+  }
+  assert.deepEqual(calls[2].values, ['2', '2']);
+  assert.deepEqual(calls[3].values, ['2', '2', 5, 5]);
+  const own = await fetch(`${base}/9`);
+  assert.equal(own.status, 200);
+  assert.equal((await own.json()).data.branch_id, '10');
+  for (const path of ['/99', '/99/sessions']) {
+    const response = await fetch(`${base}${path}`);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { code: '9992', message: 'User account not found', data: null });
+  }
+  assert.equal(calls.length, 7, 'invisible accounts must not reach session or profile queries');
+});

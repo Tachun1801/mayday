@@ -23,14 +23,12 @@ const USER_FROM = `public.taikhoan a JOIN public.nguoi n ON n.ma_nguoi = a.ma_ng
 const USER_SCOPE = `((s.ma_nhan_vien IS NOT NULL AND s.ma_chi_nhanh = (SELECT actor.ma_chi_nhanh FROM public.nhanvien actor WHERE actor.ma_nhan_vien = $1))
   OR (s.ma_nhan_vien IS NULL AND b.ma_benh_nhan IS NOT NULL))`;
 
-const USER_SCOPE_ANY_BRANCH = `(s.ma_nhan_vien IS NOT NULL OR b.ma_benh_nhan IS NOT NULL)`;
-
 function createAdministrationRepository(pool) {
   return {
-    // Sheet `GET /api/admin/users`: global admin sees all branches; other staff see own branch + all patients.
-    async users(staffId, page, limit, roleId, userType = null, { anyBranch = false } = {}) {
-      const values = anyBranch ? [] : [staffId];
-      const scope = anyBranch ? USER_SCOPE_ANY_BRANCH : USER_SCOPE;
+    // Staff visibility always follows the actor’s branch, including the admin role.
+    async users(staffId, page, limit, roleId, userType = null) {
+      const values = [staffId];
+      const scope = USER_SCOPE;
       let filter = '';
       if (roleId) { values.push(roleId); filter += ` AND a.ma_vai_tro = $${values.length}`; }
       if (userType === 'patient') filter += ' AND s.ma_nhan_vien IS NULL';
@@ -47,10 +45,9 @@ function createAdministrationRepository(pool) {
       ]);
       return { items: items.rows, total: Number(count.rows[0].total) };
     },
-    async user(staffId, id, { anyBranch = false } = {}) {
-      const scope = anyBranch ? USER_SCOPE_ANY_BRANCH : USER_SCOPE;
-      const values = anyBranch ? [id] : [staffId, id];
-      const idParam = anyBranch ? '$1' : '$2';
+    async user(staffId, id) {
+      const scope = USER_SCOPE;
+      const values = [staffId, id];
       const { rows } = await pool.query(`SELECT a.ma_tai_khoan::text AS user_id, a.ten_dang_nhap AS username, n.ho_ten AS full_name,
           n.so_dien_thoai AS phone, a.ma_vai_tro::text AS role_id, vt.ten_vai_tro AS role_name, vt.ten_hien_thi AS role_display_name,
           a.trang_thai_hoat_dong AS is_active, n.gioi_tinh AS gender,
@@ -60,7 +57,7 @@ function createAdministrationRepository(pool) {
           s.ma_phong_kham::text AS room_id, pk.ten_phong_kham AS room_name,
           a.ma_nguoi::text AS person_id,
           (s.ma_nhan_vien IS NULL) AS is_patient
-        FROM ${USER_FROM} WHERE ${scope} AND a.ma_tai_khoan = ${idParam}`, values);
+        FROM ${USER_FROM} WHERE ${scope} AND a.ma_tai_khoan = $2`, values);
       return rows[0] || null;
     },
     async roleList() {
@@ -102,9 +99,8 @@ function createAdministrationRepository(pool) {
       // A caller-supplied branch must never widen the account directory.
       const scoped = resource === 'accounts';
       if (scoped && !principal?.staff_id) throw new Error('Staff identity required');
-      const anyBranch = scoped && principal?.role_name === 'admin';
-      const values = scoped && !anyBranch ? [principal.staff_id] : [];
-      const where = scoped && !anyBranch ? ' WHERE s.ma_chi_nhanh = (SELECT actor.ma_chi_nhanh FROM public.nhanvien actor WHERE actor.ma_nhan_vien = $1)' : '';
+      const values = scoped ? [principal.staff_id] : [];
+      const where = scoped ? ' WHERE s.ma_chi_nhanh = (SELECT actor.ma_chi_nhanh FROM public.nhanvien actor WHERE actor.ma_nhan_vien = $1)' : '';
       const [count, items] = await Promise.all([
         pool.query(`SELECT count(*)::text AS total FROM ${query.from}${where}`, values),
         pool.query(`SELECT ${query.columns} FROM ${query.from}${where} ORDER BY ${query.order} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, limit, (page - 1) * limit]),

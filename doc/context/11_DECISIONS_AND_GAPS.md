@@ -6,6 +6,10 @@ Quyết định mới nhất của owner (08/12 & 14/12/2026): bản DB riêng �
 
 Baseline **62 bảng / 671 cột** (cập nhật 16/12/2026 từ metadata `READ ONLY` DB chung; trước đó 62/663 ngày 14/12 và 46/527 ngày 08/12) và 6 view (`v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`, `v_hosobenhan_hieu_luc`, `v_doi_chieu_phan_loai`, `v_thietbinhanthongbao_hieu_luc`, `v_chidinhcanlamsang_tong_quan`). Bản riêng đã gỡ; quyền SQL nhóm khác và mapping tenant chưa được xác minh; ownership/doctor/branch không đồng nghĩa group isolation. [Ranh giới DB](../database-boundaries.md) giữ inventory và câu hỏi cho manager.
 
+## Giới hạn đọc nhân viên — owner, 26/12/2026
+
+Admin chỉ xem tài khoản nhân viên thuộc chi nhánh của mình. Backend bỏ ngoại lệ đọc toàn chi nhánh theo tên vai trò `admin` cho `/admin/accounts`, danh sách/tổng số/chi tiết `/admin/users` và scope tài khoản của quản lý phiên. Chi nhánh suy từ `nhanvien` theo danh tính đã xác thực; ID ngoài phạm vi trả 404. Phạm vi bệnh nhân và chính sách ghi tài khoản không đổi trong lần sửa này.
+
 ## Contract đang dùng
 
 - Express/CommonJS, React/Vite/JSX, một pg.Pool; `/api/v1`, envelope code/message/data, success `1000` kể cả create; bigint ID chuỗi, decimal giữ precision. Patient-not-found và record-not-found đều trả `404/4001` (bảng mã chi tiết không có mã riêng cho bệnh nhân).

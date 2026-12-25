@@ -9,7 +9,7 @@ Từ backend chạy `npm test` (node:test), `npm run lint`; chạy riêng bằng
 - Foundation/config/lifecycle/transaction: bootstrap, lỗi, cleanup, BEGIN/COMMIT/ROLLBACK và timeout.
 - Auth/signup/profile/patient-web: JWT, quyền reload, ownership, validation, hash invalidation, staff guard và đăng ký.
 - Clinical/intake/first-contact/workflow/UAS/lesions: scope, allowlists theo DDL, subtype, duplicate, rollback và queued-lock race doubles.
-- Administration/catalog: branch, subset grant, self-lockout và transaction.
+- Administration/catalog: branch, subset grant, self-lockout và transaction. Regression admin same-branch kiểm cả danh sách/count/phân trang, chi tiết và scope phiên; query chi nhánh không mở rộng phạm vi.
 - Media: ảnh tổng hợp, transport giả, private metadata/binary, compensation và ambiguous COMMIT.
 - Adapter theo slide/Sheet (`sheet-admin`, `sheet-records`, `sheet-uas`, `sheet-prescriptions`, `sheet-media`, `sheet-media-upload`, `sheet-lesions`, `sheet-labs`): pool và kho ảnh giả; mã lỗi theo bảng chi tiết, trường bị từ chối, quyền `3105`/`3106`, RESTRICT trả `409/2003`, multipart (`multer`) và giới hạn đồng thời dùng chung.
 - Mở rộng 62 bảng / 671 cột (`otp-password-recovery`, `notifications`, `forms`, `forms-benh-an`, `custom-records-classify`, `topology-assign`, `profile-avatar`, `clinical-extras-ai`): OTP Telegram, thông báo & tự sinh thông báo, biểu mẫu động `PHAN_LOAI`/`KHAO_SAT`/`BENH_AN` (`RIENG_TU`/`CONG_KHAI` + `copy`), phân loại `medrec01`/`02` & bệnh án `TUY_CHINH` theo `visit_id`, phân công khoa/phòng, avatar nhị phân, đánh giá UAS7 bác sĩ và proxy AI `/ai/predict/image`.

@@ -386,3 +386,7 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 - `POST /notifications/register_token`: nhận `device_type` (bí danh của `platform`), trả thêm `id, user_id, fcm_token, device_type, created_at, updated_at`.
 - `POST /auth/refresh-token` sai định dạng trả 401/9998; `change-password` thiếu `old_password`/`new_password` trả 400/1002.
 - `POST /medical_records/:id/accept` khi chính bác sĩ đã giữ hồ sơ: 409/1010, thông báo "already accepted by you".
+
+### Giới hạn đọc tài khoản nhân viên — 26/12/2026
+
+`GET /admin/accounts`, `GET /admin/users` (bao gồm `total` và bộ lọc vai trò/loại người dùng), `GET /admin/users/:id` và scope tài khoản cho `/admin/users/:id/sessions` áp dụng cùng chi nhánh cho mọi nhân viên, kể cả `role_name=admin`. Backend tra chi nhánh theo `staff_id` trong DB, không tin `branch_id` từ request. Chi tiết/phiên của nhân viên ngoài chi nhánh trả HTTP 404, mã gộp `9992`, `data:null`. Phạm vi bệnh nhân và chính sách ghi tài khoản giữ nguyên.

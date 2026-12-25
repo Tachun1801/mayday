@@ -30,7 +30,7 @@ test('administration SQL is fixed, paginated and excludes credential fields', as
 });
 
 test('administration HTTP reloads capability, denies patient-only users and scopes account reads by staff', async (t) => {
-  const account = { account_id: '1', person_id: '7', staff_id: '7', patient_id: null, role_id: '1', branch_id: '9',
+  const account = { account_id: '1', person_id: '7', staff_id: '7', patient_id: null, role_id: '1', role_name: 'admin', branch_id: '9',
     username: 'synthetic-admin', full_name: 'Synthetic Admin', is_active: true, password_hash: 'synthetic-internal', permissions: ['manage_users_v2'] };
   const calls = [];
   const pool = { async query(sql, values) {
@@ -61,7 +61,7 @@ test('administration HTTP reloads capability, denies patient-only users and scop
   assert.equal(calls.length, 2);
 });
 
-test('S2-03 & S3-#1: admin lists accounts across branches and roles/permissions ORDER BY table-qualified bigint column', async () => {
+test('S2-03 & S3-#1: admin lists only own-branch accounts and roles/permissions ORDER BY table-qualified bigint column', async () => {
   const calls = [];
   const pool = { async query(sql, values) {
     calls.push({ sql, values });
@@ -69,9 +69,9 @@ test('S2-03 & S3-#1: admin lists accounts across branches and roles/permissions 
   } };
   const repo = createAdministrationRepository(pool);
   await repo.list('accounts', 1, 20, { staff_id: '7', role_name: 'admin' });
-  assert.doesNotMatch(calls[0].sql, /actor\.ma_chi_nhanh/);
-  assert.deepEqual(calls[0].values, []);
-  assert.deepEqual(calls[1].values, [20, 0]);
+  for (const call of calls) assert.match(call.sql, /s\.ma_chi_nhanh = \(SELECT actor\.ma_chi_nhanh/);
+  assert.deepEqual(calls[0].values, ['7']);
+  assert.deepEqual(calls[1].values, ['7', 20, 0]);
 
   calls.length = 0;
   await repo.list('roles', 1, 20, { staff_id: '7', role_name: 'admin' });

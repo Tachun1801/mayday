@@ -16,3 +16,7 @@ Tests: administration.test.js và administration-write.test.js, chạy `npm test
 - Ngoại lệ ghi chú: `sheet-admin.service.js` import `auth/profile.repository` và `auth/profile.service` để dựng chi tiết hồ sơ bệnh nhân (cùng ngoại lệ với clinical).
 - Phiên đăng nhập (`/admin/users/:id/sessions`): `sheet-sessions.service.js` (kiểm tra user nhìn thấy được, map lỗi P0001 → 403/3101) → `sheet-sessions.repository.js` (view `v_phiendangnhap_hieu_luc`, hàm `fn_thu_hoi_phien` / `fn_thu_hoi_moi_phien`). Quyền `sessions.revoke` = `THU_HOI_PHIEN_DANG_NHAP`.
 - Controller: `sheet-admin.controller.js` và `facility-admin.controller.js` đổi request/response sang lời gọi service; file route chỉ còn middleware và khai báo đường dẫn. Express 5 tự chuyển promise bị từ chối sang error handler nên controller không cần try/catch.
+
+### Phạm vi đọc tài khoản (owner, 26/12/2026)
+
+`GET /admin/accounts`, `GET /admin/users` (cả count và phân trang), `GET /admin/users/:id` và tra cứu tài khoản cho các route phiên đăng nhập luôn giới hạn nhân viên cùng chi nhánh, kể cả vai trò `admin`. Chi nhánh lấy từ `nhanvien` theo `staff_id` đã xác thực; query `branch_id` không mở rộng phạm vi. ID nhân viên ngoài chi nhánh trả 404; không đọc tiếp hồ sơ hoặc phiên. Danh sách bệnh nhân giữ phạm vi hiện hành vì bệnh nhân không có chi nhánh. Thay đổi này chỉ thu hẹp quyền đọc và phạm vi tài khoản cho quản lý phiên; các chính sách ghi tài khoản hiện hành giữ nguyên.

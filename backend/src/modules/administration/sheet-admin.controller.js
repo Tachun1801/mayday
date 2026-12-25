@@ -4,7 +4,7 @@ const { identifier } = require('./administration-write.validation');
 const ok = (res, data, extra = {}, status = 200) => res.status(status).json({ code: '1000', message: 'OK', data, ...extra });
 
 function createSheetAdminControllers({ reads, writes, staffWrites = writes, sessions }) {
-  const detail = (auth, id) => reads.userDetail(auth.staff_id, id, { anyBranch: auth?.role_name === 'admin' });
+  const detail = (auth, id) => reads.userDetail(auth.staff_id, id);
   return {
     users: {
       async list(req, res) { const result = await reads.listUsers(req.auth, req.query); ok(res, result.items, { total: result.total }); },
