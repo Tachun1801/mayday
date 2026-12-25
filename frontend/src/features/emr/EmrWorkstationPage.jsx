@@ -661,7 +661,11 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                     {isPendingQueue ? (
                       <span className="emr-patient-item__name">{item.full_name}</span>
                     ) : (
-                      <Link className="emr-patient-item__name" to={`/emr/${encodeURIComponent(item.record_id)}`}>
+                      <Link
+                        className="emr-patient-item__name emr-patient-item__link"
+                        to={`/emr/${encodeURIComponent(item.record_id)}`}
+                        aria-current={isSelected ? 'page' : undefined}
+                      >
                         {item.full_name}
                       </Link>
                     )}

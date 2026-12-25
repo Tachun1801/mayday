@@ -2,6 +2,8 @@
 
 Giao diện Bàn khám điện tử chuyên khoa Dị ứng – Miễn dịch lâm sàng (`/emr` và `/emr/:id`) lấy cảm hứng từ nguyên mẫu bệnh án mày đay mạn tính đã được giảng viên đánh giá cao, tích hợp trực tiếp trên schema PostgreSQL 62 bảng hiện có.
 
+Trong Danh sách ca khám, liên kết mở hồ sơ phủ toàn bộ ô bệnh nhân đã có phiên khám; có thể bấm ở tên, thông tin, huy hiệu hoặc khoảng trống trong ô, hay dùng Tab/Enter. Ca chờ tiếp nhận vẫn dùng nút `Nhận ca & Mở Bàn khám`.
+
 ## Các tệp chính
 
 - `emr-state.js`: Hydrate snapshot nguyên tử `GET /api/v1/medical-records/:id/workspace` sang state chuẩn hóa, tự động xóa trắng/gán `null` các cột chi tiết đi kèm khi cờ cha chuyển `false`/`'Khong'`/`'Am tinh'`, tính diff tối thiểu cho `PATCH /workspace` (tôn trọng quyền `patients.write` và quyền sở hữu phiên khám của bác sĩ), theo dõi nguồn dữ liệu bệnh nhân tự khai (`BN tự khai` / `BS đã chỉnh ↺`), tính tiến độ nhập liệu (`computeEmrProgress`), trạng thái thay đổi chưa lưu (`hasEmrUnsavedChanges`) và điều hướng bước liền kề (`getAdjacentEmrStep`), tạo nháp tóm tắt lâm sàng tiếng Việt, kiểm tra 2 tầng (lỗi cứng vs cảnh báo mềm) trước khi hoàn tất hồ sơ, và cô lập bản nháp `sessionStorage` theo `accountId:recordId` (tự dọn sạch khi `signOut`).

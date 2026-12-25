@@ -294,6 +294,7 @@
 }
 
 .emr-patient-item {
+  position: relative;
   border: 1px solid var(--dm-border);
   border-radius: var(--dm-radius-md);
   padding: 0.65rem 0.75rem;
@@ -319,6 +320,27 @@
   font-size: 0.88rem;
   color: var(--dm-text);
   text-decoration: none;
+}
+
+.emr-patient-item__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--dm-radius-md);
+  cursor: pointer;
+}
+
+.emr-patient-item__link:hover::after {
+  box-shadow: inset 0 0 0 1px var(--dm-primary);
+}
+
+.emr-patient-item__link:focus-visible {
+  outline: none;
+}
+
+.emr-patient-item__link:focus-visible::after {
+  outline: 2px solid var(--dm-primary);
+  outline-offset: -2px;
 }
 
 .emr-patient-item__meta {

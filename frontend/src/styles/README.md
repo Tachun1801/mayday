@@ -2,6 +2,8 @@
 
 Hệ thống CSS thuần module hóa cho giao diện **Clinical Precision** của DrMayDay, được nạp tập trung qua [`../index.css`](../index.css), không dùng framework CSS ngoài.
 
+Trong `emr.css`, `.emr-patient-item__link::after` mở rộng vùng bấm liên kết hồ sơ ra toàn bộ ô ca khám, kèm viền hover và focus bàn phím; chỉ áp dụng cho ca đã có liên kết mở hồ sơ.
+
 ## Phân tầng tệp
 
 - [`tokens.css`](tokens.css) dùng xanh `#008046` (cùng các sắc độ `#08703c` / `#05562d`) và vàng `#FFC52C` lấy từ Cổng thông tin Bệnh viện Bạch Mai cho thương hiệu, kết hợp xám trung tính `#111111` / `#545454` / `#d4d4d4` / `#f5f5f5` và nền kem ấm `#fffbf0`. Roboto dùng cho nội dung và điều khiển, Noto Serif dùng cho tiêu đề. Token trạng thái, nguồn dữ liệu và chuỗi biểu đồ dùng chung giữa các khu vực (kèm `--dm-ok-fg: #08703c` đạt chuẩn tương phản WCAG AA).
