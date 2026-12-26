@@ -379,6 +379,15 @@ test('T09-1, N02, N03 & N04: UAS7 cycle summary, chronic scales and prescription
     profile: { patient_info: { first_visit: '2026-12-01T08:00:00Z' } },
   }, { token: 'synthetic', user: { patient_id: '11' } })
   assert.match(patientSummary, /Khám lần đầu/)
+  assert.match(patientSummary, /01\/12\/2026 15:00/)
+  const dayOnlySummary = render('ProfileSummaryCard', {
+    profile: { patient_info: { first_visit: null, first_visit_date: '2026-12-01' } },
+  }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(dayOnlySummary, /Khám lần đầu<\/dt><dd>01\/12\/2026<\/dd>/)
+  const missingSummary = render('ProfileSummaryCard', {
+    profile: { patient_info: { first_visit: null, first_visit_date: null } },
+  }, { token: 'synthetic', user: { patient_id: '11' } })
+  assert.match(missingSummary, /Khám lần đầu<\/dt><dd><\/dd>/)
   assert.doesNotMatch(patientExt, /name="work_place"|name="year_of_birth"/)
 
   const deniedUasWeek = render('UasWeeklySeverityCard', { patientId: '11' }, { token: 'synthetic', user: { staff_id: '7', allowed_actions: [] } })

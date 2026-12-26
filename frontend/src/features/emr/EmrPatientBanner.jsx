@@ -1,5 +1,5 @@
 import { AppIcon } from '../../shared/ui/icons.jsx'
-import { showValue } from '../../shared/ui/format-value.js'
+import { formatFirstExam, getInitials, showValue } from '../../shared/ui/format-value.js'
 import { RecordStatusBadge, RecordTypeBadge } from '../../shared/ui/StatusBadge.jsx'
 import {
   calculateAgeFromBirthDate,
@@ -9,15 +9,9 @@ import {
   summarizeAcuteDiagnosis,
   summarizeRedFlagSymptoms,
 } from '../../shared/ui/clinical-labels.js'
-import { computePrimaryUasSummary } from './emr-state.js'
+import { computeLiveAcuteRatios, computePrimaryUasSummary } from './emr-state.js'
 
-function initialsOf(fullName) {
-  if (!fullName) return 'BN'
-  const parts = String(fullName).trim().split(/\s+/).filter(Boolean)
-  if (!parts.length) return 'BN'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
+const initialsOf = (fullName) => getInitials(fullName, 'BN')
 
 const DEFAULT_TABS = [
   { key: 'A', label: 'Hành chính & BHYT' },
@@ -102,6 +96,9 @@ export function EmrPatientBanner({
               {age !== null ? ` · ${age} tuổi (${person.ngay_sinh})` : (person.ngay_sinh ? ` · NS ${person.ngay_sinh}` : '')}
               {person.so_dien_thoai ? ` · SĐT ${person.so_dien_thoai}` : ''}
               {pat.ma_his ? ` · HIS ${pat.ma_his}` : ''}
+            </p>
+            <p className="emr-banner__sub tabular-nums">
+              Khám lần đầu: <span>{formatFirstExam(snapshot?.record?.thoi_diem_kham_lan_dau, snapshot?.record?.ngay_kham_lan_dau)}</span>
             </p>
           </div>
         </div>
@@ -196,11 +193,15 @@ export function EmrPatientBanner({
           </span>
         )}
 
-        {rec.type === 'CAP' && draft?.labResult?.readonlyComputed?.nlr != null && (
-          <span className="emr-metric-pill emr-metric-pill--info">
-            NLR: {draft.labResult.readonlyComputed.nlr}
-          </span>
-        )}
+        {rec.type === 'CAP' && (() => {
+          const ratios = computeLiveAcuteRatios(draft?.labResult?.detail, draft?.labResult?.readonlyComputed)
+          if (ratios.nlr == null) return null
+          return (
+            <span className="emr-metric-pill emr-metric-pill--info tabular-nums">
+              NLR: {ratios.nlr}
+            </span>
+          )
+        })()}
 
         {provenanceSummary}
         {inlineClassification}
@@ -210,7 +211,7 @@ export function EmrPatientBanner({
         <div className="emr-alert emr-alert--danger" role="alert" style={{ marginTop: '0.55rem', marginBottom: 0 }}>
           <strong>🚨 CẢNH BÁO CỜ ĐỎ PHẢN VỆ (Bệnh nhân tự sàng lọc):</strong>{' '}
           {redFlagSymptoms.length > 0 ? redFlagSymptoms.join(' · ') : 'Ghi nhận nguy cơ phản vệ'}
-          {urgentRedFlag.ket_qua_dieu_huong ? ` — Điều hướng: ${urgentRedFlag.ket_qua_dieu_huong}` : ''}
+          {urgentRedFlag.ket_qua_dieu_huong ? ` — Điều hướng: ${formatEnumDisplay(null, urgentRedFlag.ket_qua_dieu_huong)}` : ''}
           {urgentRedFlag.da_nhan_nut_goi_cap_cuu ? ' · ☎ Đã nhấn nút gọi cấp cứu' : ''}
         </div>
       )}

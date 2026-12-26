@@ -370,3 +370,30 @@ export function buildAnswersPayload({ formId = null, templateId = null, visitId 
   if (visitId) payload.visit_id = String(visitId)
   return payload
 }
+
+export function describeExcludedBenhAnNotice(forms, excludeBenhAn) {
+  if (!excludeBenhAn || !Array.isArray(forms) || forms.length === 0) return null
+  const benhAnForms = forms.filter((f) => f && (f.type === 'BENH_AN' || f.loai_mau === 'BENH_AN'))
+  if (benhAnForms.length === 0) return null
+  const labels = benhAnForms
+    .map((f) => (f.form_id ? `Phiếu #${f.form_id}` : null))
+    .filter(Boolean)
+  const refText = labels.length ? ` (${labels.join(', ')})` : ''
+  return `Phiếu bệnh án chuyên khoa chính${refText} đang được nhập và nộp chính thức tại Tab B — Bệnh án & Khám lâm sàng. Hiện chưa có biểu mẫu bổ sung khác.`
+}
+
+export function findTemplatesReplacedByPublish(targetTemplate, allTemplates = []) {
+  if (!targetTemplate || !Array.isArray(allTemplates)) return []
+  const targetId = String(targetTemplate.id ?? targetTemplate.ma_mau ?? '')
+  const targetCode = String(targetTemplate.code ?? targetTemplate.ma_code ?? '')
+  const targetType = String(targetTemplate.type ?? targetTemplate.loai_mau ?? '')
+  return allTemplates.filter((item) => {
+    if (!item) return false
+    const itemStatus = item.status ?? item.trang_thai
+    const itemId = String(item.id ?? item.ma_mau ?? '')
+    const itemCode = String(item.code ?? item.ma_code ?? '')
+    const itemType = String(item.type ?? item.loai_mau ?? '')
+    if (itemStatus !== 'DANG_DUNG' || itemId === targetId) return false
+    return itemCode === targetCode || (targetType === 'PHAN_LOAI' && itemType === 'PHAN_LOAI')
+  })
+}

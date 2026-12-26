@@ -8,6 +8,7 @@ const denied = () => new HttpError(403, '3101', 'Permission denied');
 const { DEFAULT_ACTION_PERMISSIONS } = require('../../config/auth');
 // Not found for ids in the path/body of the Sheet admin APIs: code null lets http.js map 404 to merged code 9992.
 const missing = (message) => new HttpError(404, null, message);
+const CORE_PROTECTED_ROLES = new Set(['admin', 'bac_si', 'dieu_duong', 'benh_nhan']);
 function createAdministrationWriteService(pool, { hashPassword = (password) => bcrypt.hash(password, BCRYPT_COST), actionPermissions = DEFAULT_ACTION_PERMISSIONS, patientRoleId = null, allowPatientCreate = true } = {}) {
   // Permission names that RBAC resolves actions by. Renaming/deleting them would lock admins out; renaming to them would escalate.
   const protectedNames = new Set(Object.values(actionPermissions).flat());
@@ -126,6 +127,24 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
     async createRoleFromSheet(principal, body) {
       const input = validate.roleInput(body);
       return run(principal, (repository) => repository.createRole(input));
+    },
+    async deleteRole(principal, id) {
+      const roleId = validate.identifier(id);
+      return run(principal, async (repository, actor, names) => {
+        if (roleId === actor.role_id) throw denied();
+        if (patientRoleId !== null && roleId === String(patientRoleId)) throw denied();
+        const target = await repository.role(roleId, true);
+        if (!target) throw missing('Role not found');
+        if (CORE_PROTECTED_ROLES.has(String(target.name || '').trim().toLowerCase())) throw denied();
+        await assertRoleScope(repository, roleId, actor);
+        const previous = await repository.permissions(roleId);
+        if (!previous.every((permission) => names.has(permission.name))) throw denied();
+        if (await repository.roleHasAccounts(roleId)) {
+          throw new HttpError(409, '2003', 'Role is still assigned to existing accounts');
+        }
+        await repository.deleteRole(roleId);
+        return { role_id: roleId, deleted: true };
+      }, { referenced: true });
     },
     async deleteAccount(principal, id) {
       const targetId = validate.identifier(id);

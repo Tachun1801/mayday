@@ -75,6 +75,7 @@ function present(principal, row) {
       next_of_kin_name: row.next_of_kin_name ?? null,
       next_of_kin_phone: row.next_of_kin_phone ?? null,
       first_visit: firstVisit,
+      first_visit_date: row.first_visit_date ?? null,
       outpatient_start_date: row.outpatient_start_date ?? null,
       outpatient_end_date: row.outpatient_end_date ?? null,
     } : null,
@@ -96,6 +97,7 @@ function present(principal, row) {
       next_of_kin_name: row.next_of_kin_name ?? null,
       next_of_kin_phone: row.next_of_kin_phone ?? null,
       first_visit: firstVisit,
+      first_visit_date: row.first_visit_date ?? null,
       outpatient_start_date: row.outpatient_start_date ?? null,
       outpatient_end_date: row.outpatient_end_date ?? null,
     });

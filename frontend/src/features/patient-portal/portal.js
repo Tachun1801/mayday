@@ -92,6 +92,20 @@ export const RED_FLAG_QUESTIONS = [
   ['co_sung_moi_luoi_co_hong', 'Sưng nề nhanh ở môi, lưỡi hoặc cổ họng.'],
   ['co_dau_bung_non_lien_tuc', 'Đau bụng quặn hoặc nôn mửa liên tục.'],
 ]
+export function applyEmergencyCallButtonClick({ nowIso = new Date().toISOString(), emergencyPhone = '115' } = {}) {
+  return {
+    confirmCall: 'true',
+    pressedCall: true,
+    phoneInput: String(emergencyPhone || '115').trim() || '115',
+    pressedAt: nowIso,
+  }
+}
+export function aasSeverityPillTone(rawScore) {
+  const num = Number(rawScore)
+  if (!Number.isFinite(num) || num <= 0) return 'info'
+  if (num <= 6) return 'warn'
+  return 'danger'
+}
 export function matchDailyAasReadback(items, snapshot, recordId) {
   if (!Array.isArray(items) || !snapshot || snapshot.ma_ho_so_man !== String(recordId)) return null
   const keys = ['ma_ho_so_man', 'ngay_theo_doi', 'co_dot_sung_phu', 'thoi_diem_xuat_hien', 'muc_kho_chiu', 'han_che_hoat_dong', 'anh_huong_ngoai_hinh', 'do_nang_tong_the']

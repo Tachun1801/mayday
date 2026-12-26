@@ -93,7 +93,7 @@ export function PatientUasPage() {
   const prevDayRef = useRef(activeToday)
   const requestedRecordState = useResource(
     requestedRecordId ? `/medical-records/${encodeURIComponent(requestedRecordId)}` : '',
-    { enabled: Boolean(requestedRecordId && !selectedRecord && !dismissedRequested) },
+    { enabled: Boolean(session?.id && requestedRecordId && !selectedRecord && !dismissedRequested) },
   )
   const verifiedRequestedRecord = !selectedRecord && !dismissedRequested && requestedRecordState.data && isEligibleUasRecord(requestedRecordState.data, patientId)
     ? requestedRecordState.data
@@ -311,7 +311,9 @@ export function UasCycleCreateForm({ record, patientId, activeDay = null, hasEli
       <p>Hệ thống tự tính ngày kết thúc (+6 ngày) và chặn tạo chu kỳ chồng lấn khoảng ngày đã có.</p>
       {createdCycle && <p role="status">Đã tạo chu kỳ #{createdCycle.cycle_id} ({createdCycle.ngay_bat_dau} → {createdCycle.ngay_ket_thuc}). Bạn có thể chọn chu kỳ này khi ghi điểm hôm nay.</p>}
       {!createdCycle && hasEligibleCycle && <p>Bạn đã có chu kỳ đang theo dõi phủ ngày hôm nay; bạn có thể chọn trực tiếp trong biểu mẫu ghi điểm bên dưới.</p>}
-      <button type="submit">Bắt đầu chu kỳ 7 ngày từ hôm nay</button>
+      <button type="submit" disabled={hasEligibleCycle || Boolean(createdCycle)}>
+        {hasEligibleCycle || Boolean(createdCycle) ? 'Đã có chu kỳ phủ ngày hôm nay' : 'Bắt đầu chu kỳ 7 ngày từ hôm nay'}
+      </button>
     </fieldset>
     {error && <p role="alert" className="error">{error}</p>}
     <MutationStatus mutation={mutation} reload={reload} readback={readback} />

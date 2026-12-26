@@ -29,6 +29,14 @@ function createCatalogWriteRepository(client) {
         VALUES (${entries.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${definition.key}::text AS id`, entries.map(([, value]) => value));
       return rows[0];
     },
+    async remove(kind, id) {
+      const definition = definitions[kind];
+      const { rows } = await client.query(
+        `DELETE FROM public.${definition.table} WHERE ${definition.key} = $1 RETURNING ${definition.key}::text AS id`,
+        [id],
+      );
+      return rows[0] || null;
+    },
   };
 }
 module.exports = { definitions, createCatalogWriteRepository };

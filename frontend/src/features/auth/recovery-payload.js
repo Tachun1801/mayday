@@ -5,6 +5,7 @@ export function buildForgotPayload(rawLogin) {
   const login = String(rawLogin ?? '').trim()
   if (!login) throw new Error('Vui lòng nhập số điện thoại hoặc tên đăng nhập.')
   if (login.length > 100 || login.includes('\0')) throw new Error('Số điện thoại hoặc tên đăng nhập không hợp lệ.')
+  if (/^\d+$/.test(login) && !PHONE_RE.test(login)) throw new Error('Số điện thoại phải gồm đúng 10 chữ số.')
   return PHONE_RE.test(login) ? { phone: login } : { username: login }
 }
 

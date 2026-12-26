@@ -135,7 +135,7 @@ export function EmrFollowUpTab({
             <h2 className="emr-card__title">III. Chỉ định &amp; Lịch sử Cận lâm sàng</h2>
           </div>
         </div>
-        <LabRequestsPanel recordId={recordId} recordType={draft?.record?.type} writable={canEditVisit} onChanged={onReloadWorkspace} />
+        <LabRequestsPanel recordId={recordId} visitId={visitId} recordType={draft?.record?.type} writable={canEditVisit} onChanged={onReloadWorkspace} />
         {snapshot?.labs !== null && (
           <LabResults recordPath={recordPath} refreshKey={workspaceRevision} />
         )}

@@ -162,3 +162,73 @@ test('ClassificationAssistant, CustomRecordCreateForm, UasAssessmentEntryForm, a
   assert.match(uploadHtml, /<select[^>]*name="category"/)
   assert.match(uploadHtml, /name="description"/)
 })
+
+test('S2-07: EmrCustomSteps displays form status & formal submit when DANG_TRA_LOI, locks inputs when DA_NOP, and describeExcludedBenhAnNotice explains Tab B', async () => {
+  const tpl = {
+    ma_mau: '90',
+    ten_mau: 'Mẫu chuyên khoa',
+    phan: [{
+      ma_phan: '1',
+      tieu_de: 'Phần 1',
+      cau_hoi: [
+        { ma_cau_hoi: '1', ma_code: 'Q_NUM', noi_dung: 'Điểm số', loai: 'SO', bat_buoc: true },
+        { ma_cau_hoi: '2', ma_code: 'Q_TXT', noi_dung: 'Ghi chú', loai: 'CHU', bat_buoc: false },
+      ],
+    }],
+  }
+  const draftHtml = render('EmrCustomSteps', {
+    templateStructure: tpl,
+    answers: { Q_NUM: 5 },
+    formId: '88',
+    formStatus: 'DANG_TRA_LOI',
+    writable: true,
+    onChangeAnswer() {},
+    onSubmitForm() {},
+  })
+  assert.match(draftHtml, /Phiếu #88/)
+  assert.match(draftHtml, /Đang trả lời \(nháp\)/)
+  assert.match(draftHtml, /Nộp phiếu chính thức/)
+
+  const submittedHtml = render('EmrCustomSteps', {
+    templateStructure: tpl,
+    answers: { Q_NUM: 5 },
+    formId: '88',
+    formStatus: 'DA_NOP',
+    writable: false,
+    onChangeAnswer() {},
+    onSubmitForm() {},
+  })
+  assert.match(submittedHtml, /Đã nộp chính thức/)
+  assert.doesNotMatch(submittedHtml, /Nộp phiếu chính thức/)
+  const inputs = submittedHtml.match(/<(?:input|textarea)\b[^>]*>/g) || []
+  assert.ok(inputs.length >= 2)
+  for (const tag of inputs) {
+    assert.match(tag, /\bdisabled=""/)
+  }
+
+  assert.match(
+    formsPayload.describeExcludedBenhAnNotice([{ form_id: '88', type: 'BENH_AN', status: 'DANG_TRA_LOI' }], true),
+    /Phiếu #88.*Tab B/,
+  )
+  assert.equal(formsPayload.describeExcludedBenhAnNotice([], true), null)
+  assert.equal(formsPayload.describeExcludedBenhAnNotice([{ form_id: '88', type: 'BENH_AN' }], false), null)
+
+  // Regression guard: hydrateEmrDraft populates formAnswers.form_id and passes directly to EmrCustomSteps
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const hydrated = hydrateEmrDraft({
+    record: { ma_ho_so: '50', ma_benh_nhan: '11', loai_benh_an: 'TUY_CHINH', trang_thai: 'in_progress', assigned_to_current_doctor: true },
+    visits: [{ ma_phien_kham: '501', ma_bac_si: '7', lan_kham_thu: 1, ngay_kham: '2026-12-26' }],
+    forms: { items: [{ form_id: '88', visit_id: '501', type: 'BENH_AN', status: 'DANG_TRA_LOI', answers: { Q_NUM: 7 } }] },
+  }, '501')
+  assert.equal(hydrated.formAnswers.form_id, '88')
+  const hydratedHtml = render('EmrCustomSteps', {
+    templateStructure: tpl,
+    answers: hydrated.formAnswers.answers,
+    formId: hydrated.formAnswers.form_id,
+    formStatus: hydrated.formAnswers.status,
+    writable: true,
+    onChangeAnswer() {},
+    onSubmitForm() {},
+  })
+  assert.match(hydratedHtml, /Phiếu #88/)
+})

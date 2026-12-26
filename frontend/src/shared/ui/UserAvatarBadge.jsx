@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchImage } from '../api/media.js'
-
-function initialsOf(fullName) {
-  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean)
-  if (!parts.length) return 'DM'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase()
-}
+import { getInitials } from './format-value.js'
 
 export function UserAvatarBadge({
   fullName,
@@ -17,21 +11,33 @@ export function UserAvatarBadge({
 }) {
   const [blobState, setBlobState] = useState({ key: '', url: '' })
   const currentUrlRef = useRef('')
+  const failedKeyRef = useRef('')
   const effectKey = hasAvatar && token ? `${token}:${revision}` : ''
 
   useEffect(() => {
-    if (!effectKey) return undefined
+    if (!effectKey) {
+      failedKeyRef.current = ''
+      if (currentUrlRef.current) {
+        URL.revokeObjectURL(currentUrlRef.current)
+        currentUrlRef.current = ''
+      }
+      return undefined
+    }
+    if (failedKeyRef.current === effectKey) return undefined
     const controller = new AbortController()
     fetchImage('/profile/avatar', { token, signal: controller.signal })
       .then((blob) => {
         if (controller.signal.aborted) return
+        failedKeyRef.current = ''
         if (currentUrlRef.current) URL.revokeObjectURL(currentUrlRef.current)
         const nextUrl = URL.createObjectURL(blob)
         currentUrlRef.current = nextUrl
         setBlobState({ key: effectKey, url: nextUrl })
       })
-      .catch(() => {
-        // Fallback silently to initials badge if avatar is absent or temporarily unavailable
+      .catch((err) => {
+        if (!controller.signal.aborted && (err?.status === 404 || err?.status === 403)) {
+          failedKeyRef.current = effectKey
+        }
       })
     return () => {
       controller.abort()
@@ -58,7 +64,7 @@ export function UserAvatarBadge({
 
   return (
     <span className={sizeClass} aria-hidden="true">
-      {initialsOf(fullName)}
+      {getInitials(fullName, 'DM')}
     </span>
   )
 }

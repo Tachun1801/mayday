@@ -291,3 +291,25 @@ test('S2-24: parseRequestedRecordId and isEligibleUasRecord gate ?record= query 
   assert.equal(isEligibleUasRecord({ ma_ho_so: '42', ma_benh_nhan: '8', loai_benh_an: 'MAN', trang_thai: 'in_progress' }, '7'), false)
   assert.equal(isEligibleUasRecord({ ma_ho_so: '42', ma_benh_nhan: '7', loai_benh_an: 'MAN', trang_thai: 'completed' }, '7'), false)
 })
+
+test('S2-12: applyEmergencyCallButtonClick produces valid redFlagScreeningPayload satisfying ck_sanglocbaodongdo_goi_cap_cuu', async () => {
+  const { applyEmergencyCallButtonClick } = await import('../src/features/patient-portal/portal.js')
+  const clicked = applyEmergencyCallButtonClick({ nowIso: '2026-12-27T01:00:00.000Z', emergencyPhone: '115' })
+  assert.deepEqual(clicked, {
+    confirmCall: 'true',
+    pressedCall: true,
+    phoneInput: '115',
+    pressedAt: '2026-12-27T01:00:00.000Z',
+  })
+  const payload = redFlagScreeningPayload({
+    answers: { ...answeredNo, co_kho_tho_kho_khe_nghen_hong: true },
+    xacNhanGoi: clicked.confirmCall,
+    daNhanNutGoi: clicked.pressedCall,
+    soDienThoaiCapCuu: clicked.phoneInput,
+    thoiDiemNhanNutGoi: clicked.pressedAt,
+  })
+  assert.equal(payload.xac_nhan_muon_goi_cap_cuu, true)
+  assert.equal(payload.da_nhan_nut_goi_cap_cuu, true)
+  assert.equal(payload.so_dien_thoai_cap_cuu, '115')
+  assert.equal(payload.thoi_diem_nhan_nut_goi, '2026-12-27T01:00:00.000Z')
+})

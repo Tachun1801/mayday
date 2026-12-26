@@ -215,3 +215,36 @@ test('Task 1: blocks patient BENH_AN tampering, enforces visit ownership, checks
   const callPrivate = await serve(t, privateTplSetup.app);
   assert.deepEqual(pair(await callPrivate('PUT', '/medical_records/5/answers', { template_id: '12', answers: { Q1: 'x' } })), [403, pc('3103')]);
 });
+
+test('S2-11: POST /templates/:template_id/retire transitions DANG_DUNG to NGUNG_DUNG and enforces role, author, and status checks', async (t) => {
+  // Patient forbidden
+  const activePhanLoai = setup({
+    templateRow: { id: '23', code: 'PHAN_LOAI_V1', version: 1, type: 'PHAN_LOAI', name: 'Bo phan loai', status: 'DANG_DUNG', created_by: '2' },
+    templateTree: { ma_mau: 23, ma_code: 'PHAN_LOAI_V1', phien_ban: 1, loai_mau: 'PHAN_LOAI', ten_mau: 'Bo phan loai', trang_thai: 'NGUNG_DUNG', phan: [] },
+  });
+  const callActive = await serve(t, activePhanLoai.app);
+  assert.deepEqual(pair(await callActive('POST', '/templates/23/retire', {}, 'patient')), [403, pc('3101')]);
+
+  // Active PHAN_LOAI succeeds and updates trang_thai = 'NGUNG_DUNG'
+  const okRes = await callActive('POST', '/templates/23/retire', {});
+  assert.equal(okRes.status, 200);
+  assert.equal(okRes.body.data.trang_thai, 'NGUNG_DUNG');
+  assert.ok(activePhanLoai.calls.some((c) => c.sql?.includes("trang_thai = 'NGUNG_DUNG'")));
+
+  // NHAP template rejected with 409/4105
+  const draftTpl = setup({ templateRow: { id: '24', code: 'DRAFT_1', version: 1, type: 'PHAN_LOAI', name: 'Draft', status: 'NHAP' } });
+  const callDraft = await serve(t, draftTpl.app);
+  assert.deepEqual(pair(await callDraft('POST', '/templates/24/retire', {})), [409, pc('4105')]);
+
+  // BENH_AN owned by another doctor rejected with 403/3103
+  const otherBenhAn = setup({
+    templateRow: { id: '25', code: 'BA_OTHER', version: 1, type: 'BENH_AN', name: 'Other', status: 'DANG_DUNG', created_by: '99' },
+  });
+  const callOther = await serve(t, otherBenhAn.app);
+  assert.deepEqual(pair(await callOther('POST', '/templates/25/retire', {})), [403, pc('3103')]);
+
+  // Missing template -> 404/4101
+  const missing = setup({ templateRow: null });
+  const callMissing = await serve(t, missing.app);
+  assert.deepEqual(pair(await callMissing('POST', '/templates/999/retire', {})), [404, pc('4101')]);
+});

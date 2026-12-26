@@ -111,7 +111,9 @@ test('two doctors competing to accept the same queued record serialize under par
   });
   assert.equal(rejected[0].reason.status, 409);
   assert.equal(calls.filter((c) => c.text.startsWith('INSERT INTO public.phienkham ')).length, 1);
-  assert.ok(calls.some((c) => c.text.includes("SET trang_thai = 'in_progress'")));
+  const transitions = calls.filter((c) => c.text.includes("SET trang_thai = 'in_progress'"));
+  assert.equal(transitions.length, 1);
+  assert.match(transitions[0].text, /thoi_diem_kham_lan_dau = COALESCE\(thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP\)/);
 });
 
 test('dual-identity doctor cannot accept their own queued consultation (403/3101)', async () => {

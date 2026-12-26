@@ -1,5 +1,6 @@
 import { editorFields } from '../medical-records/editor-fields.js'
 import { inputValue } from '../medical-records/clinical-form.js'
+import { formatLabRatio } from '../../shared/ui/format-value.js'
 import {
   ACUTE_DIAGNOSIS_KEYS,
   CINDU_FLAG_KEYS,
@@ -549,6 +550,9 @@ const CAP_PROGRESS_STEP_DEFS = [
       d.record?.detail?.co_nghi_ngo_dot_nay,
       d.record?.detail?.nhom_yeu_to_nghi_ngo,
       d.record?.detail?.ten_yeu_to_nghi_ngo,
+      d.record?.detail?.thoi_gian_tiep_xuc_den_khoi_phat,
+      d.record?.detail?.thoi_gian_keo_dai_tb,
+      d.record?.detail?.dot_gan_nhat_cach,
     ],
   ],
   [
@@ -1072,6 +1076,131 @@ export function validateBeforeComplete(draft, recordType = draft?.record?.type |
   return { hardErrors, softWarnings }
 }
 
+const PROV_NON_NEGATIVE_UNITS = new Set(['phut', 'kg', 'nm', 'diem'])
+
+function isValidDecimalString(value, { precision, scale, nonNegative = false }) {
+  if (typeof value !== 'string' || value.length > 80 || !/^-?\d+(?:\.\d+)?$/.test(value)) return false
+  if (nonNegative && value.startsWith('-')) return false
+  const unsigned = value.replace(/^-/, '')
+  const [whole, fraction = ''] = unsigned.split('.')
+  if (fraction.length > scale) return false
+  if (whole.replace(/^0+/, '').length > precision - scale) return false
+  return true
+}
+
+export function validateProvocationDraft(provocation, provCatalog = []) {
+  const errors = []
+  if (!provocation || typeof provocation !== 'object') return errors
+  const items = Array.isArray(provocation.items) ? provocation.items : []
+  const hasStopFlag = provocation.ngung_khang_histamine === true
+    || provocation.ngung_khang_histamine === false
+    || provocation.ngung_corticoid === true
+    || provocation.ngung_corticoid === false
+
+  if (hasStopFlag && items.length === 0) {
+    errors.push('Bước 8: Vui lòng thêm ít nhất 1 dòng nghiệm pháp để lưu thông tin ngừng kháng Histamine / Corticoid.')
+    return errors
+  }
+
+  if (provocation.ngung_khang_histamine === true) {
+    const dur = String(provocation.thoi_gian_ngung_histamine ?? '').trim()
+    if (dur !== '' && !isValidDecimalString(dur, { precision: 8, scale: 2, nonNegative: true })) {
+      errors.push('Bước 8: Thời gian ngừng kháng Histamine phải là số không âm hợp lệ (tối đa 2 chữ số thập phân).')
+    }
+  }
+  if (provocation.ngung_corticoid === true) {
+    const dur = String(provocation.thoi_gian_ngung_corticoid ?? '').trim()
+    if (dur !== '' && !isValidDecimalString(dur, { precision: 8, scale: 2, nonNegative: true })) {
+      errors.push('Bước 8: Thời gian ngừng Corticoid phải là số không âm hợp lệ (tối đa 2 chữ số thập phân).')
+    }
+  }
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i] || {}
+    const rowLabel = `Bước 8 (dòng ${i + 1})`
+    const typeId = String(item.loai_nghiem_phap ?? '').trim()
+    if (!typeId) {
+      errors.push(`${rowLabel}: Vui lòng chọn loại nghiệm pháp.`)
+      continue
+    }
+    const meta = provCatalog.find((pt) => String(pt.ma_nghiem_phap ?? pt.ma_loai_nghiem_phap) === typeId)
+    if (meta?.la_can_nguyen_khac && !String(item.can_nguyen_khac_ten || '').trim()) {
+      errors.push(`${rowLabel}: Vui lòng nhập tên căn nguyên khác cho nghiệm pháp đã chọn.`)
+    }
+    const numStr = String(item.nguong_gia_tri_so ?? '').trim()
+    const txtStr = String(item.nguong_gia_tri_chu ?? '').trim()
+    const unitStr = String(item.don_vi_do ?? '').trim()
+
+    if (numStr && txtStr) {
+      errors.push(`${rowLabel}: Chỉ nhập một trong hai trường Ngưỡng số hoặc Ngưỡng chữ.`)
+    }
+    if ((numStr || txtStr) && !unitStr) {
+      errors.push(`${rowLabel}: Khi đã nhập ngưỡng phản ứng, vui lòng chọn hoặc nhập đơn vị đo.`)
+    }
+    if (numStr) {
+      if (!isValidDecimalString(numStr, { precision: 12, scale: 4, nonNegative: false })) {
+        errors.push(`${rowLabel}: Ngưỡng số phải là số hợp lệ (tối đa 8 chữ số nguyên và 4 chữ số thập phân).`)
+      } else if (PROV_NON_NEGATIVE_UNITS.has(unitStr.toLowerCase()) && Number(numStr) < 0) {
+        errors.push(`${rowLabel}: Ngưỡng số với đơn vị "${unitStr}" phải là số không âm.`)
+      }
+    }
+    for (const nrsKey of ['diem_ngua_nrs', 'diem_bong_rat_nrs', 'diem_dau_nrs']) {
+      const raw = item[nrsKey]
+      if (raw === '' || raw === null || raw === undefined) continue
+      const parsed = Number(raw)
+      if (!Number.isInteger(parsed) || parsed < 0 || parsed > 10) {
+        errors.push(`${rowLabel}: Điểm NRS nghiệm pháp phải là số nguyên từ 0 đến 10.`)
+        break
+      }
+    }
+  }
+  return errors
+}
+
+export function buildAcceptQueueVisitPayload({ examDate = '', roomId = '', fallbackDate = '' } = {}) {
+  const cleanDate = String(examDate || fallbackDate || '').trim()
+  const cleanRoom = String(roomId || '').trim() || null
+  return {
+    visit: {
+      ngay_kham: cleanDate,
+      ma_phong_kham: cleanRoom,
+    },
+  }
+}
+
+export function computeLiveAcuteRatios(labDetail = {}, readonlyComputed = {}) {
+  const parsePos = (raw) => {
+    if (raw === null || raw === undefined || raw === '') return null
+    const n = Number(raw)
+    return Number.isFinite(n) && n >= 0 ? n : null
+  }
+  const neu = parsePos(labDetail?.neu)
+  const lym = parsePos(labDetail?.lym)
+  const plt = parsePos(labDetail?.plt)
+  const savedNlr = formatLabRatio(readonlyComputed?.nlr)
+  const savedPlr = formatLabRatio(readonlyComputed?.plr)
+
+  if (lym !== null && lym > 0) {
+    const calcNlr = neu !== null ? formatLabRatio(neu / lym) : null
+    const calcPlr = plt !== null ? formatLabRatio(plt / lym) : null
+    const finalNlr = calcNlr ?? savedNlr
+    const finalPlr = calcPlr ?? savedPlr
+    const matchesSaved = (calcNlr === null || calcNlr === savedNlr) && (calcPlr === null || calcPlr === savedPlr)
+    if (finalNlr !== null || finalPlr !== null) {
+      return {
+        nlr: finalNlr,
+        plr: finalPlr,
+        isPreview: !matchesSaved,
+      }
+    }
+  }
+  return {
+    nlr: lym === 0 ? null : savedNlr,
+    plr: lym === 0 ? null : savedPlr,
+    isPreview: false,
+  }
+}
+
 export function generateClinicalSummary(draft, recordType = draft?.record?.type || 'MAN') {
   const parts = []
   const name = draft?.patient?.person?.ho_ten || 'Bệnh nhân'
@@ -1255,6 +1384,20 @@ export function computePendingLabColumnBadges(labRequests = [], labCatalog = [])
     }
   }
   return { badgeByColumn, hasPendingOrders: pendingCount > 0 }
+}
+
+export function countEmrFollowUpItems(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return 0
+  const rxCount = (Array.isArray(snapshot.prescriptions) ? snapshot.prescriptions : [])
+    .filter((rx) => rx?.trang_thai_don !== 'HUY')
+    .length
+  const labReqCount = (Array.isArray(snapshot.lab_requests) ? snapshot.lab_requests : [])
+    .filter((req) => req?.status !== 'HUY')
+    .length
+  const labsCount = Array.isArray(snapshot.labs) ? snapshot.labs.length : 0
+  const clsCount = labReqCount > 0 ? labReqCount : labsCount
+  const visitsCount = Array.isArray(snapshot.visits) ? snapshot.visits.length : 0
+  return rxCount + clsCount + Math.max(0, visitsCount - 1)
 }
 
 export function clearEmrSessionDrafts(explicitStorage = null) {

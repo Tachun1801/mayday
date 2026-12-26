@@ -9,6 +9,10 @@ function createAdministrationWriteController(pool, options) {
     createStaff: handler('createStaff', 201),
     updateAccount: handler('updateAccount', 200, true),
     createRole: handler('createRole', 201),
+    deleteRole: async (req, res) => {
+      const data = await service.deleteRole(req.auth, req.params.id);
+      res.status(200).json({ code: '1000', message: 'OK', data });
+    },
     replacePermissions: handler('replacePermissions', 200, true),
     updateRoleSessionPolicy: handler('updateRoleSessionPolicy', 200, true),
   };

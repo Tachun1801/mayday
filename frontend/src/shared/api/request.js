@@ -8,9 +8,35 @@ export function parseRetryAfter(headers) {
   return null
 }
 
+function deleteConflictMessage(path = '') {
+  if (/\/departments\/[^/?#]+(?:$|\?)/.test(path)) {
+    return 'Không thể xóa khoa vì vẫn còn phòng khám hoặc nhân viên đang trực thuộc khoa này.'
+  }
+  if (/\/branches\/[^/?#]+(?:$|\?)/.test(path)) {
+    return 'Không thể xóa chi nhánh vì vẫn còn khoa, phòng khám hoặc nhân viên thuộc chi nhánh này.'
+  }
+  if (/\/rooms\/[^/?#]+(?:$|\?)/.test(path)) {
+    return 'Không thể xóa phòng khám vì phòng đang được phân công cho nhân viên hoặc đã phát sinh phiên khám.'
+  }
+  if (/\/admin\/roles\/[^/?#]+(?:$|\?)/.test(path)) {
+    return 'Không thể xóa vai trò vì vẫn còn tài khoản đang được gán vai trò này.'
+  }
+  if (/\/catalogs\/drugs\/[^/?#]+(?:$|\?)/.test(path)) {
+    return 'Không thể xóa thuốc vì đã có đơn thuốc lâm sàng tham chiếu mã thuốc này.'
+  }
+  if (/\/catalogs\/wheal-characteristics\/[^/?#]+(?:$|\?)/.test(path)) {
+    return 'Không thể xóa đặc điểm sẩn phù vì đã có hồ sơ bệnh án tham chiếu mục này.'
+  }
+  return null
+}
+
 // The API uses the merged response-code table: 1010 covers "already done" (UAS saved today, record completed, ...)
 // and 9995 covers wrong/old password, so the request path tells these cases apart.
-function messageForError(status, code, retryAfterSeconds, path = '') {
+function messageForError(status, code, retryAfterSeconds, path = '', method = 'GET') {
+  if (status === 409 && String(method || '').toUpperCase() === 'DELETE') {
+    const specific = deleteConflictMessage(path)
+    if (specific) return specific
+  }
   if (code === '1010') {
     return /(^|\/)uas(\/|$)/.test(path)
       ? 'Điểm UAS hôm nay đã được ghi nhận.'
@@ -35,12 +61,12 @@ function messageForError(status, code, retryAfterSeconds, path = '') {
 }
 
 export class ApiError extends Error {
-  constructor(status, { code = null, retryAfterSeconds = null, path = '', webRefreshable = false } = {}) {
+  constructor(status, { code = null, retryAfterSeconds = null, path = '', method = 'GET', webRefreshable = false } = {}) {
     const safeCode = typeof code === 'string' && /^[0-9]{4}$/.test(code) ? code : null
     const safeRetry = typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0 && retryAfterSeconds <= 86400
       ? Math.ceil(retryAfterSeconds)
       : null
-    super(messageForError(status, safeCode, safeRetry, typeof path === 'string' ? path : ''))
+    super(messageForError(status, safeCode, safeRetry, typeof path === 'string' ? path : '', method))
     this.status = status
     this.code = safeCode
     this.retryAfterSeconds = safeRetry
@@ -67,7 +93,7 @@ export async function performRequest(client, path, options = {}) {
       ...(webSession ? { withCredentials: true } : {}),
     })
     if (response.data?.code !== '1000') {
-      throw new ApiError(response.status || 500, { code: response.data?.code, path })
+      throw new ApiError(response.status || 500, { code: response.data?.code, path, method })
     }
     const payload = response.data.data
     if (Array.isArray(payload) && response.data.total !== undefined && response.data.total !== null) {
@@ -85,6 +111,7 @@ export async function performRequest(client, path, options = {}) {
         code: error.response?.data?.code,
         retryAfterSeconds: parseRetryAfter(error.response?.headers),
         path,
+        method,
         webRefreshable: isWebRefreshableHeader(error.response?.headers),
       })
     if (apiError.status === 401 && token && !_retried && typeof onUnauthorized === 'function' && !AUTH_NO_RETRY_RE.test(path)) {

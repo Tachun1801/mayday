@@ -106,7 +106,9 @@ function createConsultationTxRepositories(client) {
 
       async markInProgress(recordId) {
         await client.query(
-          "UPDATE public.hosobenhan SET trang_thai = 'in_progress' WHERE ma_ho_so = $1",
+          `UPDATE public.hosobenhan SET trang_thai = 'in_progress',
+            thoi_diem_kham_lan_dau = COALESCE(thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP)
+           WHERE ma_ho_so = $1`,
           [recordId],
         );
       },

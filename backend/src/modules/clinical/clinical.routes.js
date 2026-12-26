@@ -6,7 +6,7 @@ const { createClinicalWriteController } = require('./clinical-write.controller')
 const { createDailyUasService } = require('./uas.service');
 const { createUasCycleService } = require('./uas-cycle.service');
 const { createChronicScalesService } = require('./chronic-scales.service');
-const { createCatalogWriteController } = require('./catalog-write.controller');
+const { createCatalogWriteController, createCatalogDeleteController } = require('./catalog-write.controller');
 const { createLesionWriteController } = require('./lesion-write.controller');
 const { createFirstContactController } = require('./first-contact.controller');
 const { createConsultationController } = require('./consultation.controller');
@@ -22,6 +22,7 @@ function createClinicalRouter({ pool, authenticate, authorize, patientSignupRole
   const uasCycle = createUasCycleService({ pool });
   const chronicScales = createChronicScalesService(pool);
   const catalogWrite = createCatalogWriteController(pool);
+  const catalogDelete = createCatalogDeleteController(pool);
   const lesions = createLesionWriteController(pool);
   const consultations = createConsultationController(pool);
   router.use(authenticate);
@@ -81,6 +82,7 @@ function createClinicalRouter({ pool, authenticate, authorize, patientSignupRole
   for (const kind of ['drugs', 'wheal-characteristics']) {
     router.post(`/catalogs/${kind}`, authorize('catalogs.write'), catalogWrite(kind, true));
     router.patch(`/catalogs/${kind}/:id`, authorize('catalogs.write'), catalogWrite(kind, false));
+    router.delete(`/catalogs/${kind}/:id`, authorize('catalogs.write'), catalogDelete(kind));
   }
   router.patch('/medical-records/:id/status', authorize('records.write'), createRecordWorkflowController(pool));
   router.post('/medical-records/:id/uas-cycles', authorize('uas.write'), async (req, res) => {

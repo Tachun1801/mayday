@@ -256,13 +256,29 @@ async function upsertLabResult(client, visitId, recordType, { common, detail, su
   return { resultId, inserted: true };
 }
 
-function isLabCatalogItemSatisfied(resultColumns, mergedResultRow) {
+function isLabCatalogItemSatisfied(resultColumns, mergedResultRow, subtypeTable = null) {
   if (!mergedResultRow || !Array.isArray(resultColumns) || resultColumns.length === 0) {
     return false;
   }
+  const applicableCols = [];
   for (const rawCol of resultColumns) {
-    const col = String(rawCol || '').trim().split('.').pop();
-    if (!col) return false;
+    const trimmed = String(rawCol || '').trim();
+    if (!trimmed) return false;
+    const dotIndex = trimmed.indexOf('.');
+    if (dotIndex !== -1) {
+      const table = trimmed.slice(0, dotIndex).trim();
+      const col = trimmed.slice(dotIndex + 1).trim();
+      if (!col) return false;
+      if (subtypeTable && table !== 'ketquacanlamsang' && table !== subtypeTable) {
+        continue;
+      }
+      applicableCols.push(col);
+    } else {
+      applicableCols.push(trimmed);
+    }
+  }
+  if (applicableCols.length === 0) return false;
+  for (const col of applicableCols) {
     if (col === 'asst_duong_kinh_mm' && mergedResultRow.test_huyet_thanh_tu_than === 'Am tinh') {
       continue;
     }
@@ -304,7 +320,7 @@ async function fulfillPendingLabOrders(client, { recordId, visitId, staffId, res
 
   const codesByRequest = new Map();
   for (const item of pendingItems) {
-    if (!isLabCatalogItemSatisfied(item.result_columns, mergedResult)) continue;
+    if (!isLabCatalogItemSatisfied(item.result_columns, mergedResult, subtypeTable)) continue;
     const reqId = String(item.lab_request_id);
     if (!codesByRequest.has(reqId)) codesByRequest.set(reqId, []);
     const list = codesByRequest.get(reqId);

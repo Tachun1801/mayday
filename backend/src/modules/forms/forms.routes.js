@@ -26,6 +26,7 @@ function createFormsRouter({ pool, authenticate, authorize }) {
 
   router.post('/:template_id/sections', authorize('catalogs.write'), controller.createSection);
   router.post('/:template_id/publish', authorize('catalogs.write'), controller.publishTemplate);
+  router.post('/:template_id/retire', authorize('catalogs.write'), controller.retireTemplate);
   router.patch('/:id/visibility', authorize('catalogs.write'), controller.updateVisibility);
   router.post('/:id/copy', authorize('catalogs.write'), controller.copyTemplate);
   router.get('/:id', authorize('catalogs.read'), controller.getTemplate);

@@ -17,14 +17,14 @@ import { UasRecordSummary } from './UasSummary.jsx'
 import { editorFields } from './editor-fields.js'
 import { FieldDetails } from '../../shared/ui/DataView.jsx'
 import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
-import { showValue } from '../../shared/ui/format-value.js'
+import { firstExamField, formatFirstExam } from '../../shared/ui/format-value.js'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { MediaPanel } from '../media/MediaPanel.jsx'
 import { useSession } from '../auth/context.js'
 import { canActAsTreatingDoctor, hasAllowedAction, isAdminRole, isDoctorRole, isNurseRole } from '../auth/session.js'
 
-const columns = [['ma_ho_so', 'Mã hồ sơ'], ['ma_benh_nhan', 'Mã bệnh nhân'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu']]
+const columns = [['ma_ho_so', 'Mã hồ sơ'], ['ma_benh_nhan', 'Mã bệnh nhân'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], firstExamField]
 
 export function CustomRecordCreateForm({ onCreated }) {
   const { session } = useSession()
@@ -185,7 +185,7 @@ export function RecordsPage() {
                     <div><dt>Trạng thái</dt><dd><RecordStatusBadge status={row.status} /></dd></div>
                     <div><dt>Bác sĩ phụ trách</dt><dd>{row.assigned_doctor_id ? `#${row.assigned_doctor_id}` : 'Chưa phân công'}</dd></div>
                     <div><dt>Mẫu ban đầu</dt><dd>{row.template_name || (row.template_id ? `#${row.template_id}` : '—')}</dd></div>
-                    <div><dt>Thời điểm tạo</dt><dd>{showValue(row.created_at)}</dd></div>
+                    <div><dt>Khám lần đầu</dt><dd>{formatFirstExam(row.thoi_diem_kham_lan_dau, row.ngay_kham_lan_dau)}</dd></div>
                     <div><dt>Dặn dò mới nhất</dt><dd>{row.instructions || '—'}</dd></div>
                   </dl>
                   {canAdminCancel && (
@@ -204,6 +204,7 @@ export function RecordsPage() {
                 ['record_type', 'Loại'],
                 ['status', 'Trạng thái'],
                 ['assigned_doctor_id', 'Mã bác sĩ'],
+                firstExamField,
               ]}
             />
             {(page > 1 || filteredItems.length >= 20) && (
@@ -262,7 +263,7 @@ function RecordDetail({ id }) {
             ['record_type', 'Loại hồ sơ'],
             ['template_name', 'Mẫu ban đầu'],
             ['status', 'Trạng thái'],
-            ['created_at', 'Thời điểm tạo'],
+            firstExamField,
             ['instructions', 'Dặn dò mới nhất'],
           ]}
         >

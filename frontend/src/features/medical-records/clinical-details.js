@@ -1,3 +1,5 @@
+import { formatTreatmentStepLabel } from '../../shared/ui/clinical-labels.js'
+
 // Explicit display contracts from doc/mayday.sql. No thresholds, rounding or
 // derived medical interpretation: numeric strings retain server precision.
 export const prescriptionFields = [
@@ -9,10 +11,9 @@ export const prescriptionFields = [
 ]
 
 export const medicationColumns = [
-  ['ten_thuoc', 'Tên thuốc'],
-  ['ma_thuoc', 'Mã thuốc danh mục'], ['ten_thuoc_bo_sung', 'Tên thuốc bổ sung'],
+  ['ten_thuoc', 'Tên thuốc', { render: (v, row) => v || row?.ten_thuoc_bo_sung || row?.ma_thuoc || '—' }],
   ['lieu_dung', 'Liều dùng đã kê'], ['thoi_gian_dung', 'Thời gian dùng đã kê'],
-  ['ma_ke_hoach_dieu_tri', 'Mã kế hoạch điều trị ngoài'],
+  ['ma_ke_hoach_dieu_tri', 'Bậc phác đồ điều trị', { render: (v) => formatTreatmentStepLabel(v) || '—' }],
 ]
 
 const commonLabFields = [

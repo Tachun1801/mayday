@@ -97,6 +97,15 @@ test('ProfileAvatarCard and ProfileSummaryCard render avatar controls and staff/
   assert.match(avatarHtml, /Gỡ ảnh đại diện/)
   assert.doesNotMatch(avatarHtml, /cloudinary|mayday\//)
 
+  const noAvatarHtml = render('ProfileAvatarCard', {
+    fullName: 'Trần Quốc Bảo (QA)',
+    hasAvatar: false,
+    onChanged() {},
+  })
+  assert.doesNotMatch(noAvatarHtml, /Gỡ ảnh đại diện/)
+  assert.match(noAvatarHtml, />TB<\/span>/)
+  assert.doesNotMatch(noAvatarHtml, /<img\b/)
+
   const staffSummary = render('ProfileSummaryCard', {
     profile: {
       user_type: 'staff',

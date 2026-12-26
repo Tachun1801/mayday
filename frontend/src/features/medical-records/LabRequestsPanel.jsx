@@ -7,7 +7,7 @@ import { useSession } from '../auth/context.js'
 import { hasAllowedAction } from '../auth/session.js'
 import { buildLabRequestPayload, labPriorityLabel, labStatusLabel } from './lab-requests.js'
 
-export function LabRequestsPanel({ recordId, recordType = '', writable = false, onChanged = null }) {
+export function LabRequestsPanel({ recordId, visitId = null, recordType = '', writable = false, onChanged = null }) {
   const { session, signOut } = useSession()
   const id = useId()
   const canReadLabs = Boolean(session?.token && hasAllowedAction(session?.user, 'labs.read'))
@@ -81,7 +81,7 @@ export function LabRequestsPanel({ recordId, recordType = '', writable = false, 
     event.preventDefault()
     let payload
     try {
-      payload = buildLabRequestPayload({ recordId, codes: selectedCodes, priority, reason, note })
+      payload = buildLabRequestPayload({ recordId, visitId, codes: selectedCodes, priority, reason, note })
     } catch (err) {
       setActionError(err.message)
       return
@@ -162,12 +162,12 @@ export function LabRequestsPanel({ recordId, recordType = '', writable = false, 
                   const activeItemCount = (req.items || []).filter((entry) => entry.status !== 'HUY').length
                   const itemConfirm = `cancel-item:${req.lab_request_id}:${item.code}`
                   return <li key={item.id}>
-                    {item.name} ({item.code}) — <strong>{labStatusLabel(item.status)}</strong>
+                    {item.name || item.code} — <strong>{labStatusLabel(item.status)}</strong>
                     {item.result_id && <span> · Kết quả #{item.result_id}</span>}
                     {writable && item.status === 'CHO_KET_QUA' && req.status !== 'HUY' && activeItemCount > 1 && (
                       confirmKey === itemConfirm ? (
                         <> {' '}
-                          <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/lab-requests/${encodeURIComponent(req.lab_request_id)}/items/${encodeURIComponent(item.code)}/cancel`, 'PATCH', {}, `Đã hủy mục ${item.code}.`)}>Xác nhận hủy mục</button>{' '}
+                          <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/lab-requests/${encodeURIComponent(req.lab_request_id)}/items/${encodeURIComponent(item.code)}/cancel`, 'PATCH', {}, `Đã hủy mục ${item.name || item.code}.`)}>Xác nhận hủy mục</button>{' '}
                           <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Đóng</button>
                         </>
                       ) : (

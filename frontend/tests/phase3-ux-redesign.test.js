@@ -659,6 +659,25 @@ test('CSS WCAG AA contrast, overlap guards, scoped selectors, dead/missing clean
   }
 })
 
+test('S2-03 & S2-04: Toast sits top-right, stepper accounts for actionbar height, 1280px layout compacts columns & wraps tabs, and EmrActionBar is sibling of emr-stage__body', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const emrCss = readFileSync(fileURLToPath(new URL('../src/styles/emr.css', import.meta.url)), 'utf8')
+  const workstationSrc = readFileSync(fileURLToPath(new URL('../src/features/emr/EmrWorkstationPage.jsx', import.meta.url)), 'utf8')
+
+  assert.match(emrCss, /\.dm-toast-viewport\s*\{[^}]*top:\s*4\.25rem[^}]*bottom:\s*auto/s)
+  assert.doesNotMatch(emrCss, /\.dm-toast-viewport\s*\{[^}]*bottom:\s*4\.5rem/s)
+  assert.match(emrCss, /\.emr-stepper\s*\{[^}]*max-height:\s*calc\(100vh\s*-\s*56px\s*-\s*5\.75rem\)/s)
+  assert.match(emrCss, /\.emr-tabs\s*\{[^}]*flex-wrap:\s*wrap/s)
+  assert.match(emrCss, /@media\s*\(max-width:\s*1360px\)\s*\{[\s\S]*?\.emr-shell\s*\{[^}]*240px[\s\S]*?\.emr-steps-layout\s*\{[^}]*192px/s)
+
+  const bodyStart = workstationSrc.indexOf('<div className="emr-stage__body">')
+  const actionBarIdx = workstationSrc.indexOf('<EmrActionBar', bodyStart)
+  const betweenTabsAndActionBar = workstationSrc.slice(workstationSrc.indexOf("activeTab === 'D'"), actionBarIdx)
+  const closingDivCount = (betweenTabsAndActionBar.match(/<\/div>/g) || []).length
+  assert.ok(closingDivCount >= 3, 'Expected .emr-stage__body to close before <EmrActionBar />')
+})
+
 
 
 

@@ -27,6 +27,7 @@ function identifierInput(body) {
     if (typeof body.username !== 'string') throw fail(400, '2002', 'Invalid username type');
     username = body.username.trim();
     if (!username || username.length > 100 || username.includes('\0')) throw fail(400, '2003', 'Invalid username');
+    if (/^\d+$/.test(username) && !PHONE_RE.test(username)) throw fail(400, '2004', 'Invalid phone number format');
   }
   return { phone, username };
 }

@@ -382,3 +382,60 @@ test('hydrateEmrDraft preserves assigned flag & visit room ID and EmrWorkstation
   assert.match(emrSource, /assigned_to_current_doctor:\s*Boolean\(activeDraft\.record\.assigned\)/)
   assert.doesNotMatch(emrSource, /assigned_to_current_doctor:\s*activeDraft\.record\.assigned_to_current_doctor/)
 })
+
+test('S2-09: EmrPrintSheet renders AECT, CU-Q2oL, CLS labs, CIndU provocation table, chan_doan_chinh fallback, and EmrWorkstationPage uses dm-modal-card', async () => {
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const { readFile } = await import('node:fs/promises')
+  const snap = {
+    patient: { ma_benh_nhan: '11', ho_ten: 'Nguyễn Thị Hoa' },
+    record: {
+      ma_ho_so: '21',
+      ma_benh_nhan: '11',
+      loai_benh_an: 'MAN',
+      trang_thai: 'in_progress',
+      assigned_to_current_doctor: true,
+      chan_doan_ban_dau_phong_kham: 'Theo dõi mày đay mạn',
+      chi_tiet: { chan_doan_chinh: null },
+    },
+    visits: [{ ma_phien_kham: '55', ma_bac_si: '7', loai_benh_an: 'MAN', lan_kham_thu: 1, ngay_kham: '2026-12-20' }],
+    provocation_catalog: [
+      { ma_nghiem_phap: '1', ten_nghiem_phap: 'Da vẽ nổi' },
+      { ma_nghiem_phap: '2', ten_nghiem_phap: 'Mày đay do lạnh' },
+    ],
+    chronic: {
+      proms: [{ ma_phien_kham_man: '55', uct_diem: 12, aect_diem: 10, dlqi_diem: 6, cu_q2ol_diem: '25.50' }],
+      provocation_tests: [{
+        ma_phien_kham: '55',
+        ngung_khang_histamine: true,
+        thoi_gian_ngung_histamine: '5',
+        items: [
+          { loai_nghiem_phap: '1', ket_qua: 'Duong tinh', nguong_gia_tri_so: '10', don_vi_do: 'phut' },
+          { loai_nghiem_phap: '2', ket_qua: 'Duong tinh', nguong_gia_tri_so: '-2', don_vi_do: 'do_c' },
+        ],
+      }],
+    },
+    labs: [{
+      ma_ket_qua_can_lam_sang: '701',
+      ma_phien_kham: '55',
+      wbc: '7.5',
+      ige_toan_phan: '180',
+      chi_tiet: { test_huyet_thanh_tu_than: 'Duong tinh', asst_duong_kinh_mm: '4.5' },
+    }],
+  }
+  const draft = hydrateEmrDraft(snap, '55')
+  const html = render('EmrPrintSheet', { draft, snapshot: snap, doctorName: 'BS. Minh', preview: true })
+  assert.match(html, /Theo dõi mày đay mạn/)
+  assert.match(html, /AECT 10\/16/)
+  assert.match(html, /CU-Q2oL 25\.50/)
+  assert.match(html, /WBC:\s*7\.5/)
+  assert.match(html, /IgE toàn phần:\s*180/)
+  assert.match(html, /ASST:\s*Dương tính/)
+  assert.match(html, /Da vẽ nổi/)
+  assert.match(html, /10 phút/)
+  assert.match(html, /-2 °C/)
+  assert.doesNotMatch(html, /10 phut|-2 do_c/)
+
+  const emrSource = await readFile(new URL('../src/features/emr/EmrWorkstationPage.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(emrSource, /className="dm-modal"/)
+  assert.doesNotMatch(emrSource, /className="dm-modal__head"/)
+})

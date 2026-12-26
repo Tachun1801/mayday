@@ -19,12 +19,14 @@ export function labPriorityLabel(priority) {
   return PRIORITY_LABELS.get(priority) || String(priority || '')
 }
 
-export function buildLabRequestPayload({ recordId, codes, priority = 'THUONG', reason = '', note = '' }) {
+export function buildLabRequestPayload({ recordId, visitId = null, codes, priority = 'THUONG', reason = '', note = '' }) {
   const unique = [...new Set((Array.isArray(codes) ? codes : []).map((code) => String(code || '').trim().toUpperCase()).filter(Boolean))]
   if (!unique.length) throw new Error('Vui lòng chọn ít nhất một mục xét nghiệm.')
   const normalizedPriority = String(priority || 'THUONG').trim().toUpperCase()
   if (!['THUONG', 'KHAN'].includes(normalizedPriority)) throw new Error('Mức độ ưu tiên không hợp lệ.')
   const payload = { medical_record_id: String(recordId), items: unique, priority: normalizedPriority }
+  const cleanVisitId = visitId != null ? String(visitId).trim() : ''
+  if (cleanVisitId) payload.visit_id = cleanVisitId
   const cleanReason = String(reason || '').trim()
   const cleanNote = String(note || '').trim()
   if (cleanReason) payload.reason = cleanReason

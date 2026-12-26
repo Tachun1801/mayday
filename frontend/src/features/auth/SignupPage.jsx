@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { requestApi } from '../../shared/api/business.js'
+import { PasswordInput } from '../../shared/ui/PasswordInput.jsx'
 import { todayInVietnam } from '../patient-portal/portal.js'
 import { useSession } from './context.js'
 import { isSessionActive, isValidClientPassword, sessionHome } from './session.js'
@@ -48,13 +49,19 @@ export function SignupPage() {
       <p>Tạo tài khoản cổng bệnh nhân để gửi khai báo triệu chứng, tải ảnh tổn thương và theo dõi lịch khám.</p>
       <form className="intake-form" onSubmit={submit} aria-busy={pending} noValidate>
         <fieldset disabled={pending || uncertain}><legend>Thông tin tài khoản bệnh nhân</legend>
-          <label htmlFor="signup-name">Họ và tên<input id="signup-name" name="full_name" autoComplete="name" required maxLength={150} placeholder="VD: Nguyễn Văn An" /></label>
-          <label htmlFor="signup-phone">Số điện thoại di động VN (10 số, đầu 03/05/07/08/09)<input id="signup-phone" name="phone" type="tel" inputMode="numeric" autoComplete="tel" required pattern="0[35789][0-9]{8}" maxLength={10} placeholder="09xxxxxxxx" title="Số điện thoại gồm 10 chữ số, bắt đầu bằng 03/05/07/08/09" /></label>
+          <label htmlFor="signup-name">Họ và tên <span className="req-mark" aria-hidden="true">*</span><input id="signup-name" name="full_name" autoComplete="name" required maxLength={150} placeholder="VD: Nguyễn Văn An" /></label>
+          <label htmlFor="signup-phone">Số điện thoại (10 số VN) <span className="req-mark" aria-hidden="true">*</span><input id="signup-phone" name="phone" type="tel" inputMode="numeric" autoComplete="tel" required pattern="0[35789][0-9]{8}" maxLength={10} placeholder="09xxxxxxxx (đầu 03/05/07/08/09)" title="Số điện thoại gồm 10 chữ số, bắt đầu bằng 03/05/07/08/09" /></label>
           <label htmlFor="signup-birth">Ngày sinh (không bắt buộc)<input id="signup-birth" name="birth_date" type="date" autoComplete="bday" max={maxBirthDate} /></label>
           <label htmlFor="signup-gender">Giới tính (không bắt buộc)<select id="signup-gender" name="gender"><option value="">Chưa nhập / Khác</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>
           <label htmlFor="signup-username">Tên đăng nhập (không bắt buộc)<input id="signup-username" name="username" autoComplete="username" maxLength={100} placeholder="Mặc định dùng SĐT nếu để trống" /></label>
-          <label htmlFor="signup-password">Mật khẩu (tối thiểu 6 ký tự)<input id="signup-password" name="password" type="password" autoComplete="new-password" required placeholder="Tối thiểu 6 ký tự" /></label>
-          <label htmlFor="signup-confirm">Nhập lại mật khẩu<input id="signup-confirm" name="confirm" type="password" autoComplete="new-password" required placeholder="Nhập lại mật khẩu" /></label>
+          <div className="password-field">
+            <label htmlFor="signup-password">Mật khẩu (tối thiểu 6 ký tự) <span className="req-mark" aria-hidden="true">*</span></label>
+            <PasswordInput id="signup-password" name="password" autoComplete="new-password" required placeholder="Tối thiểu 6 ký tự" />
+          </div>
+          <div className="password-field">
+            <label htmlFor="signup-confirm">Nhập lại mật khẩu <span className="req-mark" aria-hidden="true">*</span></label>
+            <PasswordInput id="signup-confirm" name="confirm" autoComplete="new-password" required placeholder="Nhập lại mật khẩu" />
+          </div>
           <button disabled={pending} type="submit">{pending ? 'Đang đăng ký…' : 'Tạo tài khoản bệnh nhân'}</button>
         </fieldset>
       </form>{error && <p className="error" role="alert">{error}</p>}

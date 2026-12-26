@@ -81,3 +81,85 @@ test('S2-03 & S3-#1: admin lists only own-branch accounts and roles/permissions 
   await repo.list('permissions', 1, 20, { staff_id: '7', role_name: 'admin' });
   assert.match(calls[1].sql, /ORDER BY public\.quyenhan\.ma_quyen_han\b/);
 });
+
+test('S3-06 HTTP: DELETE /api/v1/admin/roles/:id enforces auth/RBAC and maps 200/1000, 403/1009, 404/9992, 409/1004', async (t) => {
+  const account = {
+    account_id: '1', person_id: '7', staff_id: '7', patient_id: null, role_id: '1', role_name: 'admin', branch_id: '9',
+    username: 'synthetic-admin', full_name: 'Synthetic Admin', is_active: true, password_hash: 'synthetic-internal', permissions: ['manage_users_v2'],
+  };
+  let roleState = { found: true, name: 'custom_qa', hasAccounts: false };
+  const client = {
+    async query(sql, values) {
+      if (sql.includes('FOR SHARE OF a, nv')) {
+        return { rows: [{ account_id: '1', person_id: '7', role_id: '1', role_name: 'admin', branch_id: '9' }] };
+      }
+      if (sql.startsWith('SELECT ma_vai_tro')) {
+        if (values[0] === '1') return { rows: [{ id: '1', name: 'admin' }] };
+        return { rows: roleState.found ? [{ id: values[0], name: roleState.name }] : [] };
+      }
+      if (sql.startsWith('SELECT q.ma_quyen_han')) {
+        return { rows: [{ id: '1', name: 'manage_users_v2' }] };
+      }
+      if (sql.includes('FROM public.taikhoan WHERE ma_vai_tro')) {
+        return { rows: [{ used: roleState.hasAccounts }] };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release() {},
+  };
+  const basePool = {
+    async query(sql) {
+      if (sql.includes('a.mat_khau_ma_hoa AS password_hash')) return { rows: [account] };
+      return { rows: [] };
+    },
+    async connect() { return client; },
+  };
+  const server = createApp({
+    pool: withSessions(basePool),
+    databaseWriteEnabled: true,
+    authConfig: {
+      jwtSecret: 'synthetic-admin-delete-role-secret',
+      passwordVerifier: async () => true,
+      actionPermissions: DEFAULT_ACTION_PERMISSIONS,
+      patientSignupRoleId: '40',
+    },
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}/api/v1`;
+
+  const loginRes = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: account.username, password: 'synthetic-password' }),
+  });
+  const headers = { Authorization: `Bearer ${(await loginRes.json()).data.token}` };
+
+  // Unused custom role -> 200 / 1000
+  const okRes = await fetch(`${base}/admin/roles/15`, { method: 'DELETE', headers });
+  assert.equal(okRes.status, 200);
+  assert.deepEqual(await okRes.json(), { code: '1000', message: 'OK', data: { role_id: '15', deleted: true } });
+
+  // Configured patientSignupRoleId -> 403 / 1009
+  const patRoleRes = await fetch(`${base}/admin/roles/40`, { method: 'DELETE', headers });
+  assert.equal(patRoleRes.status, 403);
+  assert.equal((await patRoleRes.json()).code, '1009');
+
+  // Role with existing accounts -> 409 / 1004
+  roleState = { found: true, name: 'custom_qa', hasAccounts: true };
+  const conflictRes = await fetch(`${base}/admin/roles/15`, { method: 'DELETE', headers });
+  assert.equal(conflictRes.status, 409);
+  assert.equal((await conflictRes.json()).code, '1004');
+
+  // Missing role -> 404 / 9992
+  roleState = { found: false, name: 'custom_qa', hasAccounts: false };
+  const missingRes = await fetch(`${base}/admin/roles/999`, { method: 'DELETE', headers });
+  assert.equal(missingRes.status, 404);
+  assert.equal((await missingRes.json()).code, '9992');
+
+  // Missing capability -> 403 / 1009
+  account.permissions = [];
+  const deniedRes = await fetch(`${base}/admin/roles/15`, { method: 'DELETE', headers });
+  assert.equal(deniedRes.status, 403);
+  assert.equal((await deniedRes.json()).code, '1009');
+});

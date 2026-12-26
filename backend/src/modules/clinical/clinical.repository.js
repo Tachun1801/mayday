@@ -1,6 +1,9 @@
 const { recordScope } = require('./record-access');
 const { HttpError } = require('../../shared/errors');
 
+const FIRST_EXAM_DATE = `(SELECT first_v.ngay_kham::text FROM public.phienkham first_v
+  WHERE first_v.ma_ho_so = h.ma_ho_so AND first_v.lan_kham_thu = 1) AS ngay_kham_lan_dau`;
+
 function scope(principal, values, patientColumn) {
   if (!principal?.patient_id && !principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
   values.push(principal.patient_id || null, principal.staff_id || null);
@@ -65,14 +68,14 @@ function createClinicalRepository(pool) {
   async function records(principal, paging) {
     const values = [];
     const where = recordScope(principal, values);
-    return list('SELECT h.*, h.ngay_bat_dau_dieu_tri_ngoai_tru::text AS ngay_bat_dau_dieu_tri_ngoai_tru, h.ngay_ket_thuc_dieu_tri_ngoai_tru::text AS ngay_ket_thuc_dieu_tri_ngoai_tru, EXISTS (SELECT 1 FROM public.phienkham has_v WHERE has_v.ma_ho_so = h.ma_ho_so) AS has_visit',
+    return list(`SELECT h.*, h.ngay_bat_dau_dieu_tri_ngoai_tru::text AS ngay_bat_dau_dieu_tri_ngoai_tru, h.ngay_ket_thuc_dieu_tri_ngoai_tru::text AS ngay_ket_thuc_dieu_tri_ngoai_tru, EXISTS (SELECT 1 FROM public.phienkham has_v WHERE has_v.ma_ho_so = h.ma_ho_so) AS has_visit, ${FIRST_EXAM_DATE}`,
       'FROM public.hosobenhan h', `h.trang_thai <> 'cancelled' AND ${where}`, values, 'h.ma_ho_so DESC', paging);
   }
 
   async function patientRecords(principal, patientId, paging) {
     const values = [patientId];
     const where = recordScope(principal, values);
-    return list('SELECT h.*, h.ngay_bat_dau_dieu_tri_ngoai_tru::text AS ngay_bat_dau_dieu_tri_ngoai_tru, h.ngay_ket_thuc_dieu_tri_ngoai_tru::text AS ngay_ket_thuc_dieu_tri_ngoai_tru, EXISTS (SELECT 1 FROM public.phienkham has_v WHERE has_v.ma_ho_so = h.ma_ho_so) AS has_visit',
+    return list(`SELECT h.*, h.ngay_bat_dau_dieu_tri_ngoai_tru::text AS ngay_bat_dau_dieu_tri_ngoai_tru, h.ngay_ket_thuc_dieu_tri_ngoai_tru::text AS ngay_ket_thuc_dieu_tri_ngoai_tru, EXISTS (SELECT 1 FROM public.phienkham has_v WHERE has_v.ma_ho_so = h.ma_ho_so) AS has_visit, ${FIRST_EXAM_DATE}`,
       'FROM public.hosobenhan h', `h.ma_benh_nhan = $1 AND h.trang_thai <> 'cancelled' AND ${where}`, values, 'h.ma_ho_so DESC', paging);
   }
 
@@ -81,7 +84,8 @@ function createClinicalRepository(pool) {
     const where = recordScope(principal, values);
     const { rows } = await pool.query(`SELECT h.*, h.ngay_bat_dau_dieu_tri_ngoai_tru::text AS ngay_bat_dau_dieu_tri_ngoai_tru, h.ngay_ket_thuc_dieu_tri_ngoai_tru::text AS ngay_ket_thuc_dieu_tri_ngoai_tru,
       EXISTS (SELECT 1 FROM public.phienkham has_v WHERE has_v.ma_ho_so = h.ma_ho_so) AS has_visit,
-      EXISTS (SELECT 1 FROM public.phienkham assigned_v WHERE assigned_v.ma_ho_so = h.ma_ho_so AND assigned_v.ma_bac_si = $${values.length}::bigint) AS assigned_to_current_doctor
+      EXISTS (SELECT 1 FROM public.phienkham assigned_v WHERE assigned_v.ma_ho_so = h.ma_ho_so AND assigned_v.ma_bac_si = $${values.length}::bigint) AS assigned_to_current_doctor,
+      ${FIRST_EXAM_DATE}
       FROM public.hosobenhan h WHERE h.ma_ho_so = $1 AND ${where}`, values);
     if (!rows[0]) return null;
     if (rows[0].loai_benh_an === 'TUY_CHINH') {

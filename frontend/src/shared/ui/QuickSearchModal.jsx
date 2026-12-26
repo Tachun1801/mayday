@@ -72,6 +72,8 @@ export function QuickSearchModal({ open, onClose, initialResults = null }) {
 
   const patients = Array.isArray(results?.patients) ? results.patients : []
   const records = Array.isArray(results?.records) ? results.records : []
+  const assignedRecords = records.filter((rec) => !(rec.has_visit === false || rec.worklist_state === 'pending'))
+  const pendingRecords = records.filter((rec) => rec.has_visit === false || rec.worklist_state === 'pending')
   const hasAny = patients.length > 0 || records.length > 0
 
   return (
@@ -134,12 +136,11 @@ export function QuickSearchModal({ open, onClose, initialResults = null }) {
           </p>
         )}
 
-        {records.length > 0 && canRecords && (
+        {assignedRecords.length > 0 && canRecords && (
           <div style={{ marginTop: '0.85rem' }}>
-            <span className="nav-group-title">Hồ sơ bệnh án được phân công ({records.length})</span>
+            <span className="nav-group-title">Hồ sơ bệnh án được phân công ({assignedRecords.length})</span>
             <ul className="dm-modal-results">
-              {records.map((rec) => {
-                const isPendingQueue = rec.has_visit === false || rec.worklist_state === 'pending'
+              {assignedRecords.map((rec) => {
                 const recordStatus = rec.trang_thai ?? rec.status
                 return (
                   <li key={`rec-${rec.record_id}`} className="dm-modal-result-item">
@@ -152,13 +153,43 @@ export function QuickSearchModal({ open, onClose, initialResults = null }) {
                       </div>
                     </div>
                     <div className="dm-modal-result-actions">
-                      {isPendingQueue && canAccessQueue(user) ? (
-                        <Link className="button-link" to="/consultations/queue" onClick={onClose}>
-                          Hàng đợi chờ nhận
-                        </Link>
-                      ) : (!isPendingQueue && canAccessEmr(user)) ? (
+                      {canAccessEmr(user) ? (
                         <Link className="button-link" to={`/emr/${encodeURIComponent(rec.record_id)}`} onClick={onClose}>
                           Mở Bàn khám EMR
+                        </Link>
+                      ) : (
+                        <Link className="secondary button-link" to={`/medical-records/${encodeURIComponent(rec.record_id)}`} onClick={onClose}>
+                          Chi tiết hồ sơ
+                        </Link>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
+        {pendingRecords.length > 0 && canRecords && (
+          <div style={{ marginTop: '0.85rem' }}>
+            <span className="nav-group-title">Hồ sơ chờ tiếp nhận ({pendingRecords.length})</span>
+            <ul className="dm-modal-results">
+              {pendingRecords.map((rec) => {
+                const recordStatus = rec.trang_thai ?? rec.status
+                return (
+                  <li key={`rec-pending-${rec.record_id}`} className="dm-modal-result-item">
+                    <div>
+                      <strong>Hồ sơ #{rec.record_id} · {rec.full_name}</strong>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.25rem' }}>
+                        <RecordTypeBadge type={rec.loai_benh_an} />
+                        <RecordStatusBadge status={recordStatus} />
+                        {rec.phone && <span className="badge badge-neutral tabular-nums">{rec.phone}</span>}
+                      </div>
+                    </div>
+                    <div className="dm-modal-result-actions">
+                      {canAccessQueue(user) ? (
+                        <Link className="button-link" to="/consultations/queue" onClick={onClose}>
+                          Hàng đợi chờ nhận
                         </Link>
                       ) : (
                         <Link className="secondary button-link" to={`/medical-records/${encodeURIComponent(rec.record_id)}`} onClick={onClose}>

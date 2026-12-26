@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { useMutation } from '../../shared/use-mutation.js'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { PagedChoice } from '../../shared/ui/PagedChoice.jsx'
+import { formatAttachmentChoiceLabel } from '../../shared/ui/clinical-labels.js'
 const stages = [['start', 'Khởi phát'], ['peak', 'Đỉnh điểm'], ['normal', 'Bình thường đã ghi nhận']]
 const scores = [['diem_ngua_nrs', 'Ngứa NRS'], ['diem_dau_nrs', 'Đau NRS'], ['diem_bong_rat_nrs', 'Bỏng rát NRS'], ['so_luong_not_san', 'Số nốt sẩn đã ghi nhận']]
 function timestamp(value) { if (!value) return null; const date = new Date(value); if (!Number.isFinite(date.getTime())) throw new Error('Ngày giờ chưa hợp lệ.'); return date.toISOString() }
@@ -101,6 +102,7 @@ export function LesionPhotoForm({ path, initial, recordPath = '', locationPath =
           required
           images
           showId
+          formatOption={formatAttachmentChoiceLabel}
           missingPathMessage="Thiếu đường dẫn hồ sơ để tải danh sách ảnh đính kèm."
         />
         <PagedChoice

@@ -214,7 +214,7 @@ export function AccountEditor({ account, reload }) {
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Cập nhật nhân viên {account.account_id}</legend>
       <label htmlFor={`${id}-name`}>Họ tên<input id={`${id}-name`} name="full_name" required maxLength={150} defaultValue={current.full_name} /></label>
       <label htmlFor={`${id}-gender`}>Giới tính<select id={`${id}-gender`} name="gender" defaultValue="keep"><option value="keep">Giữ nguyên</option><option value="">Xóa thông tin giới tính</option><option value="Nam">Nam</option><option value="Nu">Nữ</option></select></label>
-      {!self && <><RolePicker id={`${id}-role`} name="role_id" defaultValue={current.role_id} />
+      {!self && <><RolePicker id={`${id}-role`} name="role_id" defaultValue={current.role_id} staffOnly />
         <label htmlFor={`${id}-active`}>Trạng thái<select id={`${id}-active`} name="active" defaultValue={String(current.is_active)}><option value="true">Hoạt động</option><option value="false">Khóa tài khoản</option></select></label></>}
       {self && <p>Không được tự đổi vai trò hoặc khóa tài khoản của chính mình.</p>}<button type="submit">Lưu thay đổi</button>
     </fieldset>{error && <p role="alert">{error}</p>}<MutationStatus mutation={mutation} reload={reload} readback={readback} />
@@ -513,7 +513,9 @@ function PermissionForm({ roleId, items, reload, ownRole }) {
         <form key={itemsKey} onSubmit={submit} className="intake-form" aria-busy={mutation.pending}>
           <fieldset disabled={mutation.pending || mutation.requiresReadback}>
             <legend>Cập nhật tập quyền cho vai trò #{roleId}</legend>
-            {allPermissions.length > 0 && !catalogState.error ? (
+            {catalogState.loading && allPermissions.length === 0 ? (
+              <p role="status">Đang tải danh mục quyền hạn…</p>
+            ) : allPermissions.length > 0 && !catalogState.error ? (
               <div className="lab-checkbox-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.45rem' }}>
                 {allPermissions.map((perm) => {
                   const pId = String(perm.ma_quyen_han)

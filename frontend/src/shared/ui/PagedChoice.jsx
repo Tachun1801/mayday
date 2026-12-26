@@ -12,6 +12,7 @@ export function PagedChoice({
   images = false,
   refreshKey = 0,
   showId = false,
+  formatOption = null,
   emptyLabel,
   missingPathMessage = 'Thiếu đường dẫn danh sách để lựa chọn.',
 }) {
@@ -24,6 +25,7 @@ export function PagedChoice({
   const items = rawItems.filter((item) => !images || ['jpg', 'png', 'webp'].includes(item.dinh_dang_tep))
   const placeholder = emptyLabel ?? (required ? 'Chọn ảnh đã tải lên hồ sơ' : 'Chưa chọn vị trí')
   const optionLabel = (item) => {
+    if (typeof formatOption === 'function') return formatOption(item)
     const text = item?.[textField] || 'Không có tên'
     return showId ? `#${item?.[idField]} · ${text}` : text
   }

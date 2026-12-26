@@ -18,3 +18,14 @@ test('labStatusLabel and labPriorityLabel map known enum values cleanly', () => 
   assert.equal(labPriorityLabel('KHAN'), 'Khẩn')
   assert.equal(labPriorityLabel('THUONG'), 'Thường')
 })
+
+test('S2-01: buildLabRequestPayload includes visit_id when provided and omits it when null/empty', () => {
+  assert.deepEqual(
+    buildLabRequestPayload({ recordId: '5', visitId: '340', codes: ['CONG_THUC_MAU'] }),
+    { medical_record_id: '5', visit_id: '340', items: ['CONG_THUC_MAU'], priority: 'THUONG' },
+  )
+  assert.equal(
+    'visit_id' in buildLabRequestPayload({ recordId: '5', visitId: null, codes: ['CRP'] }),
+    false,
+  )
+})

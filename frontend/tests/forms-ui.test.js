@@ -98,3 +98,17 @@ test('Review Focus #5 (S3-#18): isQuestionVisible checks 3-level ancestor visibi
   ]
   assert.equal(isQuestionVisible(cyclic[0], { A: 'true', B: 'true' }, cyclic), false)
 })
+
+test('S2-11: findTemplatesReplacedByPublish detects active PHAN_LOAI and same-code active templates', async () => {
+  const { findTemplatesReplacedByPublish } = await import('../src/features/forms/forms-payload.js')
+  const list = [
+    { id: '23', code: 'SANG_LOC_DEMO', version: 1, type: 'PHAN_LOAI', status: 'DANG_DUNG' },
+    { id: '90', code: 'NEW_CLASSIFY', version: 1, type: 'PHAN_LOAI', status: 'NHAP' },
+    { id: '30', code: 'BA_BS1', version: 1, type: 'BENH_AN', status: 'DANG_DUNG' },
+    { id: '31', code: 'BA_BS1', version: 2, type: 'BENH_AN', status: 'NHAP' },
+    { id: '32', code: 'BA_OTHER', version: 1, type: 'BENH_AN', status: 'DANG_DUNG' },
+  ]
+  assert.deepEqual(findTemplatesReplacedByPublish(list[1], list).map((t) => t.id), ['23'])
+  assert.deepEqual(findTemplatesReplacedByPublish(list[3], list).map((t) => t.id), ['30'])
+  assert.deepEqual(findTemplatesReplacedByPublish({ id: '33', code: 'BA_BRAND_NEW', type: 'BENH_AN', status: 'NHAP' }, list), [])
+})

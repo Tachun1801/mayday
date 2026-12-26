@@ -1,7 +1,8 @@
-import { RemoteTable } from '../../shared/ui/DataView.jsx'
+import { RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
 import { SectionJumpBar } from '../../shared/ui/SectionJumpBar.jsx'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
-import { useState } from 'react'
+import { useResource } from '../../shared/use-resource.js'
+import { useId, useState } from 'react'
 import { useSession } from '../auth/context.js'
 import { hasAllowedAction, isDoctorRole, isNurseRole } from '../auth/session.js'
 import { AccountEditor, RoleCreateForm, StaffAssignForm, StaffCreateForm } from './AdminForms.jsx'
@@ -18,6 +19,7 @@ export function AdminPage() {
   const canAccountsWrite = hasAllowedAction(session?.user, 'accounts.write')
   const canPermissionsRead = hasAllowedAction(session?.user, 'permissions.read')
   const canPermissionsWrite = hasAllowedAction(session?.user, 'permissions.write')
+  const canSessionsRevoke = hasAllowedAction(session?.user, 'sessions.revoke')
   const [accountsRevision, setAccountsRevision] = useState(0)
   const [rolesRevision, setRolesRevision] = useState(0)
   const [permissionsRevision, setPermissionsRevision] = useState(0)
@@ -42,6 +44,7 @@ export function AdminPage() {
   const sections = [
     canAccountsRead && { id: 'adm-staff', label: 'Nhân viên' },
     canAccountsRead && { id: 'adm-patients', label: 'Bệnh nhân' },
+    (canAccountsRead && canSessionsRevoke) && { id: 'adm-sessions', label: 'Phiên đăng nhập' },
     canPermissionsRead && { id: 'adm-rbac', label: 'Vai trò & Quyền hạn' },
     (canAccountsWrite || canPermissionsWrite) && { id: 'adm-create', label: 'Tạo mới' },
   ].filter(Boolean)
@@ -72,6 +75,9 @@ export function AdminPage() {
     {canAccountsRead && <div id="adm-patients" className="jump-section" hidden={activeSection !== '__all__' && activeSection !== 'adm-patients'}>
       <PatientUsersPanel refreshKey={accountsRevision} onChanged={reloadAccounts} />
     </div>}
+    {canAccountsRead && canSessionsRevoke && <div id="adm-sessions" className="jump-section" hidden={activeSection !== '__all__' && activeSection !== 'adm-sessions'}>
+      <AdminSessionsTab refreshKey={accountsRevision} enabled={activeSection === '__all__' || activeSection === 'adm-sessions'} />
+    </div>}
     {canPermissionsRead && <div id="adm-rbac" className="jump-section" hidden={activeSection !== '__all__' && activeSection !== 'adm-rbac'}>
       <RoleManagementPanel refreshKey={rolesRevision} reload={reloadRoles} />
       <RemoteTable title="Quyền" path="/admin/permissions" refreshKey={permissionsRevision} idField="ma_quyen_han" columns={[
@@ -85,4 +91,55 @@ export function AdminPage() {
       {canPermissionsWrite && <PermissionCreateForm reload={reloadPermissions} recovery={permissionLatch} />}
     </div>}
   </section>
+}
+
+function AdminSessionsTab({ refreshKey = 0, enabled = true }) {
+  const selectId = useId()
+  const [selectedId, setSelectedId] = useState('')
+  const staffState = useResource('/admin/accounts?page=1&limit=100', { enabled, refreshKey })
+  const patientState = useResource('/admin/users?user_type=patient&page=1&limit=100', { enabled, refreshKey })
+  const staffItems = Array.isArray(staffState.data?.items) ? staffState.data.items : []
+  const patientItems = Array.isArray(patientState.data) ? patientState.data : []
+  const hasMoreStaff = Number(staffState.data?.total || 0) > staffItems.length
+  const hasMorePatients = Number(patientState.data?.total || 0) > patientItems.length
+
+  return (
+    <div className="data-block">
+      <h2>Quản lý phiên đăng nhập theo tài khoản</h2>
+      <p className="field-hint" style={{ marginTop: 0 }}>
+        Chọn một tài khoản nhân viên hoặc bệnh nhân để xem các phiên đang hoạt động và thu hồi khẩn cấp khi cần.
+        {(hasMoreStaff || hasMorePatients) && ' Danh sách chọn nhanh hiển thị 100 tài khoản đầu mỗi nhóm; với tài khoản khác vui lòng mở chi tiết trực tiếp tại tab Nhân viên hoặc Bệnh nhân.'}
+      </p>
+      {(staffState.loading || patientState.loading) && <p role="status">Đang tải danh sách tài khoản…</p>}
+      {(staffState.error || patientState.error) && (
+        <ResourceState loading={false} error={staffState.error || patientState.error} retry={() => { staffState.retry(); patientState.retry() }} />
+      )}
+      {!staffState.loading && !patientState.loading && (
+        <label htmlFor={selectId}>Chọn tài khoản cần quản lý phiên
+          <select id={selectId} value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+            <option value="">-- Chọn tài khoản --</option>
+            {staffItems.length > 0 && (
+              <optgroup label="Nhân viên">
+                {staffItems.map((acc) => (
+                  <option key={`s-${acc.account_id}`} value={String(acc.account_id)}>
+                    #{acc.account_id} · {acc.full_name} ({acc.username || acc.role_display_name || acc.role_name})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {patientItems.length > 0 && (
+              <optgroup label="Bệnh nhân">
+                {patientItems.map((acc) => (
+                  <option key={`p-${acc.user_id}`} value={String(acc.user_id)}>
+                    #{acc.user_id} · {acc.full_name} ({acc.phone || 'Bệnh nhân'})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </label>
+      )}
+      {selectedId && <AccountSessionsPanel key={selectedId} accountId={selectedId} />}
+    </div>
+  )
 }

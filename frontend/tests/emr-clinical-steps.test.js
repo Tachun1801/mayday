@@ -202,8 +202,8 @@ test('EmrCapSteps renders anaphylaxis red-flag & read-only NLR/PLR, and EmrCusto
   assert.match(capHtml, /class="emr-stepper"/)
   assert.match(capHtml, /class="emr-steps-content"/)
   assert.match(capHtml, /CẢNH BÁO PHẢN VỆ/i)
-  assert.match(capHtml, /3\.100000/)
-  assert.match(capHtml, /140\.500000/)
+  assert.match(capHtml, /NLR:\s*3\.1/)
+  assert.match(capHtml, /PLR:\s*140\.5/)
 
   const tplStructure = {
     ma_mau: '10',
@@ -353,4 +353,105 @@ test('EmrFollowUpTab renders longitudinal visit comparison timeline with UAS7/UC
   assert.match(html, /Bilastine 20mg x2/)
   assert.match(html, /↓ 16/)
   assert.match(html, /↑ \+7/)
+})
+
+test('S2-02: EmrCapSteps renders 3 CAP interval inputs in Step 2 and formatted live NLR/PLR in Step 5 & Banner', async () => {
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const capSnapshot = {
+    patient: { ma_benh_nhan: '11', ho_ten: 'Nguyễn Văn B' },
+    record: {
+      ma_ho_so: '31',
+      ma_benh_nhan: '11',
+      loai_benh_an: 'CAP',
+      trang_thai: 'in_progress',
+      assigned_to_current_doctor: true,
+      chi_tiet: {
+        co_nghi_ngo_dot_nay: true,
+        thoi_gian_tiep_xuc_den_khoi_phat: 'PT2H',
+      },
+    },
+    visits: [{ ma_phien_kham: '55', ma_bac_si: '7', loai_benh_an: 'CAP', lan_kham_thu: 1, ngay_kham: '2026-12-20' }],
+    labs: [{
+      ma_ket_qua_can_lam_sang: '701',
+      ma_phien_kham: '55',
+      chi_tiet: { neu: '5.4', lym: '1.8', plt: '250', nlr: null, plr: null },
+    }],
+  }
+  const draft = hydrateEmrDraft(capSnapshot, '55')
+  const html = render('EmrCapSteps', {
+    draft,
+    snapshot: capSnapshot,
+    canEditRecord: true,
+    canEditVisit: true,
+    showAllSteps: true,
+    onChange() {},
+  })
+  assert.match(html, /Thời gian từ tiếp xúc đến khởi phát/)
+  assert.match(html, /Thời gian kéo dài trung bình tổn thương/)
+  assert.match(html, /Cách đợt gần nhất/)
+  assert.match(html, /NLR:\s*3/)
+  assert.match(html, /PLR:\s*138\.89/)
+  assert.doesNotMatch(html, /3\.000000|Infinity|NaN/)
+
+  const bannerHtml = render('EmrPatientBanner', { draft, snapshot: capSnapshot })
+  assert.match(bannerHtml, /NLR:\s*3/)
+  assert.doesNotMatch(bannerHtml, /3\.000000/)
+})
+
+test('S2-06: EmrManSteps Step 8 renders fallback EAACI timer when DB thoi_gian_chuan is null and warns when H1/Corticoid set with 0 rows', async () => {
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const snap = {
+    record: { ma_ho_so: '21', ma_benh_nhan: '11', loai_benh_an: 'MAN', trang_thai: 'in_progress', assigned_to_current_doctor: true },
+    visits: [{ ma_phien_kham: '55', ma_bac_si: '7', loai_benh_an: 'MAN', lan_kham_thu: 1, ngay_kham: '2026-12-20' }],
+    provocation_catalog: [
+      { ma_nghiem_phap: '1', ten_nghiem_phap: 'Mề đay da vẽ nổi', phuong_phap_thuc_hien: 'FricTest', thoi_gian_chuan: null, la_can_nguyen_khac: false },
+    ],
+  }
+  const draftWithItem = hydrateEmrDraft(snap, '55')
+  draftWithItem.provocation = {
+    ngung_khang_histamine: true,
+    thoi_gian_ngung_histamine: '5',
+    ngung_corticoid: null,
+    thoi_gian_ngung_corticoid: '',
+    items: [{
+      loai_nghiem_phap: '1',
+      ket_qua: '',
+      nguong_gia_tri_so: '2',
+      nguong_gia_tri_chu: '',
+      don_vi_do: '',
+      diem_ngua_nrs: '',
+      diem_bong_rat_nrs: '',
+      diem_dau_nrs: '',
+      can_nguyen_khac_ten: '',
+    }],
+  }
+  const htmlWithItem = render('EmrManSteps', {
+    draft: draftWithItem,
+    snapshot: snap,
+    canEditRecord: true,
+    canEditVisit: true,
+    activeStep: '8',
+    onChange() {},
+  })
+  assert.match(htmlWithItem, /10 phút/)
+  assert.match(htmlWithItem, /tham khảo/)
+  assert.match(htmlWithItem, /Bắt đầu bấm giờ/)
+
+  const draftNoItem = hydrateEmrDraft(snap, '55')
+  draftNoItem.provocation = {
+    ngung_khang_histamine: true,
+    thoi_gian_ngung_histamine: '5',
+    ngung_corticoid: null,
+    thoi_gian_ngung_corticoid: '',
+    items: [],
+  }
+  const htmlNoItem = render('EmrManSteps', {
+    draft: draftNoItem,
+    snapshot: snap,
+    canEditRecord: true,
+    canEditVisit: true,
+    activeStep: '8',
+    onChange() {},
+  })
+  assert.match(htmlNoItem, /ít nhất 1 dòng nghiệm pháp/i)
 })

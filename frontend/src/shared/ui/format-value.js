@@ -35,6 +35,76 @@ export function formatInterval(value) {
   return parts.length ? parts.join(' ') : '0 giây'
 }
 
+const ISO_INTERVAL_RE = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/
+
+export function buildIsoInterval(amount, unit = 'hours') {
+  const raw = String(amount ?? '').trim()
+  if (!/^\d+$/.test(raw)) return ''
+  const n = Number(raw)
+  if (!Number.isSafeInteger(n) || n <= 0) return ''
+  if (unit === 'minutes') return `PT${n}M`
+  if (unit === 'hours') return `PT${n}H`
+  if (unit === 'days') return `P${n}D`
+  if (unit === 'weeks') return `P${n * 7}D`
+  if (unit === 'months') return `P${n}M`
+  if (unit === 'years') return `P${n}Y`
+  return ''
+}
+
+export function parseIsoInterval(raw, preferredUnit = null) {
+  if (raw === null || raw === undefined || raw === '') {
+    return { amount: '', unit: 'hours', complex: false, raw: '' }
+  }
+  if (isPlainObject(raw)) {
+    const entries = [
+      ['years', raw.years || 0],
+      ['months', raw.months || 0],
+      ['days', raw.days || 0],
+      ['hours', raw.hours || 0],
+      ['minutes', raw.minutes || 0],
+      ['seconds', (raw.seconds || 0) + (raw.milliseconds || 0) / 1000],
+    ].filter(([, val]) => Number.isFinite(val) && val > 0)
+    if (entries.length === 0) return { amount: '', unit: 'hours', complex: false, raw: '' }
+    if (entries.length === 1 && entries[0][0] !== 'seconds' && Number.isInteger(entries[0][1])) {
+      const [u, val] = entries[0]
+      if (u === 'days' && val % 7 === 0 && preferredUnit !== 'days') {
+        return { amount: String(val / 7), unit: 'weeks', complex: false, raw: `P${val}D` }
+      }
+      return { amount: String(val), unit: u, complex: false, raw: buildIsoInterval(val, u) }
+    }
+    return { amount: '', unit: 'hours', complex: true, raw: formatInterval(raw) }
+  }
+  const text = String(raw).trim()
+  if (!text) return { amount: '', unit: 'hours', complex: false, raw: '' }
+  const match = ISO_INTERVAL_RE.exec(text)
+  if (!match) return { amount: '', unit: 'hours', complex: true, raw: text }
+  const [, y, mo, d, h, mi, s] = match
+  const nonZero = [
+    ['years', y ? Number(y) : 0],
+    ['months', mo ? Number(mo) : 0],
+    ['days', d ? Number(d) : 0],
+    ['hours', h ? Number(h) : 0],
+    ['minutes', mi ? Number(mi) : 0],
+    ['seconds', s ? Number(s) : 0],
+  ].filter(([, val]) => Number.isFinite(val) && val > 0)
+  if (nonZero.length === 0) return { amount: '', unit: 'hours', complex: false, raw: '' }
+  if (nonZero.length === 1 && nonZero[0][0] !== 'seconds' && Number.isInteger(nonZero[0][1])) {
+    const [u, val] = nonZero[0]
+    if (u === 'days' && val % 7 === 0 && preferredUnit !== 'days') {
+      return { amount: String(val / 7), unit: 'weeks', complex: false, raw: text }
+    }
+    return { amount: String(val), unit: u, complex: false, raw: text }
+  }
+  return { amount: '', unit: 'hours', complex: true, raw: text }
+}
+
+export function formatLabRatio(raw) {
+  if (raw === null || raw === undefined || raw === '') return null
+  const num = Number(raw)
+  if (!Number.isFinite(num) || num < 0) return null
+  return String(Number(num.toFixed(2)))
+}
+
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000
 
@@ -82,6 +152,17 @@ export function formatDeviceLabel(raw) {
   return os ? `${browser} trên ${os}` : browser
 }
 
+export function getInitials(fullName, fallback = 'DM') {
+  const cleaned = String(fullName || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .trim()
+  const parts = cleaned.split(/\s+/).filter(Boolean)
+  if (!parts.length) return fallback
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase()
+}
+
 export function showValue(value, meta) {
   if (meta?.type === 'interval') return formatInterval(value)
   if (value === null || value === undefined || value === '') return '—'
@@ -94,3 +175,13 @@ export function showValue(value, meta) {
   }
   return String(value)
 }
+
+export function formatFirstExam(timestamp, date) {
+  if (timestamp) return showValue(timestamp)
+  const parts = typeof date === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null
+  return parts ? `${parts[3]}/${parts[2]}/${parts[1]}` : ''
+}
+
+export const firstExamField = ['thoi_diem_kham_lan_dau', 'Khám lần đầu', {
+  render: (timestamp, record) => formatFirstExam(timestamp, record.ngay_kham_lan_dau),
+}]

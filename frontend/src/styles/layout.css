@@ -489,14 +489,30 @@ section.login-panel {
   cursor: pointer;
 }
 
-.jump-pill:hover {
+a.jump-pill,
+button.jump-pill {
+  background-color: var(--dm-surface-subtle);
+  border-color: var(--dm-border-strong);
+  color: var(--dm-text);
+}
+
+a.jump-pill:hover,
+button.jump-pill:hover:not(:disabled) {
   background-color: var(--dm-primary-soft);
   border-color: var(--dm-primary);
   color: var(--dm-teal-900);
 }
 
-.jump-pill--active,
-.jump-pill--active:hover {
+a.jump-pill:focus-visible,
+button.jump-pill:focus-visible {
+  outline: 3px solid var(--dm-focus-ring);
+  outline-offset: 2px;
+}
+
+a.jump-pill.jump-pill--active,
+button.jump-pill.jump-pill--active,
+a.jump-pill.jump-pill--active:hover,
+button.jump-pill.jump-pill--active:hover:not(:disabled) {
   background-color: var(--dm-primary);
   border-color: var(--dm-primary);
   color: #ffffff;

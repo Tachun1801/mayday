@@ -69,6 +69,7 @@ export function DoctorPatientSearchPanel() {
           title="Kết quả tìm kiếm bệnh nhân"
           items={items}
           idField="user_id"
+          emptyMessage="Không tìm thấy bệnh nhân khớp bộ lọc."
           detailBase={isDoctorRole(session?.user) ? '/patients' : undefined}
           renderDetails={!isDoctorRole(session?.user) ? (row) => (
             <dl className="detail-grid">

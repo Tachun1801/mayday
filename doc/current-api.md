@@ -70,14 +70,16 @@ Luồng đề bài hỗ trợ trên schema hiện tại mà không tạo bảng 
 | POST /patient-consultations | records.write (patient principal) | `{record:{loai_benh_an:"CAP\|MAN",thoi_gian_khoi_phat_tuan?,tien_su_gia_dinh?,tien_su_gia_dinh_ghi_ro?,da_dieu_tri_truoc_kham?},personal_history?:{...pairedAllowlist}}` → 201 `{record_id,status:"draft"}` |
 | PATCH /patient-consultations/:id | records.write (owner patient) | `{record?:{...commonFields},personal_history?:{...pairedAllowlist}}` → 200 `{record_id}`; chỉ khi `trang_thai = 'draft'` và `has_visit = false` (409 nếu bác sĩ đã nhận ca) |
 | GET /patient-consultations/queue | patients.write + records.write (staff) | `{items:[{record_id,patient_id,full_name,loai_benh_an,status}],total,page,limit}` |
-| POST /patient-consultations/:id/accept | patients.write + records.write (staff) | `{visit:{ngay_kham,ma_phong_kham?}}` → 201 `{patient_id,record_id,visit_id,status:"draft"}` |
+| POST /patient-consultations/:id/accept | patients.write + records.write (staff) | `{visit:{ngay_kham,ma_phong_kham?}}` → 201 `{patient_id,record_id,visit_id,status:"in_progress"}` |
 
 - `POST /patient-consultations` và `PATCH /patient-consultations/:id` áp dụng ngữ nghĩa **PATCH một phần theo từng cặp** cho `personal_history` (`tiensubanthan`) và cặp `tien_su_gia_dinh` + `tien_su_gia_dinh_ghi_ro`: cặp không gửi giữ nguyên; cặp muốn sửa bắt buộc gửi đủ cả 2 trường (`true` hoặc `Co` đòi hỏi `_ghi_ro` có nội dung; `false`/`null` hoặc `Khong`/`Khong ro`/`null` đòi hỏi `_ghi_ro` là `null`; gửi thiếu 1 trường trong cặp trả `400` trước SQL). Xem ánh xạ cột chi tiết tại [Bản đồ trường tự khai](self-report-field-map.md); các trường triệu chứng/thuốc tự khai tổng quát chưa có cột tương ứng thuộc `B02` và không nhận giả.
 - `GET /patient-consultations/queue` liệt kê mọi hồ sơ `draft` chưa có bất kỳ `phienkham` trên database dùng chung với projection tối thiểu, không lộ thông tin lâm sàng/ảnh trước khi nhận ca.
-- `POST /patient-consultations/:id/accept` khóa `hosobenhan`, kiểm tra `draft` và `NOT EXISTS` phiên khám, xác minh phòng khám thuộc cùng chi nhánh của bác sĩ, rồi tạo phiên khám đầu tiên (`so_lan_kham = 1`) + subtype tương ứng trong cùng giao dịch. Hai bác sĩ bấm nhận cùng lúc: một người nhận `201`, người còn lại nhận `409`.
+- `POST /patient-consultations/:id/accept` khóa `hosobenhan`, kiểm tra `draft` và `NOT EXISTS` phiên khám, xác minh phòng khám thuộc cùng chi nhánh của bác sĩ, rồi tạo phiên khám đầu tiên (`so_lan_kham = 1`) và subtype tương ứng. Cùng transaction chuyển hồ sơ sang `in_progress` và ghi `thoi_diem_kham_lan_dau = COALESCE(thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP)`. Hai bác sĩ bấm nhận cùng lúc: một người nhận `201`, người còn lại nhận `409`.
 - Khi bác sĩ chuyển trạng thái hồ sơ từ `draft` sang `in_progress` bằng `PATCH /medical-records/:id/status` với body `{status:"in_progress"}`, server ghi nguyên tử `thoi_diem_kham_lan_dau = COALESCE(thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP)` mà không ghi đè mốc đã có. Hoàn tất dùng cùng endpoint với `{status:"completed"}`.
 
 ## Patient, hồ sơ và phiên khám
+
+- Các API đọc `GET /medical-records`, `GET /medical-records/:id`, `GET /patients/:id/medical-records` và phần `record` của snapshot workspace trả `ngay_kham_lan_dau` là ngày của phiên số 1 (`YYYY-MM-DD` hoặc `null`). Giao diện ưu tiên `thoi_diem_kham_lan_dau` nếu đã có, dùng ngày riêng khi trường đó rỗng và để trống khi chưa có phiên số 1. `GET/PUT /profile` cung cấp `first_visit_date` ở cấp ngoài và trong `patient_info` cho cách hiển thị tương tự trên hồ sơ cá nhân.
 
 Owner chốt: bác sĩ chỉ tạo tái khám trên hồ sơ đã được phân công; phiên mới gán chính bác sĩ đó. Chỉ sửa phiên mình phụ trách khi hồ sơ draft/in_progress; completed giữ nguyên, không mở lại. Existing-patient intake chỉ cho bác sĩ đã có phiên trên hồ sơ của bệnh nhân đó; không dùng patient ownership của dual identity để tự gán ca.
 
@@ -140,6 +142,7 @@ Mọi admin route yêu cầu staff subtype. GET `/admin/accounts` chỉ liệt k
 | POST /admin/staff | accounts.write | `{username,password,full_name,phone,role_id}` → `{account_id,person_id}`; branch từ actor, bcrypt12, 6..72 bytes |
 | PATCH /admin/accounts/:id | accounts.write | `{full_name?,gender?,role_id?,is_active?}` → `{account_id}`; bool is_active; không nhận patient-only target |
 | POST /admin/roles | permissions.write | `{ten_vai_tro,ten_hien_thi,mo_ta_vai_tro?}` → `{role_id}`; ban đầu không có quyền |
+| DELETE /admin/roles/:id | permissions.write | Xóa vai trò tùy chỉnh chưa gán tài khoản → `{role_id,deleted:true}`; chặn 4 vai trò lõi (`admin`, `bac_si`, `dieu_duong`, `benh_nhan`) và own-role (`403/3101`), chặn khi đang gán tài khoản (`409/2003`) |
 | PUT /admin/roles/:id/permissions | permissions.write | `{permission_ids:["..."]}` → `{role_id}`; replace tập quyền atomic, tối đa1000, không trùng |
 
 Target role hiện tại và role mới đều phải có permission subset caller. Role mapping đang ảnh hưởng staff ngoài branch hoặc patient-only account không được sửa; own role cũng bị từ chối. Thay mapping xóa/tạo quan hệ vaitroquyenhan trong transaction, không xóa role/account/clinical history; grantor là person_id server. Account bị khóa/quyền đổi có hiệu lực qua principal reload. Chưa hỗ trợ chuyển branch, reset mật khẩu cho người khác hoặc quản trị patient accounts.
@@ -151,8 +154,9 @@ Actions `facilities.read`, `catalogs.read` và `catalogs.write` mặc định ma
 - PATCH `/facilities/branches/:id`: ten_chi_nhanh, dia_chi, so_dien_thoai, trang_thai.
 - POST `/facilities/departments`, PATCH `/:id`: ten_khoa_phong, loai_khoa, mo_ta.
 - POST `/facilities/rooms`, PATCH `/:id`: ten_phong_kham.
-- POST `/catalogs/drugs`, PATCH `/:id`: ten_thuoc, hoat_chat, nhom_dieu_tri; create thêm ma_thuoc text max50, update không đổi mã. Nhóm thuốc theo CHECK DDL, không tự tạo nhóm.
-- POST `/catalogs/wheal-characteristics`, PATCH `/:id`: ten_dac_diem, mo_ta.
+- POST `/catalogs/drugs`, PATCH `/:id`, DELETE `/:id`: ten_thuoc, hoat_chat, nhom_dieu_tri; create thêm ma_thuoc text max50, update không đổi mã, delete trả `{id,deleted:true}` hoặc `409/2003` nếu còn đơn thuốc tham chiếu. Nhóm thuốc theo CHECK DDL, không tự tạo nhóm.
+- POST `/catalogs/wheal-characteristics`, PATCH `/:id`, DELETE `/:id`: ten_dac_diem, mo_ta; delete trả `{id,deleted:true}` hoặc `409/2003` nếu còn hồ sơ tham chiếu.
+- POST `/templates/:template_id/retire` (`catalogs.write`): chuyển mẫu biểu đang phát hành (`DANG_DUNG`) về `NGUNG_DUNG` (chỉ nhân viên; với mẫu `BENH_AN` yêu cầu đúng tác giả tạo nếu không sẽ trả `403/3103`; trả `409/4105` nếu mẫu không ở trạng thái `DANG_DUNG`).
 
 Response `{id}` string (mã thuốc có thể không phải số). Global clinical catalog được quản lý theo capability; không suy từ quyền đó thành quyền đọc bệnh án mọi bệnh nhân.
 
@@ -206,7 +210,7 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 |---|---|
 | `assigned_doctor_id` | `phienkham.ma_bac_si` của phiên khám đầu tiên (cùng định nghĩa "được phân công" với `record-workflow`: bác sĩ có phiên khám của hồ sơ) |
 | `instructions` | `phienkham.dan_do` mới nhất của hồ sơ; `PUT` ghi vào phiên mới nhất của bác sĩ phụ trách |
-| `created_at` | `hosobenhan.thoi_diem_kham_lan_dau`, nếu rỗng thì ngày khám sớm nhất; hồ sơ mới tạo chưa có phiên khám trả `null` |
+| `created_at` | Trường tương thích cũ, lấy `hosobenhan.thoi_diem_kham_lan_dau` hoặc ngày khám sớm nhất ép sang timestamp. Để hiển thị khám lần đầu, dùng `thoi_diem_kham_lan_dau` và `ngay_kham_lan_dau` riêng trên API chi tiết và danh sách. |
 | `created_by`, `template_id`, `completed_at`, `updated_at` | không có cột: **không trả** trong kết quả (quy tắc: Sheet mô tả thứ DB không có chỗ lưu thì không làm, chỉ ghi chú) |
 | `status` | DB `draft` chưa có phiên khám = `pending`; `draft` đã có phiên khám = `in_progress`; `in_progress`, `completed`, `cancelled` giữ nguyên |
 | `record_type` (thêm) | `hosobenhan.loai_benh_an` (`CAP` hoặc `MAN`), dữ liệu có thật trong DB |

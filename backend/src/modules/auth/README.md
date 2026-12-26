@@ -6,7 +6,7 @@ Mount `/api/v1/auth`: POST login/signup/refresh-token/logout, POST & PUT change-
 - `auth.service.js`: bcrypt (dùng chung `BCRYPT_COST = 12` và dummy hash cost 12 từ `shared/password-policy.js`), JWT, profile/password allowlists (cấm NUL byte) và principal an toàn (`user_info` giữ `permissions` và bổ sung `allowed_actions` tính từ `actionPermissions`).
 - `auth.repository.js`: query tham số trên taikhoan/nguoi/nhanvien/benhnhan và vaitro/quyenhan/vaitroquyenhan.
 - `signup.validation/service/repository.js`: kiểm tra input, `BCRYPT_COST = 12`, transaction đăng ký; role từ config, không client.
-- `profile.{routes,service,repository}.js`: `GET/PUT /api/v1/profile` theo Sheet v2 (`user_type`, `role_name`, `is_active`, `has_avatar`, `avatar_url`, `patient_info`, `staff_info` kèm khoa/phòng).
+- `profile.{routes,service,repository}.js`: `GET/PUT /api/v1/profile` theo Sheet v2 (`user_type`, `role_name`, `is_active`, `has_avatar`, `avatar_url`, `patient_info`, `staff_info` kèm khoa/phòng). `first_visit_date` là ngày sớm nhất trong các phiên số 1 của bệnh nhân và dùng khi mốc `first_visit` rỗng.
 - `avatar.{routes,service}.js`: `GET/PUT/POST/DELETE /api/v1/profile/avatar` và `GET /api/v1/users/:id/avatar` lưu khóa tương đối `mayday/<uuid>.<ext>` vào `nguoi.duong_dan_anh_dai_dien` (thỏa `ck_nguoi_anh_dai_dien`), kiểm tra JPEG/PNG/WebP ≤ 5 MiB qua `media/media.validation.js` và stream binary riêng tư qua Cloudinary authenticated storage.
 - `own-sessions.service.js`: tự quản lý phiên đăng nhập cá nhân tại `GET /api/v1/auth/sessions` (đọc `v_phiendangnhap_hieu_luc`, gắn `is_current` theo `req.sessionId`) và `DELETE /api/v1/auth/sessions/:sessionId` (gọi `fn_thu_hoi_phien` với lý do `'MAT_THIET_BI'`, trả `{ revoked: true, signed_out_current }`).
 

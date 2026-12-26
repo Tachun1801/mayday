@@ -14,6 +14,7 @@ import {
   buildTemplateCopyPayload,
   buildTemplatePayload,
   buildTemplateUpdatePayload,
+  findTemplatesReplacedByPublish,
   questionTypeLabel,
   slugifyUpperCode,
   templateStatusLabel,
@@ -486,12 +487,21 @@ export function TemplatesPage() {
                   onCopy={(copyCode) => handleCopyTemplate(tpl.id, copyCode)}
                 />
                 {canMutateTemplate(tpl.type, tpl.created_by) && tpl.status === 'NHAP' && <>
-                  {confirmKey === `pub:${tpl.id}` ? (
-                    <>
-                      <button type="button" disabled={busy} onClick={() => runMutation(`/templates/${encodeURIComponent(tpl.id)}/publish`, 'POST', {}, `Đã phát hành mẫu ${tpl.code} v${tpl.version}.`)}>Xác nhận phát hành</button>
-                      <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
-                    </>
-                  ) : (
+                  {confirmKey === `pub:${tpl.id}` ? (() => {
+                    const replaced = findTemplatesReplacedByPublish(tpl, templates)
+                    return (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+                        {replaced.length > 0 && (
+                          <span role="alert" className="emr-alert emr-alert--warn" style={{ margin: 0, padding: '0.3rem 0.55rem', fontSize: '0.8rem' }}>
+                            Lưu ý: Phát hành mẫu này sẽ tự động chuyển mẫu đang dùng sau sang Ngừng sử dụng:{' '}
+                            <strong>{replaced.map((r) => `${r.code} v${r.version}`).join(', ')}</strong>.
+                          </span>
+                        )}
+                        <button type="button" disabled={busy} onClick={() => runMutation(`/templates/${encodeURIComponent(tpl.id)}/publish`, 'POST', {}, `Đã phát hành mẫu ${tpl.code} v${tpl.version}.`)}>Xác nhận phát hành</button>
+                        <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
+                      </div>
+                    )
+                  })() : (
                     <button type="button" disabled={busy} onClick={() => setConfirmKey(`pub:${tpl.id}`)}>Phát hành</button>
                   )}
                   {confirmKey === `del-tpl:${tpl.id}` ? (
@@ -500,9 +510,24 @@ export function TemplatesPage() {
                       <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
                     </>
                   ) : (
-                    <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey(`del-tpl:${tpl.id}`)}>Xóa nháp</button>
+                    <button type="button" className="danger-outline" disabled={busy} onClick={() => setConfirmKey(`del-tpl:${tpl.id}`)}>Xóa nháp</button>
                   )}
                 </>}
+                {canMutateTemplate(tpl.type, tpl.created_by) && tpl.status === 'DANG_DUNG' && (
+                  confirmKey === `retire:${tpl.id}` ? (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+                      {tpl.type === 'PHAN_LOAI' && (
+                        <span role="alert" className="emr-alert emr-alert--warn" style={{ margin: 0, padding: '0.3rem 0.55rem', fontSize: '0.8rem' }}>
+                          Cảnh báo: Ngừng sử dụng mẫu phân loại đang hoạt động có thể làm gián đoạn gợi ý phân loại cho tới khi phát hành mẫu thay thế.
+                        </span>
+                      )}
+                      <button type="button" className="danger" disabled={busy} onClick={() => runMutation(`/templates/${encodeURIComponent(tpl.id)}/retire`, 'POST', {}, `Đã ngừng sử dụng mẫu ${tpl.code} v${tpl.version}.`)}>Xác nhận ngừng sử dụng</button>
+                      <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmKey('')}>Hủy</button>
+                    </div>
+                  ) : (
+                    <button type="button" className="danger-outline" disabled={busy} onClick={() => setConfirmKey(`retire:${tpl.id}`)}>Ngừng sử dụng</button>
+                  )
+                )}
               </div>
             </li>
           ))}

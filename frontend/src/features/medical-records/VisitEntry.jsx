@@ -8,9 +8,9 @@ import { todayInVietnam } from '../patient-portal/portal.js'
 import { editorFields } from './editor-fields.js'
 
 const STOP_PURPOSES = [
-  ['Test huyet thanh tu than', 'Test huyết thanh tự thân (Test huyet thanh tu than)'],
-  ['Test kich thich', 'Test kích thích (Test kich thich)'],
-  ['Khac', 'Khác — ghi rõ bên dưới (Khac)'],
+  ['Test huyet thanh tu than', 'Test huyết thanh tự thân'],
+  ['Test kich thich', 'Test kích thích'],
+  ['Khac', 'Khác — ghi rõ bên dưới'],
 ]
 
 export function LabEntry({ path, recordPath, type, reload, recovery }) {
@@ -108,11 +108,18 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const get = (name) => String(form.get(name) || '').trim()
+    const ngayKeDon = get('date')
+    if (!ngayKeDon) {
+      setValidationError('Vui lòng chọn ngày kê đơn.')
+      return
+    }
     const items = []
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i]
       const maThuoc = get(`drug-${row}`) || null
       const tenBoSung = get(`name-${row}`) || null
+      const lieuDung = get(`dose-${row}`)
+      const thoiGianDung = get(`duration-${row}`)
       if (!maThuoc && !tenBoSung) {
         setValidationError(`Thuốc ${i + 1}: vui lòng chọn mã thuốc danh mục hoặc nhập tên thuốc bổ sung.`)
         return
@@ -121,17 +128,30 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
         setValidationError(`Thuốc ${i + 1}: chỉ chọn mã thuốc danh mục hoặc nhập tên thuốc bổ sung, không điền đồng thời cả hai.`)
         return
       }
+      if (!lieuDung) {
+        setValidationError(`Thuốc ${i + 1}: vui lòng nhập liều dùng.`)
+        return
+      }
+      if (!thoiGianDung) {
+        setValidationError(`Thuốc ${i + 1}: vui lòng nhập thời gian dùng.`)
+        return
+      }
       items.push({
         ma_thuoc: maThuoc,
         ten_thuoc_bo_sung: tenBoSung,
-        lieu_dung: get(`dose-${row}`),
-        thoi_gian_dung: get(`duration-${row}`),
+        lieu_dung: lieuDung,
+        thoi_gian_dung: thoiGianDung,
         ...(get(`step-${row}`) ? { ma_ke_hoach_dieu_tri: get(`step-${row}`) } : {}),
       })
     }
     const stopInstructions = []
     for (let i = 0; i < stops.length; i += 1) {
       const row = stops[i]
+      const thuocCanNgung = get(`stop-drug-${row}`)
+      if (!thuocCanNgung) {
+        setValidationError(`Chỉ dẫn ngừng thuốc ${i + 1}: vui lòng nhập tên thuốc cần ngừng.`)
+        return
+      }
       const purpose = get(`purpose-${row}`) || null
       const purposeDetail = purpose === 'Khac' ? (get(`purpose-detail-${row}`) || null) : null
       if (purpose === 'Khac' && !purposeDetail) {
@@ -139,7 +159,7 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
         return
       }
       stopInstructions.push({
-        thuoc_can_ngung: get(`stop-drug-${row}`),
+        thuoc_can_ngung: thuocCanNgung,
         ngung_tu_ngay: get(`stop-date-${row}`) || null,
         thoi_gian_ngung_ngay: get(`stop-days-${row}`) ? Number(get(`stop-days-${row}`)) : null,
         muc_dich: purpose,
@@ -148,13 +168,13 @@ function PrescriptionFormFields({ mutation, reload, readback }) {
     }
     setValidationError('')
     mutation.save({
-      ngay_ke_don: get('date'),
+      ngay_ke_don: ngayKeDon,
       ghi_chu_dieu_tri: get('note') || null,
       items,
       stop_instructions: stopInstructions,
     })
   }
-  return <form className="intake-form" onSubmit={submit} aria-busy={mutation.pending}>
+  return <form className="intake-form" onSubmit={submit} aria-busy={mutation.pending} noValidate>
     <fieldset disabled={mutation.pending || mutation.requiresReadback}><legend>Đơn thuốc mới</legend>
       <label htmlFor={`${id}-date`}>Ngày kê đơn<input id={`${id}-date`} name="date" type="date" defaultValue={todayInVietnam()} required /></label>
       <label htmlFor={`${id}-note`}>Ghi chú điều trị<textarea id={`${id}-note`} name="note" maxLength={8000} /></label>

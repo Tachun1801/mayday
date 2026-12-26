@@ -233,3 +233,12 @@ test('S2-10 & S3-#23: Telegram OTP client exposes channel=TELEGRAM, fails closed
   await assert.rejects(() => strictSender.sendOtp({ to: '0912345678', code: '222222' }), (err) => err.status === 503 && err.code === '9903');
   await assert.rejects(() => mappedSender.sendOtp({ to: '', code: '222222' }), (err) => err.status === 503 && err.code === '9903');
 });
+
+test('S3-01: forgot-password rejects all-digit malformed phone sent as username with 400/2004 while preserving 200 anti-enumeration for valid 10-digit unknown phones', async (t) => {
+  const sender = { channel: 'TELEGRAM', async sendOtp() {} };
+  const post = await serve(t, setup({ smsSender: sender, createResult: { ket_qua: 'KHONG_TIM_THAY' } }).app);
+  assert.deepEqual(pair(await post('/auth/forgot-password', { username: '0123456' })), [400, pc('2004')]);
+  assert.deepEqual(pair(await post('/auth/forgot-password', { phone: '0123456' })), [400, pc('2004')]);
+  assert.deepEqual(pair(await post('/auth/forgot-password', { phone: '0999888777' })), [200, '1000']);
+  assert.deepEqual(pair(await post('/auth/forgot-password', { username: 'unknown_user_99' })), [200, '1000']);
+});

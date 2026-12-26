@@ -138,6 +138,10 @@ function createFormsRepository(pool) {
       await client.query('SELECT public.fn_phat_hanh_mau($1::bigint)', [id]);
     },
 
+    async retireTemplate(client, id) {
+      await client.query("UPDATE public.maubieu SET trang_thai = 'NGUNG_DUNG' WHERE ma_mau = $1", [id]);
+    },
+
     async deleteTemplate(db, id) {
       const { rows } = await db.query('DELETE FROM public.maubieu WHERE ma_mau = $1 RETURNING ma_mau::text AS id', [id]);
       return rows.length > 0;

@@ -1,7 +1,77 @@
 import { Fragment, useCallback, useEffect, useId, useState } from 'react'
 import { ACUTE_DIAGNOSIS_ITEMS, ACUTE_DIAGNOSIS_KEYS } from '../../shared/ui/clinical-labels.js'
+import { buildIsoInterval, parseIsoInterval } from '../../shared/ui/format-value.js'
 import { ChipRadioGroup, EmrCard, LabNumberField } from './EmrControls.jsx'
-import { computeEmrProgress, computePendingLabColumnBadges, generateClinicalSummary } from './emr-state.js'
+import { computeEmrProgress, computeLiveAcuteRatios, computePendingLabColumnBadges, generateClinicalSummary } from './emr-state.js'
+
+const INTERVAL_UNIT_OPTIONS = [
+  ['minutes', 'Phút'],
+  ['hours', 'Giờ'],
+  ['days', 'Ngày'],
+  ['weeks', 'Tuần'],
+  ['months', 'Tháng'],
+  ['years', 'Năm'],
+]
+
+function CapIntervalField({ id, label, value, disabled, onChange }) {
+  const [unitOverride, setUnitOverride] = useState(null)
+  const parsed = parseIsoInterval(value, unitOverride)
+  const activeUnit = parsed.amount ? parsed.unit : (unitOverride || parsed.unit || 'hours')
+
+  if (parsed.complex) {
+    return (
+      <div className="emr-field">
+        <span className="emr-field__label">{label}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <input id={id} type="text" value={parsed.raw} readOnly disabled={disabled} />
+          {!disabled && (
+            <button type="button" className="secondary" style={{ whiteSpace: 'nowrap' }} onClick={() => onChange('')}>
+              Nhập lại
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="emr-field">
+      <label htmlFor={id} className="emr-field__label">{label}</label>
+      <div style={{ display: 'flex', gap: '0.35rem' }}>
+        <input
+          id={id}
+          type="number"
+          min="1"
+          step="1"
+          inputMode="numeric"
+          disabled={disabled}
+          value={parsed.amount}
+          placeholder="VD: 2"
+          onChange={(e) => {
+            const nextAmount = e.target.value
+            setUnitOverride(activeUnit)
+            onChange(buildIsoInterval(nextAmount, activeUnit))
+          }}
+        />
+        <select
+          aria-label={`Đơn vị ${label}`}
+          disabled={disabled}
+          value={activeUnit}
+          style={{ width: 'auto', minWidth: '5.5rem' }}
+          onChange={(e) => {
+            const nextUnit = e.target.value
+            setUnitOverride(nextUnit)
+            if (parsed.amount) onChange(buildIsoInterval(parsed.amount, nextUnit))
+          }}
+        >
+          {INTERVAL_UNIT_OPTIONS.map(([uVal, uLabel]) => (
+            <option key={uVal} value={uVal}>{uLabel}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  )
+}
 
 const CAP_STEPS = [
   ['1', 'Sàng lọc phản vệ & Cơ quan'],
@@ -222,6 +292,27 @@ export function EmrCapSteps({
                   <input id={`${uid}-ten-yt`} value={draft.record.detail.ten_yeu_to_nghi_ngo || ''} onChange={(e) => setRecDetail('ten_yeu_to_nghi_ngo', e.target.value)} />
                 </label>
               )}
+              <CapIntervalField
+                id={`${uid}-tg-tx-kp`}
+                label="Thời gian từ tiếp xúc đến khởi phát"
+                value={draft.record.detail.thoi_gian_tiep_xuc_den_khoi_phat || ''}
+                disabled={!canEditRecord}
+                onChange={(val) => setRecDetail('thoi_gian_tiep_xuc_den_khoi_phat', val)}
+              />
+              <CapIntervalField
+                id={`${uid}-tg-kd-tb`}
+                label="Thời gian kéo dài trung bình tổn thương"
+                value={draft.record.detail.thoi_gian_keo_dai_tb || ''}
+                disabled={!canEditRecord}
+                onChange={(val) => setRecDetail('thoi_gian_keo_dai_tb', val)}
+              />
+              <CapIntervalField
+                id={`${uid}-dot-gn-cach`}
+                label="Cách đợt gần nhất"
+                value={draft.record.detail.dot_gan_nhat_cach || ''}
+                disabled={!canEditRecord}
+                onChange={(val) => setRecDetail('dot_gan_nhat_cach', val)}
+              />
             </div>
           </fieldset>
         </EmrCard>
@@ -339,14 +430,19 @@ export function EmrCapSteps({
               <LabNumberField field="tryptase_nen" label="Tryptase nền" orderBadge={labOrderBadges.tryptase_nen} value={draft.labResult.detail.tryptase_nen} onChange={(v) => setLabDetail('tryptase_nen', v)} disabled={!canEditVisit} />
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginTop: '0.8rem' }}>
-              <span className="emr-metric-pill emr-metric-pill--info tabular-nums">
-                NLR: {draft.labResult.readonlyComputed?.nlr ?? 'Chưa có'}
-              </span>
-              <span className="emr-metric-pill emr-metric-pill--info tabular-nums">
-                PLR: {draft.labResult.readonlyComputed?.plr ?? 'Chưa có'}
-              </span>
-            </div>
+            {(() => {
+              const ratios = computeLiveAcuteRatios(draft.labResult?.detail, draft.labResult?.readonlyComputed)
+              return (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginTop: '0.8rem' }}>
+                  <span className="emr-metric-pill emr-metric-pill--info tabular-nums">
+                    NLR: {ratios.nlr ?? 'Chưa có'}{ratios.nlr != null && ratios.isPreview ? ' (tạm tính)' : ''}
+                  </span>
+                  <span className="emr-metric-pill emr-metric-pill--info tabular-nums">
+                    PLR: {ratios.plr ?? 'Chưa có'}{ratios.plr != null && ratios.isPreview ? ' (tạm tính)' : ''}
+                  </span>
+                </div>
+              )
+            })()}
           </fieldset>
         </EmrCard>
       )}

@@ -42,7 +42,7 @@ export function RoomPicker({ id: externalId, name = 'room', label = 'Mã phòng 
               setValue(nextVal, matched ? `#${matched.ma_phong_kham} · ${matched.ten_phong_kham}` : '')
             }}
           >
-            <option value="">-- Không chọn phòng (trang {page}) --</option>
+            <option value="">{total > 20 ? `-- Không chọn phòng (trang ${page}) --` : '-- Không chọn phòng --'}</option>
             {fallbackOption && (
               <option value={fallbackOption.value}>{fallbackOption.label}</option>
             )}

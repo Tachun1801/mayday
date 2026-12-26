@@ -24,3 +24,10 @@ test('formatRecoveryError gives clear Vietnamese messages for 503, 429, 404, and
   assert.match(formatRecoveryError({ status: 429, message: 'err' }), /nhiều lần|chờ/)
   assert.match(formatRecoveryError({ status: 404, message: 'err' }), /Không tìm thấy/)
 })
+
+test('S3-01: buildForgotPayload rejects all-digit strings that are not 10 digits', () => {
+  assert.throws(() => buildForgotPayload('0123456'), /10 chữ số/)
+  assert.throws(() => buildForgotPayload('01234567890'), /10 chữ số/)
+  assert.deepEqual(buildForgotPayload('0912345678'), { phone: '0912345678' })
+  assert.deepEqual(buildForgotPayload('bs1'), { username: 'bs1' })
+})

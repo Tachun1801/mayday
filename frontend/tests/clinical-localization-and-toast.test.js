@@ -195,3 +195,108 @@ test('Staff and patient workspaces share the Bach Mai palette, type scale and co
   assert.match(componentsCss, /section\s*>\s*section\s*\{[\s\S]*?border:\s*0/)
   assert.doesNotMatch(componentsCss, /section\s*>\s*section\s*\{[^}]*box-shadow:\s*var\(--dm-shadow/)
 })
+
+test('S3-02, S3-03 & S3-16: auth/rx forms use noValidate + PasswordInput, and clinical components eliminate raw enum tokens', async () => {
+  const { medicationColumns } = await import('../src/features/medical-records/clinical-details.js')
+  const bannerSrc = readFileSync(new URL('../src/features/emr/EmrPatientBanner.jsx', import.meta.url), 'utf8')
+  const labPanelSrc = readFileSync(new URL('../src/features/medical-records/LabRequestsPanel.jsx', import.meta.url), 'utf8')
+  const visitEntrySrc = readFileSync(new URL('../src/features/medical-records/VisitEntry.jsx', import.meta.url), 'utf8')
+  const lesionActionsSrc = readFileSync(new URL('../src/features/medical-records/LesionActions.jsx', import.meta.url), 'utf8')
+  const uasSummarySrc = readFileSync(new URL('../src/features/medical-records/UasSummary.jsx', import.meta.url), 'utf8')
+  const loginSrc = readFileSync(new URL('../src/features/auth/LoginPage.jsx', import.meta.url), 'utf8')
+  const signupSrc = readFileSync(new URL('../src/features/auth/SignupPage.jsx', import.meta.url), 'utf8')
+
+  assert.match(bannerSrc, /formatEnumDisplay\(null,\s*urgentRedFlag\.ket_qua_dieu_huong\)/)
+  assert.doesNotMatch(labPanelSrc, /\{item\.name\}\s*\(\{item\.code\}\)/)
+  assert.doesNotMatch(visitEntrySrc, /\(Test huyet thanh tu than\)|\(Test kich thich\)|\(Khac\)/)
+  assert.match(visitEntrySrc, /<form[^>]*noValidate/)
+  assert.doesNotMatch(lesionActionsSrc, /\(start\)|\(peak\)|\(normal\)/)
+  assert.doesNotMatch(uasSummarySrc, /Số ngày HOP_LE/)
+  assert.match(loginSrc, /noValidate/)
+  assert.match(loginSrc, /PasswordInput/)
+  assert.match(signupSrc, /PasswordInput/)
+
+  const stepCol = medicationColumns.find(([k]) => k === 'ma_ke_hoach_dieu_tri')
+  assert.ok(stepCol && typeof stepCol[2]?.render === 'function')
+  assert.equal(stepCol[2].render('BUOC_1_SGAH1_CHUAN'), 'Bước 1 · sgAH1 liều chuẩn')
+  assert.equal(medicationColumns.some(([k]) => k === 'ma_thuoc'), false)
+})
+
+test('S3-05, S3-06, S3-07, S3-08 & S3-16: admin UX, wheal geo/color swatch, jump-pill contrast, and portal-today-grid polish', async () => {
+  const { matchWhealMorphology, matchWhealColorSwatch } = await import('../src/shared/ui/clinical-labels.js')
+  const adminFormsSrc = readFileSync(new URL('../src/features/admin/AdminForms.jsx', import.meta.url), 'utf8')
+  const adminPageSrc = readFileSync(new URL('../src/features/admin/AdminPage.jsx', import.meta.url), 'utf8')
+  const patientUsersSrc = readFileSync(new URL('../src/features/admin/PatientUsersPanel.jsx', import.meta.url), 'utf8')
+  const rolePanelSrc = readFileSync(new URL('../src/features/admin/RoleManagementPanel.jsx', import.meta.url), 'utf8')
+  const drugsPageSrc = readFileSync(new URL('../src/features/catalogs/DrugsPage.jsx', import.meta.url), 'utf8')
+  const layoutCss = readFileSync(new URL('../src/styles/layout.css', import.meta.url), 'utf8')
+  const emrCss = readFileSync(new URL('../src/styles/emr.css', import.meta.url), 'utf8')
+
+  assert.match(adminFormsSrc, /<RolePicker[^>]*staffOnly/)
+  assert.match(adminFormsSrc, /Đang tải danh mục quyền hạn/)
+  assert.match(adminPageSrc, /adm-sessions/)
+  assert.match(patientUsersSrc, /<option value="50">50 dòng<\/option>/)
+  assert.match(rolePanelSrc, /\/admin\/roles\/\$\{encodeURIComponent\(roleId\)\}/)
+  assert.match(drugsPageSrc, /\/catalogs\/drugs\//)
+  assert.match(drugsPageSrc, /\/catalogs\/wheal-characteristics\//)
+
+  assert.equal(matchWhealMorphology('Hình địa lý'), 'ban_do')
+  assert.equal(matchWhealColorSwatch('Đỏ tươi')?.hex, '#dc2626')
+  assert.equal(matchWhealColorSwatch('Hồng nhạt')?.hex, '#f9a8d4')
+  assert.equal(matchWhealColorSwatch('Trắng nhạt màu')?.hex, '#f1f5f9')
+
+  assert.match(layoutCss, /button\.jump-pill:hover:not\(:disabled\)/)
+  assert.match(layoutCss, /button\.jump-pill\.jump-pill--active/)
+  assert.match(emrCss, /\.portal-today-grid\s*\{[\s\S]*?align-items:\s*stretch/)
+  assert.match(emrCss, /\.portal-today-grid\s+\.emr-metric-pill\s*\{[\s\S]*?white-space:\s*nowrap/)
+})
+
+test('S3-09..S3-15 & S3-17: search grouping, own-record guard, AAS tone, initials, avatar, follow-up count, OpenAPI details, and DELETE 409 messages', async () => {
+  const { isOwnPatientRecord } = await import('../src/features/auth/session.js')
+  const { aasSeverityPillTone } = await import('../src/features/patient-portal/portal.js')
+  const { getInitials } = await import('../src/shared/ui/format-value.js')
+  const { countEmrFollowUpItems } = await import('../src/features/emr/emr-state.js')
+  const { ApiError } = await import('../src/shared/api/request.js')
+
+  assert.equal(isOwnPatientRecord({ patient_id: '55' }, { patient_id: '55' }), true)
+  assert.equal(isOwnPatientRecord({ ma_benh_nhan: 55 }, { patient_id: '55' }), true)
+  assert.equal(isOwnPatientRecord({ patient_id: '56' }, { patient_id: '55' }), false)
+  assert.equal(isOwnPatientRecord({ patient_id: '55' }, { staff_id: '10' }), false)
+
+  assert.equal(aasSeverityPillTone(0), 'info')
+  assert.equal(aasSeverityPillTone(3), 'warn')
+  assert.equal(aasSeverityPillTone(6), 'warn')
+  assert.equal(aasSeverityPillTone(7), 'danger')
+  assert.equal(aasSeverityPillTone(12), 'danger')
+
+  assert.equal(getInitials('BS. Nguyễn Văn An (Chuyên khoa)', 'DM'), 'BA')
+  assert.equal(getInitials('Trần Minh (QA)', 'BN'), 'TM')
+  assert.equal(getInitials('  (QA Only)  ', 'BN'), 'BN')
+
+  assert.equal(countEmrFollowUpItems({
+    prescriptions: [{ id: 1, trang_thai_don: 'DANG_DIEU_TRI' }, { id: 2, trang_thai_don: 'HUY' }],
+    lab_requests: [{ id: 10, status: 'CHO_KET_QUA' }, { id: 11, status: 'HUY' }],
+    labs: [{ id: 20 }],
+    visits: [{ id: 100 }, { id: 101 }],
+  }), 3)
+  assert.equal(countEmrFollowUpItems({
+    prescriptions: [],
+    lab_requests: [{ id: 11, status: 'HUY' }],
+    labs: [{ id: 20 }, { id: 21 }],
+    visits: [{ id: 100 }],
+  }), 2)
+  assert.equal(countEmrFollowUpItems({ prescriptions: [], lab_requests: [], labs: [], visits: [{ id: 10 }] }), 0)
+
+  const deptErr = new ApiError(409, { path: '/departments/5', method: 'DELETE' })
+  assert.match(deptErr.message, /Không thể xóa khoa/)
+  const roleErr = new ApiError(409, { path: '/admin/roles/9', method: 'DELETE' })
+  assert.match(roleErr.message, /Không thể xóa vai trò/)
+  const drugErr = new ApiError(409, { path: '/catalogs/drugs/THUOC1', method: 'DELETE' })
+  assert.match(drugErr.message, /Không thể xóa thuốc/)
+
+  const queueSrc = readFileSync(new URL('../src/features/patients/ConsultationQueuePage.jsx', import.meta.url), 'utf8')
+  const pickersSrc = readFileSync(new URL('../src/shared/ui/CatalogPickers.jsx', import.meta.url), 'utf8')
+  assert.match(queueSrc, /Tự khai \(chưa có tệp\/phiếu\)/)
+  assert.match(queueSrc, /isOwnPatientRecord\(item,\s*user\)/)
+  assert.match(pickersSrc, /total > 20 \? `-- Không chọn phòng/)
+})

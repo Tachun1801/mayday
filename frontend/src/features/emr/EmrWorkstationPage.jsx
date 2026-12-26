@@ -7,17 +7,19 @@ import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { RecordStatusBadge, RecordTypeBadge } from '../../shared/ui/StatusBadge.jsx'
 import { useToast } from '../../shared/ui/toast-context.js'
 import { useSession } from '../auth/context.js'
-import { canActAsTreatingDoctor, hasAllAllowedActions, hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
+import { canActAsTreatingDoctor, hasAllAllowedActions, hasAllowedAction, isAdminRole, isNurseRole, isOwnPatientRecord } from '../auth/session.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
 import { MediaPanel } from '../media/MediaPanel.jsx'
 import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
 import { RecordCancelAction } from '../medical-records/RecordCancelAction.jsx'
 import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
 import {
+  buildAcceptQueueVisitPayload,
   buildWorkspacePatchPayload,
   commitDraftBaseline,
   computeEmrProgress,
   computeProvenanceDiff,
+  countEmrFollowUpItems,
   getAdjacentEmrStep,
   hasEmrUnsavedChanges,
   hydrateEmrDraft,
@@ -26,6 +28,7 @@ import {
   removeSessionDraft,
   saveSessionDraft,
   validateBeforeComplete,
+  validateProvocationDraft,
 } from './emr-state.js'
 import { EmrPatientBanner } from './EmrPatientBanner.jsx'
 import { EmrAdminTab } from './EmrAdminTab.jsx'
@@ -121,6 +124,76 @@ export function EmrActionBar({
   )
 }
 
+export function EmrWorklistItem({
+  item,
+  isSelected = false,
+  canAcceptQueue = false,
+  isOwnRecord = false,
+  acceptingId = '',
+  onOpenAcceptModal = null,
+}) {
+  const isPendingQueue = item.worklist_state === 'pending'
+    || item.has_visit === false
+    || item.bucket === 'pending_queue'
+    || item.is_pending_queue === true
+  const itemStatus = item.trang_thai ?? item.status
+  const isAccepting = acceptingId === String(item.record_id)
+  const allowAccept = canAcceptQueue && !isOwnRecord
+  return (
+    <li className={`emr-patient-item ${isSelected ? 'emr-patient-item--active' : ''}`}>
+      <div className="emr-patient-item__head">
+        {isPendingQueue ? (
+          allowAccept ? (
+            <button
+              type="button"
+              className="emr-patient-item__name emr-patient-item__link emr-patient-item__trigger"
+              disabled={isAccepting}
+              onClick={() => onOpenAcceptModal?.(item)}
+            >
+              {item.full_name}
+            </button>
+          ) : (
+            <span className="emr-patient-item__name">{item.full_name}</span>
+          )
+        ) : (
+          <Link
+            className="emr-patient-item__name emr-patient-item__link"
+            to={`/emr/${encodeURIComponent(item.record_id)}`}
+            aria-current={isSelected ? 'page' : undefined}
+          >
+            {item.full_name}
+          </Link>
+        )}
+        <span className="tabular-nums" style={{ fontSize: '0.75rem', color: 'var(--dm-text-muted)' }}>
+          #{item.record_id}
+        </span>
+      </div>
+      <div className="emr-patient-item__meta tabular-nums">
+        BN #{item.patient_id}
+        {item.phone ? ` · ${item.phone}` : ''}
+        {item.latest_visit_number ? ` · Lần ${item.latest_visit_number}` : ''}
+      </div>
+      <div className="emr-patient-item__tags">
+        <RecordTypeBadge type={item.loai_benh_an} />
+        <RecordStatusBadge status={itemStatus} />
+        {item.latest_uas7 != null && (
+          <span className="badge badge-neutral tabular-nums">UAS7 {item.latest_uas7}</span>
+        )}
+      </div>
+      {isPendingQueue && allowAccept && (
+        <div className="emr-patient-item__cta" aria-hidden="true">
+          {isAccepting ? 'Đang nhận ca…' : 'Nhận ca & Mở Bàn khám'}
+        </div>
+      )}
+      {isPendingQueue && isOwnRecord && (
+        <div style={{ fontSize: '0.74rem', color: 'var(--dm-text-muted)' }}>
+          Hồ sơ của chính bạn (không tự nhận ca)
+        </div>
+      )}
+    </li>
+  )
+}
+
 export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer = null }) {
   const { id: activeRecordId } = useParams()
   const navigate = useNavigate()
@@ -174,7 +247,11 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   const [draft, setDraft] = useState(null)
   const [restorableSessionDraft, setRestorableSessionDraft] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [submittingCustomForm, setSubmittingCustomForm] = useState(false)
   const [acceptingId, setAcceptingId] = useState('')
+  const [acceptQueueModal, setAcceptQueueModal] = useState(null)
+  const [acceptExamDate, setAcceptExamDate] = useState(() => todayInVietnam())
+  const [acceptRoomId, setAcceptRoomId] = useState('')
   const [remindingDiary, setRemindingDiary] = useState(false)
   const [remindModal, setRemindModal] = useState(false)
   const [remindKind, setRemindKind] = useState('UAS7')
@@ -321,6 +398,14 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   const handleSaveDraft = useCallback(async ({ silentIfUnchanged = false, reloadAfterSave = true } = {}) => {
     if (saving) return false
     if (!activeDraft || !activeRecordId || !recordWritable) return true
+    if (activeDraft.record?.type === 'MAN' && canEditVisit) {
+      const provCatalog = Array.isArray(activeSnapshot?.provocation_catalog) ? activeSnapshot.provocation_catalog : []
+      const provErrors = validateProvocationDraft(activeDraft.provocation, provCatalog)
+      if (provErrors.length > 0) {
+        notify(provErrors[0], 'error')
+        return false
+      }
+    }
     const payload = buildWorkspacePatchPayload(activeDraft, activeDraft.baseline, {
       canPatientsWrite,
       canEditVisit,
@@ -328,23 +413,6 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     if (!Object.keys(payload).length) {
       if (!silentIfUnchanged) notify('Chưa có thay đổi mới cần lưu.', 'info')
       return true
-    }
-    if (payload.provocation_test?.items?.length) {
-      const provCatalog = Array.isArray(activeSnapshot?.provocation_catalog) ? activeSnapshot.provocation_catalog : []
-      for (const item of payload.provocation_test.items) {
-        const meta = provCatalog.find((pt) => String(pt.ma_nghiem_phap) === String(item.loai_nghiem_phap))
-        if (meta?.la_can_nguyen_khac && !String(item.can_nguyen_khac_ten || '').trim()) {
-          notify('Bước 8: Vui lòng nhập tên căn nguyên khác cho nghiệm pháp đã chọn.', 'error')
-          return false
-        }
-        for (const nrsKey of ['diem_ngua_nrs', 'diem_bong_rat_nrs', 'diem_dau_nrs']) {
-          const val = item[nrsKey]
-          if (val !== null && val !== undefined && (!Number.isInteger(val) || val < 0 || val > 10)) {
-            notify('Bước 8: Điểm NRS nghiệm pháp phải là số nguyên từ 0 đến 10.', 'error')
-            return false
-          }
-        }
-      }
     }
     setSaving(true)
     try {
@@ -380,7 +448,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   }, [activeDraft, activeRecordId, activeSnapshot, recordWritable, saving, canPatientsWrite, canEditVisit, accountId, notify, signOut, loadWorkspace])
 
   useEffect(() => {
-    if (!completeModal && !remindModal && !newVisitModal && !printPreviewOpen) return undefined
+    if (!completeModal && !remindModal && !newVisitModal && !printPreviewOpen && !acceptQueueModal) return undefined
     const onEscape = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -388,11 +456,12 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
         setRemindModal(false)
         setNewVisitModal(false)
         setPrintPreviewOpen(false)
+        setAcceptQueueModal(null)
       }
     }
     window.addEventListener('keydown', onEscape)
     return () => window.removeEventListener('keydown', onEscape)
-  }, [completeModal, remindModal, newVisitModal, printPreviewOpen])
+  }, [completeModal, remindModal, newVisitModal, printPreviewOpen, acceptQueueModal])
 
   useEffect(() => {
     if (!activeRecordId || !recordWritable) return undefined
@@ -406,15 +475,29 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [activeRecordId, recordWritable, handleSaveDraft])
 
-  async function handleAcceptQueueItem(item) {
+  function openAcceptQueueModal(item) {
     if (!canAcceptQueue || acceptingId) return
+    setAcceptExamDate(todayInVietnam())
+    setAcceptRoomId(user?.room_id ? String(user.room_id) : '')
+    setAcceptQueueModal(item)
+  }
+
+  async function handleAcceptQueueItem(event) {
+    event?.preventDefault?.()
+    const item = acceptQueueModal
+    if (!item || !canAcceptQueue || acceptingId) return
     setAcceptingId(String(item.record_id))
     try {
       const accepted = await requestApi(`/patient-consultations/${encodeURIComponent(item.record_id)}/accept`, {
         method: 'POST',
         token: session?.token,
-        data: { visit: { ngay_kham: todayInVietnam(), ma_phong_kham: null } },
+        data: buildAcceptQueueVisitPayload({
+          examDate: acceptExamDate,
+          roomId: acceptRoomId,
+          fallbackDate: todayInVietnam(),
+        }),
       })
+      setAcceptQueueModal(null)
       notify(`Đã tiếp nhận hồ sơ #${accepted.record_id}.`, 'ok')
       setWorklistRev((v) => v + 1)
       dispatchCountersRefresh()
@@ -479,10 +562,10 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
           ma_phong_kham: newVisitRoom || null,
         },
       })
+      await loadWorkspace(activeRecordId, created.visit_id)
       setNewVisitModal(false)
       setNewVisitRoom('')
       notify(`Đã tạo phiên tái khám #${created.visit_id}.`, 'ok')
-      loadWorkspace(activeRecordId, created.visit_id)
     } catch (err) {
       if (err?.status === 401) signOut(session?.id)
       notify(err?.message || 'Không thể tạo phiên tái khám.', 'error')
@@ -513,6 +596,44 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
       notify(err?.message || 'Không thể gửi nhắc nhật ký lúc này.', 'warn')
     } finally {
       setRemindingDiary(false)
+    }
+  }
+
+  async function handleSubmitCustomForm() {
+    if (!activeRecordId || !canEditVisit || submittingCustomForm || saving) return
+    const savedOk = await handleSaveDraft({ silentIfUnchanged: true, reloadAfterSave: false })
+    if (!savedOk) return
+    setSubmittingCustomForm(true)
+    try {
+      let targetFormId = activeDraft?.formAnswers?.form_id || null
+      if (!targetFormId) {
+        const ansRes = await requestApi(`/medical_records/${encodeURIComponent(activeRecordId)}/answers`, {
+          token: tokenRef.current,
+        })
+        const formList = Array.isArray(ansRes?.forms) ? ansRes.forms : []
+        const openCandidates = formList.filter((f) => (f.type === 'BENH_AN' || f.loai_mau === 'BENH_AN') && f.status === 'DANG_TRA_LOI')
+        const openBenhAn = (activeDraft?.visitId
+          ? openCandidates.find((f) => String(f.visit_id || '') === String(activeDraft.visitId))
+          : null) || openCandidates.find((f) => !f.visit_id) || null
+        targetFormId = openBenhAn?.form_id || null
+      }
+      if (!targetFormId) {
+        notify('Cần lưu ít nhất một câu trả lời trước khi nộp phiếu chính thức.', 'warn')
+        return
+      }
+      await requestApi(`/medical_records/${encodeURIComponent(activeRecordId)}/forms/${encodeURIComponent(targetFormId)}/submit`, {
+        method: 'POST',
+        token: tokenRef.current,
+        data: {},
+      })
+      removeSessionDraft(accountId, activeRecordId)
+      await loadWorkspace(activeRecordId, activeDraft?.visitId)
+      notify('Đã nộp phiếu bệnh án chuyên khoa chính thức.', 'ok')
+    } catch (err) {
+      if (err?.status === 401) signOut(sessionIdRef.current)
+      notify(err?.message || 'Không thể nộp phiếu bệnh án lúc này.', 'error')
+    } finally {
+      setSubmittingCustomForm(false)
     }
   }
 
@@ -567,7 +688,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
       </span>
     )
     : (hasPatientSelfReport ? <span className="emr-prov-badge emr-prov-badge--patient">Có khai từ BN</span> : null)
-  const rxLabCount = (activeSnapshot?.prescriptions?.length || 0) + (activeSnapshot?.lab_requests?.length || 0)
+  const rxLabCount = countEmrFollowUpItems(activeSnapshot)
   const attCount = activeSnapshot?.attachments?.length || 0
   const tabsMeta = activeDraft && progress
     ? [
@@ -646,60 +767,17 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                 Chưa có ca khám khớp với bộ lọc hiện tại.
               </li>
             )}
-            {worklistItems.map((item) => {
-              const isSelected = String(item.record_id) === String(activeRecordId)
-              const isPendingQueue = item.worklist_state === 'pending'
-                || item.has_visit === false
-                || item.bucket === 'pending_queue'
-              const itemStatus = item.trang_thai ?? item.status
-              return (
-                <li
-                  key={`${item.worklist_state || item.bucket || 'row'}-${item.record_id}`}
-                  className={`emr-patient-item ${isSelected ? 'emr-patient-item--active' : ''}`}
-                >
-                  <div className="emr-patient-item__head">
-                    {isPendingQueue ? (
-                      <span className="emr-patient-item__name">{item.full_name}</span>
-                    ) : (
-                      <Link
-                        className="emr-patient-item__name emr-patient-item__link"
-                        to={`/emr/${encodeURIComponent(item.record_id)}`}
-                        aria-current={isSelected ? 'page' : undefined}
-                      >
-                        {item.full_name}
-                      </Link>
-                    )}
-                    <span className="tabular-nums" style={{ fontSize: '0.75rem', color: 'var(--dm-text-muted)' }}>
-                      #{item.record_id}
-                    </span>
-                  </div>
-                  <div className="emr-patient-item__meta tabular-nums">
-                    BN #{item.patient_id}
-                    {item.phone ? ` · ${item.phone}` : ''}
-                    {item.latest_visit_number ? ` · Lần ${item.latest_visit_number}` : ''}
-                  </div>
-                  <div className="emr-patient-item__tags">
-                    <RecordTypeBadge type={item.loai_benh_an} />
-                    <RecordStatusBadge status={itemStatus} />
-                    {item.latest_uas7 != null && (
-                      <span className="badge badge-neutral tabular-nums">UAS7 {item.latest_uas7}</span>
-                    )}
-                  </div>
-                  {isPendingQueue && canAcceptQueue && (
-                    <div style={{ marginTop: '0.45rem' }}>
-                      <button
-                        type="button"
-                        style={{ width: '100%', minHeight: '2rem', fontSize: '0.79rem' }}
-                        disabled={acceptingId === String(item.record_id)}
-                        onClick={() => handleAcceptQueueItem(item)}
-                      >
-                        {acceptingId === String(item.record_id) ? 'Đang nhận ca…' : 'Nhận ca & Mở Bàn khám'}
-                      </button>
-                    </div>
-                  )}
-                </li>
-              )
-            })}
+            {worklistItems.map((item) => (
+              <EmrWorklistItem
+                key={`${item.worklist_state || item.bucket || 'row'}-${item.record_id}`}
+                item={item}
+                isSelected={String(item.record_id) === String(activeRecordId)}
+                canAcceptQueue={canAcceptQueue}
+                isOwnRecord={isOwnPatientRecord(item, user)}
+                acceptingId={acceptingId}
+                onOpenAcceptModal={openAcceptQueueModal}
+              />
+            ))}
           </ul>
         </aside>
       )}
@@ -898,10 +976,14 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                       )
                       : (
                         <EmrCustomSteps
-                          key={activeRecordId}
+                          key={`${activeRecordId}-${activeDraft.visitId || ''}`}
                           templateStructure={activeSnapshot?.active_template_structure}
                           answers={activeDraft.formAnswers?.answers || {}}
+                          formId={activeDraft.formAnswers?.form_id || null}
+                          formStatus={activeDraft.formAnswers?.status || 'DANG_TRA_LOI'}
                           writable={Boolean(canEditVisit && activeDraft.formAnswers?.status === 'DANG_TRA_LOI')}
+                          submitting={submittingCustomForm || saving}
+                          onSubmitForm={canEditVisit ? handleSubmitCustomForm : null}
                           onChangeAnswer={(code, val) => updateDraft((prev) => ({
                             ...prev,
                             formAnswers: {
@@ -965,6 +1047,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                 </div>
               )}
             </div>
+            </div>
 
             {(recordWritable || (activeTab === 'B' && !stepShowAll && activeDraft.record.type !== 'TUY_CHINH')) && (
               <EmrActionBar
@@ -983,7 +1066,6 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                 onOpenComplete={openCompletionCheck}
               />
             )}
-            </div>
 
             {completeModal && (
               <div
@@ -1099,9 +1181,9 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
 
             {printPreviewOpen && (
               <div className="dm-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem trước bản in A4 bệnh án" onClick={(e) => { if (e.target === e.currentTarget) setPrintPreviewOpen(false) }}>
-                <div className="dm-modal" style={{ maxWidth: '860px', width: '95vw', maxHeight: '90vh', overflow: 'auto' }}>
-                  <div className="dm-modal__head">
-                    <h3>Xem trước phiếu tóm tắt bệnh án (A4)</h3>
+                <div className="dm-modal-card" style={{ width: 'min(880px, 96vw)', maxHeight: '90vh', overflow: 'auto' }}>
+                  <div className="dm-modal-header">
+                    <h3 style={{ margin: 0 }}>Xem trước phiếu tóm tắt bệnh án (A4)</h3>
                     <div className="confirm-actions-row">
                       <button type="button" onClick={() => window.print()}>In ngay (Ctrl+P)</button>
                       <button type="button" className="secondary" onClick={() => setPrintPreviewOpen(false)}>Đóng</button>
@@ -1125,6 +1207,54 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
           </>
         )}
       </div>
+
+      {acceptQueueModal && (
+        <div
+          className="dm-modal-backdrop"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setAcceptQueueModal(null) }}
+        >
+          <form
+            className="dm-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Tiếp nhận hồ sơ #${acceptQueueModal.record_id}`}
+            onSubmit={handleAcceptQueueItem}
+          >
+            <div className="dm-modal-header">
+              <strong>Tiếp nhận ca khám #{acceptQueueModal.record_id} · {acceptQueueModal.full_name}</strong>
+              <button type="button" className="secondary" onClick={() => setAcceptQueueModal(null)}>Đóng</button>
+            </div>
+            <p style={{ marginTop: 0, fontSize: '0.84rem', color: 'var(--dm-text-secondary)' }}>
+              Chọn ngày khám và phòng khám tiếp nhận (không bắt buộc) để mở Bàn khám EMR.
+            </p>
+            <div style={{ display: 'grid', gap: '0.75rem' }}>
+              <label className="emr-field">
+                <span className="emr-field__label">Ngày khám</span>
+                <input
+                  type="date"
+                  required
+                  value={acceptExamDate}
+                  onChange={(e) => setAcceptExamDate(e.target.value)}
+                />
+              </label>
+              <RoomPicker
+                name="accept_room_id"
+                label="Phòng khám tiếp nhận (không bắt buộc)"
+                value={acceptRoomId}
+                onChange={setAcceptRoomId}
+              />
+            </div>
+            <div className="confirm-actions-row" style={{ marginTop: '0.9rem', justifyContent: 'flex-end' }}>
+              <button type="button" className="secondary" disabled={Boolean(acceptingId)} onClick={() => setAcceptQueueModal(null)}>
+                Hủy
+              </button>
+              <button type="submit" disabled={Boolean(acceptingId)}>
+                {acceptingId ? 'Đang nhận ca…' : 'Xác nhận nhận ca & Mở Bàn khám'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }

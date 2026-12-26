@@ -396,6 +396,72 @@ details > :not(summary) {
   margin: 0.85rem 0.95rem;
 }
 
+/* OpenAPI Explorer expandable cards (overrides global details padding cleanly) */
+details.openapi-op-card {
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid var(--dm-border);
+  background: var(--dm-surface-subtle);
+  font-size: 0.81rem;
+}
+
+details.openapi-op-card > summary.openapi-op-card__summary {
+  padding: 0.5rem 0.7rem;
+  min-height: auto;
+  font-weight: 400;
+  font-size: 0.81rem;
+  color: var(--dm-text);
+  list-style: none;
+}
+
+details.openapi-op-card > summary.openapi-op-card__summary::-webkit-details-marker {
+  display: none;
+}
+
+.openapi-op-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.openapi-op-card__chev {
+  display: inline-block;
+  color: var(--dm-text-muted);
+  transition: transform 0.15s ease;
+  font-size: 0.85rem;
+}
+
+details.openapi-op-card[open] .openapi-op-card__chev {
+  transform: rotate(90deg);
+}
+
+.openapi-op-card__sumtext {
+  margin-top: 0.25rem;
+  color: var(--dm-text-secondary);
+}
+
+details.openapi-op-card > .openapi-op-card__body {
+  margin: 0;
+  padding: 0.55rem 0.7rem 0.65rem;
+  border-top: 1px dashed var(--dm-border);
+  background: var(--dm-surface);
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+}
+
+.openapi-op-card__code {
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  background: var(--dm-surface-subtle);
+  border: 1px solid var(--dm-border);
+  overflow-x: auto;
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+
 /* FieldDetails Metric Card Grid (<dl class="details">) */
 .details {
   display: grid;

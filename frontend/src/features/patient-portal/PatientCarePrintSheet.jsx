@@ -4,6 +4,7 @@ import {
   summarizeAcuteDiagnosis,
   summarizeCinduSubtypes,
 } from '../../shared/ui/clinical-labels.js'
+import { formatFirstExam } from '../../shared/ui/format-value.js'
 
 function formatStopPurpose(stop) {
   if (!stop || typeof stop !== 'object') return 'Chuẩn bị tái khám / nghiệm pháp'
@@ -23,6 +24,7 @@ export function PatientCarePrintSheet({
   patientBirthDate = '',
   visits = [],
   prescriptions = [],
+  preview = false,
 }) {
   const safeVisits = Array.isArray(visits) ? visits : []
   const safePrescriptions = Array.isArray(prescriptions) ? prescriptions : []
@@ -62,7 +64,7 @@ export function PatientCarePrintSheet({
 
   return (
     <article
-      className="emr-print-sheet patient-care-print-sheet"
+      className={preview ? 'emr-print-sheet emr-print-sheet--preview patient-care-print-sheet' : 'emr-print-sheet patient-care-print-sheet'}
       aria-label="Phiếu hướng dẫn điều trị ngoại trú và lịch ngừng thuốc in A4"
     >
       <div className="emr-print-header">
@@ -85,9 +87,10 @@ export function PatientCarePrintSheet({
           <div><strong>Họ và tên:</strong> {patientName || '—'}</div>
           <div><strong>Ngày sinh:</strong> {patientBirthDate || '—'}</div>
           <div><strong>Số điện thoại:</strong> {patientPhone || '—'}</div>
+          <div><strong>Khám lần đầu:</strong> <span>{formatFirstExam(record?.thoi_diem_kham_lan_dau, record?.ngay_kham_lan_dau)}</span></div>
           <div>
             <strong>Đợt điều trị ngoại trú:</strong>{' '}
-            {record?.ngay_bat_dau_dieu_tri_ngoai_tru || record?.thoi_diem_kham_lan_dau || '—'}
+            {record?.ngay_bat_dau_dieu_tri_ngoai_tru || '—'}
             {record?.ngay_ket_thuc_dieu_tri_ngoai_tru ? ` → ${record.ngay_ket_thuc_dieu_tri_ngoai_tru}` : ''}
           </div>
           <div><strong>Chẩn đoán ghi nhận:</strong> {patientDiagnosisSummary}</div>

@@ -4,7 +4,7 @@ import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
-import { buildAnswersPayload, isQuestionVisible } from './forms-payload.js'
+import { buildAnswersPayload, describeExcludedBenhAnNotice, isQuestionVisible } from './forms-payload.js'
 
 export function RecordAnswersPanel({ recordId, visitId = null, recordType = null, initialTemplateId = null, excludeBenhAn = false, writable = false }) {
   const { session, signOut } = useSession()
@@ -50,6 +50,7 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
   const sections = Array.isArray(activeTemplate?.phan) ? activeTemplate.phan : []
   const allQuestions = sections.flatMap((section) => section.cau_hoi || [])
   const questionLabels = new Map(allQuestions.map((q) => [q.ma_code, q.noi_dung]))
+  const excludedBenhAnNotice = describeExcludedBenhAnNotice(forms, excludeBenhAn)
   const visibleForms = (visitId
     ? forms.filter((f) => !f.visit_id || String(f.visit_id) === String(visitId))
     : forms).filter((f) => !(excludeBenhAn && (f.type === 'BENH_AN' || f.loai_mau === 'BENH_AN')))
@@ -177,7 +178,7 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
     )}
     <ResourceState {...answersState} />
     {!answersState.loading && !answersState.error && (
-      visibleForms.length === 0 ? <p>Chưa có câu trả lời biểu mẫu bổ sung nào được lưu trên hồ sơ này.</p> : (
+      visibleForms.length === 0 ? <p>{excludedBenhAnNotice || 'Chưa có câu trả lời biểu mẫu bổ sung nào được lưu trên hồ sơ này.'}</p> : (
         <ul className="card-list">
           {visibleForms.map((form) => (
             <li key={form.form_id} style={{ display: 'grid', width: '100%' }}>

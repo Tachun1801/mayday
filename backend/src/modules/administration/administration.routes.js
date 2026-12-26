@@ -13,6 +13,7 @@ function createAdministrationRouter({ pool, authenticate, authorize, actionPermi
   router.post('/staff', authorize('accounts.write'), write.createStaff);
   router.patch('/accounts/:id', authorize('accounts.write'), write.updateAccount);
   router.post('/roles', authorize('permissions.write'), write.createRole);
+  router.delete('/roles/:id', authorize('permissions.write'), write.deleteRole);
   router.put('/roles/:id/permissions', authorize('permissions.write'), write.replacePermissions);
   router.patch('/roles/:id/session-policy', authorize('permissions.write'), write.updateRoleSessionPolicy);
   router.get('/roles/:id/permissions', authorize('permissions.read'), async (req, res) => {

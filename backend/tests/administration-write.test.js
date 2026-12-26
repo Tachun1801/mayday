@@ -265,3 +265,51 @@ test('S2-04: role name benh_nhan is detected as patient role even when patientRo
   assert.ok(queries.some((q) => q.sql.includes('INSERT INTO public.benhnhan')));
   assert.ok(!queries.some((q) => q.sql.includes('INSERT INTO public.nhanvien')));
 });
+
+test('S3-06: deleteRole blocks core roles, own role, assigned roles (409), and deletes unused custom roles', async () => {
+  function makeRolePool({ roleName = 'custom_role', roleFound = true, hasAccounts = false } = {}) {
+    const queries = [];
+    const client = {
+      async query(sql, values) {
+        queries.push({ sql, values });
+        if (sql.includes('FOR SHARE OF a, nv')) {
+          return { rows: [{ account_id: '1', person_id: '2', role_id: '1', branch_id: '9', role_name: 'admin' }] };
+        }
+        if (sql.startsWith('SELECT ma_vai_tro')) {
+          if (values[0] === '1') return { rows: [{ id: '1', name: 'admin' }] };
+          return { rows: roleFound ? [{ id: values[0], name: roleName }] : [] };
+        }
+        if (sql.startsWith('SELECT q.ma_quyen_han')) {
+          return { rows: [{ id: '1', name: 'manage_users_v2' }] };
+        }
+        if (sql.includes('FROM public.taikhoan WHERE ma_vai_tro')) {
+          return { rows: [{ used: hasAccounts }] };
+        }
+        return { rows: [], rowCount: 1 };
+      },
+      release() {},
+    };
+    return { queries, pool: { async connect() { return client; } } };
+  }
+  const adminPrincipal = { account_id: '1', staff_id: '2', role_id: '1', branch_id: '9', role_name: 'admin', permissions: ['manage_users_v2'] };
+
+  // Own role -> 403
+  await assert.rejects(createAdministrationWriteService(makeRolePool().pool).deleteRole(adminPrincipal, '1'), { status: 403, code: '3101' });
+  // Configured patientRoleId even with custom role name -> 403
+  await assert.rejects(
+    createAdministrationWriteService(makeRolePool({ roleName: 'custom_patient' }).pool, { patientRoleId: '40' }).deleteRole(adminPrincipal, '40'),
+    { status: 403, code: '3101' },
+  );
+  // Core role (bac_si) -> 403
+  await assert.rejects(createAdministrationWriteService(makeRolePool({ roleName: 'bac_si' }).pool).deleteRole(adminPrincipal, '2'), { status: 403, code: '3101' });
+  // Missing role -> 404
+  await assert.rejects(createAdministrationWriteService(makeRolePool({ roleFound: false }).pool).deleteRole(adminPrincipal, '99'), { status: 404 });
+  // Assigned role -> 409
+  await assert.rejects(createAdministrationWriteService(makeRolePool({ hasAccounts: true }).pool).deleteRole(adminPrincipal, '15'), { status: 409, code: '2003' });
+  // Unused custom role -> 200
+  const okDb = makeRolePool({ roleName: 'custom_qa_role', hasAccounts: false });
+  const result = await createAdministrationWriteService(okDb.pool).deleteRole(adminPrincipal, '15');
+  assert.deepEqual(result, { role_id: '15', deleted: true });
+  assert.ok(okDb.queries.some((q) => q.sql.includes('DELETE FROM public.vaitroquyenhan')));
+  assert.ok(okDb.queries.some((q) => q.sql.includes('DELETE FROM public.vaitro')));
+});

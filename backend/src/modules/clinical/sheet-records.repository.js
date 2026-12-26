@@ -15,6 +15,8 @@ const RECORD = `SELECT h.ma_ho_so::text AS medical_record_id, h.ma_benh_nhan::te
   (SELECT m.ten_mau FROM public.maubieu m WHERE m.ma_mau = h.ma_mau_ban_dau) AS template_name,
   n.ho_ten AS patient_name,
   (SELECT v.dan_do ${VISIT} AND v.dan_do IS NOT NULL ORDER BY v.lan_kham_thu DESC, v.ma_phien_kham DESC LIMIT 1) AS instructions,
+  h.thoi_diem_kham_lan_dau,
+  (SELECT v.ngay_kham::text ${VISIT} AND v.lan_kham_thu = 1) AS ngay_kham_lan_dau,
   COALESCE(h.thoi_diem_kham_lan_dau, (SELECT min(v.ngay_kham)::timestamptz ${VISIT})) AS created_at
   FROM public.hosobenhan h JOIN public.nguoi n ON n.ma_nguoi = h.ma_benh_nhan`;
 

@@ -10,6 +10,7 @@ function createFormsController(service) {
     async updateVisibility(req, res) { ok(res, await service.updateVisibility(req.auth, req.params.id, req.body)); },
     async copyTemplate(req, res) { ok(res, await service.copyTemplate(req.auth, req.params.id, req.body), 201); },
     async publishTemplate(req, res) { ok(res, await service.publishTemplate(req.auth, req.params.template_id)); },
+    async retireTemplate(req, res) { ok(res, await service.retireTemplate(req.auth, req.params.template_id)); },
     async deleteTemplate(req, res) { ok(res, await service.deleteTemplate(req.auth, req.params.id)); },
     async createSection(req, res) { ok(res, await service.createSection(req.auth, req.params.template_id, req.body), 201); },
     async updateSection(req, res) { ok(res, await service.updateSection(req.auth, req.params.id, req.body)); },

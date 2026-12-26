@@ -6,7 +6,7 @@ import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { UserAvatarBadge } from '../../shared/ui/UserAvatarBadge.jsx'
 import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
-import { showValue } from '../../shared/ui/format-value.js'
+import { formatFirstExam } from '../../shared/ui/format-value.js'
 import { requestApi } from '../../shared/api/business.js'
 import { uploadAvatar, IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../shared/api/media.js'
 import { useSession } from './context.js'
@@ -23,7 +23,12 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
   const [notice, setNotice] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [avatarOverride, setAvatarOverride] = useState(null)
   const fileInputRef = useRef(null)
+  const propHasAvatar = Boolean(hasAvatar)
+  const effectiveHasAvatar = avatarOverride && avatarOverride.propValue === propHasAvatar
+    ? avatarOverride.value
+    : propHasAvatar
 
   function handleSelect(event) {
     const file = event.currentTarget.files?.[0] || null
@@ -60,6 +65,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
       }
       setSelectedFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
+      setAvatarOverride({ propValue: propHasAvatar, value: true })
       setRevision((v) => v + 1)
       setNotice('Đã cập nhật ảnh đại diện.')
       onChanged?.()
@@ -87,7 +93,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
           avatar_revision: (session.user.avatar_revision || 0) + 1,
         }, requestSessionId)
       }
-      setRevision((v) => v + 1)
+      setAvatarOverride({ propValue: propHasAvatar, value: false })
       setConfirmRemove(false)
       setNotice('Đã gỡ ảnh đại diện.')
       onChanged?.()
@@ -102,7 +108,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
   return (
     <div className="profile-avatar-card">
       <div className="profile-avatar-header">
-        <UserAvatarBadge fullName={fullName} hasAvatar={hasAvatar} token={session?.token || ''} revision={revision} size="lg" />
+        <UserAvatarBadge fullName={fullName} hasAvatar={effectiveHasAvatar} token={session?.token || ''} revision={revision} size="lg" />
         <div>
           <h2>Ảnh đại diện</h2>
           <p className="field-hint">Định dạng JPEG, PNG hoặc WebP (tối đa 5 MB).</p>
@@ -120,7 +126,7 @@ export function ProfileAvatarCard({ fullName, hasAvatar = false, onChanged }) {
           <button type="submit" disabled={Boolean(pending) || !selectedFile}>
             {pending === 'upload' ? 'Đang tải ảnh…' : 'Tải ảnh đại diện'}
           </button>
-          {hasAvatar && (
+          {effectiveHasAvatar && (
             confirmRemove ? (
               <>
                 <button type="button" className="danger" disabled={Boolean(pending)} onClick={handleRemove}>
@@ -165,7 +171,7 @@ export function ProfileSummaryCard({ profile }) {
       {patient && (
         <dl className="details" style={{ margin: 0 }}>
           {patient.health_insurance_number && <div><dt>Số thẻ BHYT</dt><dd>{patient.health_insurance_number}{patient.health_insurance_validate ? ` (đến ${patient.health_insurance_validate})` : ''}</dd></div>}
-          <div><dt>Khám lần đầu</dt><dd>{patient.first_visit ? showValue(patient.first_visit) : 'Chưa ghi nhận'}</dd></div>
+          <div><dt>Khám lần đầu</dt><dd>{formatFirstExam(patient.first_visit, patient.first_visit_date)}</dd></div>
           <div><dt>Bắt đầu ngoại trú</dt><dd>{patient.outpatient_start_date || '—'}</dd></div>
           <div><dt>Kết thúc ngoại trú</dt><dd>{patient.outpatient_end_date || '—'}</dd></div>
         </dl>

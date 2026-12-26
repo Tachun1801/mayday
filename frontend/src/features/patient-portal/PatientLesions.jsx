@@ -4,6 +4,7 @@ import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { FieldDetails, RemoteTable } from '../../shared/ui/DataView.jsx'
 import { PagedChoice } from '../../shared/ui/PagedChoice.jsx'
+import { formatAttachmentChoiceLabel } from '../../shared/ui/clinical-labels.js'
 import { PrivateImage } from '../media/MediaPanel.jsx'
 import { LesionPhotoForm } from '../medical-records/LesionForms.jsx'
 import { LesionEpisodeEditDelete, LesionLocationEditDelete, LesionMilestoneComparison, LesionPhotoDeleteAction } from '../medical-records/LesionActions.jsx'
@@ -95,7 +96,7 @@ export function PatientPhotoForm({ path, recordPath, locationPath, attachmentRev
   return <details><summary>Thêm ảnh tiến triển vào đợt này</summary><p>Chọn ảnh đã tải lên hồ sơ để gắn vào đợt tổn thương này.</p>
     <form key={mutation.recovery.generation} className="intake-form" onSubmit={submit} aria-busy={mutation.pending}><fieldset disabled={mutation.pending || mutation.requiresReadback}>
       <legend>Ảnh của đợt tổn thương</legend>
-      <PagedChoice path={`${recordPath}/attachments`} refreshKey={attachmentRevision} name="attachment" label="Ảnh đã tải lên hồ sơ" idField="id" textField="ten_tep_goc" required images />
+      <PagedChoice path={`${recordPath}/attachments`} refreshKey={attachmentRevision} name="attachment" label="Ảnh đã tải lên hồ sơ" idField="id" textField="ten_tep_goc" formatOption={formatAttachmentChoiceLabel} required images />
       <PagedChoice path={locationPath} refreshKey={locationRevision} name="location" label="Vị trí trong đợt này" idField="ma_vi_tri_ton_thuong" textField="vi_tri_co_the" />
       <label htmlFor={`${id}-taken`}>Ngày giờ chụp (giờ thiết bị)<input id={`${id}-taken`} name="taken" type="datetime-local" required /></label>
       <label htmlFor={`${id}-stage`}>Mốc tiến triển<select id={`${id}-stage`} name="stage" required defaultValue=""><option value="" disabled>Chọn mốc</option><option value="start">Khởi phát</option><option value="peak">Đỉnh điểm</option><option value="normal">Bình thường đã ghi nhận</option></select></label>

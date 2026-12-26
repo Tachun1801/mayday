@@ -8,10 +8,14 @@ function formatClock(totalSeconds) {
   return `${mm}:${ss}`
 }
 
-export function ProvocationTimerButton({ standardMinutes, testName = '' }) {
+export function ProvocationTimerButton({ standardMinutes, testName = '', isReference = false, allowCustom = false }) {
   const { notify } = useToast()
   const minutes = Number(standardMinutes)
-  const validMinutes = Number.isFinite(minutes) && minutes > 0 ? minutes : 0
+  const [customMinutes, setCustomMinutes] = useState('10')
+  const parsedCustom = Number(customMinutes)
+  const validMinutes = Number.isFinite(minutes) && minutes > 0
+    ? minutes
+    : (allowCustom && Number.isFinite(parsedCustom) && parsedCustom > 0 && parsedCustom <= 60 ? parsedCustom : 0)
   const initialSeconds = validMinutes > 0 ? Math.max(1, Math.round(validMinutes * 60)) : 0
 
   const [remainingSec, setRemainingSec] = useState(initialSeconds)
@@ -38,12 +42,32 @@ export function ProvocationTimerButton({ standardMinutes, testName = '' }) {
 
   return (
     <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+      {allowCustom && !(Number.isFinite(minutes) && minutes > 0) && (
+        <input
+          type="number"
+          min={1}
+          max={60}
+          step={1}
+          aria-label="Số phút bấm giờ nghiệm pháp"
+          value={customMinutes}
+          onChange={(e) => {
+            const val = e.target.value
+            setCustomMinutes(val)
+            const n = Number(val)
+            if (Number.isFinite(n) && n > 0 && n <= 60) {
+              setRunning(false)
+              setRemainingSec(Math.round(n * 60))
+            }
+          }}
+          style={{ width: '4.2rem', minHeight: '1.85rem', padding: '0.15rem 0.4rem', fontSize: '0.78rem' }}
+        />
+      )}
       <span
         className={`emr-metric-pill tabular-nums ${
           remainingSec === 0 ? 'emr-metric-pill--ok' : running ? 'emr-metric-pill--warn' : 'emr-metric-pill--info'
         }`}
       >
-        ⏱ {formatClock(remainingSec)} / {validMinutes} phút
+        ⏱ {formatClock(remainingSec)} / {validMinutes} phút{isReference ? ' · tham khảo' : ''}
       </span>
       <button
         type="button"

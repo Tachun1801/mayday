@@ -6,6 +6,7 @@ import {
   TRIGGER_TO_PROVOCATION,
   WHEAL_MORPHOLOGIES,
   formatEnumDisplay,
+  getStandardProvocationMinutes,
   hasCommaToken,
   inferCinduKeyFromProvocationName,
   interpretAect,
@@ -1379,8 +1380,17 @@ const MAN_STEP_GROUPS = {
               </div>
             </div>
 
+            {(draft.provocation.ngung_khang_histamine !== null || draft.provocation.ngung_corticoid !== null)
+              && (!draft.provocation.items || draft.provocation.items.length === 0) && (
+              <p role="status" className="emr-alert emr-alert--warn" style={{ marginBottom: '0.65rem' }}>
+                Vui lòng thêm ít nhất 1 dòng nghiệm pháp bên dưới để lưu thông tin ngừng kháng Histamine / Corticoid.
+              </p>
+            )}
+
             {(draft.provocation.items || []).map((item, idx) => {
               const selectedType = provTypes.find((pt) => String(pt.ma_nghiem_phap) === String(item.loai_nghiem_phap)) || null
+              const timerSpec = getStandardProvocationMinutes(selectedType)
+              const hasThresholdValue = Boolean(String(item.nguong_gia_tri_so || '').trim() || String(item.nguong_gia_tri_chu || '').trim())
               return (
               <div key={idx} style={{ padding: '0.65rem', marginBottom: '0.6rem', border: '1px solid var(--dm-border)', borderRadius: '8px' }}>
                 <div className="emr-grid-4" style={{ alignItems: 'end' }}>
@@ -1440,7 +1450,7 @@ const MAN_STEP_GROUPS = {
                   </label>
 
                   <label className="emr-field">
-                    <span className="emr-field__label">Ngưỡng số &amp; Đơn vị</span>
+                    <span className="emr-field__label">Ngưỡng số &amp; Đơn vị{hasThresholdValue ? ' *' : ''}</span>
                     <div className="emr-unit-wrap">
                       <input
                         value={item.nguong_gia_tri_so}
@@ -1555,7 +1565,7 @@ const MAN_STEP_GROUPS = {
                   </label>
                 )}
 
-                {(selectedType?.phuong_phap_thuc_hien || selectedType?.thoi_gian_chuan) && (
+                {(selectedType?.phuong_phap_thuc_hien || timerSpec.minutes || selectedType?.la_can_nguyen_khac) && (
                   <div
                     style={{
                       display: 'flex',
@@ -1575,10 +1585,12 @@ const MAN_STEP_GROUPS = {
                         <strong>Quy trình chuẩn:</strong> {selectedType.phuong_phap_thuc_hien}
                       </span>
                     )}
-                    {selectedType.thoi_gian_chuan && (
+                    {(timerSpec.minutes || selectedType?.la_can_nguyen_khac) && (
                       <ProvocationTimerButton
-                        key={`${idx}-${item.loai_nghiem_phap}-${selectedType.thoi_gian_chuan}`}
-                        standardMinutes={selectedType.thoi_gian_chuan}
+                        key={`${idx}-${item.loai_nghiem_phap}-${timerSpec.minutes || 'custom'}`}
+                        standardMinutes={timerSpec.minutes}
+                        isReference={timerSpec.source === 'eaaci_reference'}
+                        allowCustom={Boolean(selectedType?.la_can_nguyen_khac)}
                         testName={selectedType.ten_nghiem_phap}
                       />
                     )}

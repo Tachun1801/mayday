@@ -1,11 +1,18 @@
 import {
   formatEnumDisplay,
+  interpretAect,
+  interpretCuQ2ol,
   interpretDlqi,
   interpretUct,
   summarizeAcuteDiagnosis,
   summarizeCinduSubtypes,
 } from '../../shared/ui/clinical-labels.js'
-import { computePrimaryUasSummary } from './emr-state.js'
+import { formatFirstExam } from '../../shared/ui/format-value.js'
+import { computeLiveAcuteRatios, computePrimaryUasSummary } from './emr-state.js'
+
+function hasVal(v) {
+  return v !== null && v !== undefined && String(v).trim() !== ''
+}
 
 export function EmrPrintSheet({ draft, snapshot = null, doctorName = '', preview = false }) {
   const person = draft?.patient?.person || {}
@@ -14,8 +21,49 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '', preview
   const visit = draft?.visit || {}
   const vitals = draft?.vitals || {}
   const uas = rec.type === 'MAN' ? computePrimaryUasSummary(draft?.uasAssessment) : null
-  const uct = draft?.proms?.uct_diem !== '' && draft?.proms?.uct_diem != null ? Number(draft.proms.uct_diem) : null
-  const dlqi = draft?.proms?.dlqi_diem !== '' && draft?.proms?.dlqi_diem != null ? Number(draft.proms.dlqi_diem) : null
+  const uct = hasVal(draft?.proms?.uct_diem) ? Number(draft.proms.uct_diem) : null
+  const aect = hasVal(draft?.proms?.aect_diem) ? Number(draft.proms.aect_diem) : null
+  const dlqi = hasVal(draft?.proms?.dlqi_diem) ? Number(draft.proms.dlqi_diem) : null
+  const cuqRaw = hasVal(draft?.proms?.cu_q2ol_diem) ? String(draft.proms.cu_q2ol_diem).trim() : null
+  const cuqNum = cuqRaw !== null ? Number(cuqRaw) : null
+
+  const promParts = []
+  if (Number.isFinite(uct)) promParts.push(`UCT ${uct}/16 (${interpretUct(uct)?.text || ''})`)
+  if (Number.isFinite(aect)) promParts.push(`AECT ${aect}/16${interpretAect(aect)?.text ? ` (${interpretAect(aect).text})` : ''}`)
+  if (Number.isFinite(dlqi)) promParts.push(`DLQI ${dlqi}/30 (${interpretDlqi(dlqi)?.text || ''})`)
+  if (cuqRaw !== null) promParts.push(`CU-Q2oL ${cuqRaw}${Number.isFinite(cuqNum) && interpretCuQ2ol(cuqNum)?.text ? ` (${interpretCuQ2ol(cuqNum).text})` : ''}`)
+
+  const labRes = draft?.labResult?.result || {}
+  const labDet = draft?.labResult?.detail || {}
+  const labItems = []
+  if (rec.type !== 'TUY_CHINH') {
+    if (hasVal(labRes.wbc)) labItems.push(`WBC: ${labRes.wbc} G/L`)
+    if (hasVal(labRes.crp)) labItems.push(`CRP: ${labRes.crp} mg/L`)
+    if (hasVal(labRes.ige_toan_phan)) labItems.push(`IgE toàn phần: ${labRes.ige_toan_phan} IU/mL`)
+    if (rec.type === 'CAP') {
+      if (hasVal(labDet.neu)) labItems.push(`NEU: ${labDet.neu} G/L`)
+      if (hasVal(labDet.lym)) labItems.push(`LYM: ${labDet.lym} G/L`)
+      if (hasVal(labDet.plt)) labItems.push(`PLT: ${labDet.plt} G/L`)
+      const ratios = computeLiveAcuteRatios(labDet, draft?.labResult?.readonlyComputed)
+      if (ratios.nlr != null) labItems.push(`NLR: ${ratios.nlr}`)
+      if (ratios.plr != null) labItems.push(`PLR: ${ratios.plr}`)
+    } else if (rec.type === 'MAN') {
+      if (hasVal(labDet.eo)) labItems.push(`EO: ${labDet.eo} G/L`)
+      if (hasVal(labDet.ba_bach_cau)) labItems.push(`BA: ${labDet.ba_bach_cau} G/L`)
+      if (hasVal(labDet.anti_tpo)) labItems.push(`Anti-TPO: ${labDet.anti_tpo} IU/mL`)
+      if (hasVal(labDet.tsh)) labItems.push(`TSH: ${labDet.tsh} mIU/L`)
+      if (hasVal(labDet.test_huyet_thanh_tu_than) && labDet.test_huyet_thanh_tu_than !== 'Chua lam') {
+        const diam = hasVal(labDet.asst_duong_kinh_mm) ? ` (${labDet.asst_duong_kinh_mm} mm)` : ''
+        labItems.push(`ASST: ${formatEnumDisplay(null, labDet.test_huyet_thanh_tu_than)}${diam}`)
+      }
+      if (hasVal(labDet.bat_ket_qua) && labDet.bat_ket_qua !== 'Chua lam') {
+        labItems.push(`BAT: ${formatEnumDisplay(null, labDet.bat_ket_qua)}`)
+      }
+    }
+  }
+
+  const provCatalog = Array.isArray(snapshot?.provocation_catalog) ? snapshot.provocation_catalog : []
+  const provItems = rec.type === 'MAN' && Array.isArray(draft?.provocation?.items) ? draft.provocation.items : []
 
   const activePrescriptions = Array.isArray(snapshot?.prescriptions)
     ? snapshot.prescriptions.filter((rx) => rx.trang_thai_don !== 'HUY')
@@ -90,7 +138,10 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '', preview
         <div style={{ textAlign: 'right' }}>
           <div>Mã hồ sơ: <strong>#{rec.id || '—'}</strong></div>
           <div>Mã BN: #{draft?.patient?.id || '—'}{pat.ma_his ? ` · HIS: ${pat.ma_his}` : ''}</div>
-          <div>Ngày khám: {visit.ngay_kham || '—'} (Lần {visit.lan_kham_thu || 1})</div>
+          <div>Khám lần đầu: <span>{formatFirstExam(snapshot?.record?.thoi_diem_kham_lan_dau, snapshot?.record?.ngay_kham_lan_dau)}</span></div>
+          {visit.ngay_kham && (
+            <div>Ngày khám: {formatFirstExam(null, visit.ngay_kham)}{visit.lan_kham_thu ? ` (Lần ${visit.lan_kham_thu})` : ''}</div>
+          )}
         </div>
       </div>
 
@@ -113,7 +164,12 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '', preview
         <div className="emr-print-grid">
           {rec.type === 'MAN' && (
             <>
-              <div><strong>Thể bệnh chính:</strong> {formatEnumDisplay(null, rec.detail?.chan_doan_chinh)}</div>
+              <div>
+                <strong>Thể bệnh chính:</strong>{' '}
+                {rec.detail?.chan_doan_chinh
+                  ? formatEnumDisplay('chan_doan_chinh', rec.detail.chan_doan_chinh)
+                  : (String(rec.common?.chan_doan_ban_dau_phong_kham || '').trim() || '—')}
+              </div>
               {['CSU', 'CSU + CIndU'].includes(rec.detail?.chan_doan_chinh) && (
                 <div><strong>Phân nhóm cơ chế CSU:</strong> {formatEnumDisplay('phan_nhom_csu', rec.detail?.phan_nhom_csu)}</div>
               )}
@@ -150,15 +206,59 @@ export function EmrPrintSheet({ draft, snapshot = null, doctorName = '', preview
               <strong>Điểm UAS7 ({uas.groupLabel}):</strong> HSS7 (Sẩn phù) {uas.hss7 ?? '—'}/21 + ISS7 (Ngứa) {uas.iss7 ?? '—'}/21 = <strong>{uas.uas7}/42</strong> ({uas.interp?.text || ''})
             </div>
           )}
-          {(Number.isFinite(uct) || Number.isFinite(dlqi)) && (
+          {promParts.length > 0 && (
             <div>
-              <strong>Thang điểm PROMs:</strong>{' '}
-              {Number.isFinite(uct) ? `UCT ${uct}/16 (${interpretUct(uct)?.text || ''})` : ''}
-              {Number.isFinite(uct) && Number.isFinite(dlqi) ? ' · ' : ''}
-              {Number.isFinite(dlqi) ? `DLQI ${dlqi}/30 (${interpretDlqi(dlqi)?.text || ''})` : ''}
+              <strong>Thang điểm PROMs:</strong> {promParts.join(' · ')}
             </div>
           )}
         </div>
+        {labItems.length > 0 && (
+          <div style={{ marginTop: '5pt' }}>
+            <strong>Kết quả Cận lâm sàng:</strong> {labItems.join(' · ')}
+          </div>
+        )}
+        {provItems.length > 0 && (
+          <div style={{ marginTop: '6pt' }}>
+            <strong>Nghiệm pháp kích thích (CIndU):</strong>
+            {(draft?.provocation?.ngung_khang_histamine === true || draft?.provocation?.ngung_corticoid === true) && (
+              <div style={{ fontSize: '9pt', marginTop: '2pt' }}>
+                {draft.provocation.ngung_khang_histamine === true && (
+                  <span>Đã ngừng kháng Histamine{hasVal(draft.provocation.thoi_gian_ngung_histamine) ? ` (${draft.provocation.thoi_gian_ngung_histamine} ngày)` : ''}. </span>
+                )}
+                {draft.provocation.ngung_corticoid === true && (
+                  <span>Đã ngừng Corticoid{hasVal(draft.provocation.thoi_gian_ngung_corticoid) ? ` (${draft.provocation.thoi_gian_ngung_corticoid} ngày)` : ''}.</span>
+                )}
+              </div>
+            )}
+            <table className="emr-print-table" style={{ marginTop: '3pt' }}>
+              <thead>
+                <tr>
+                  <th>Nghiệm pháp</th>
+                  <th>Kết quả</th>
+                  <th>Ngưỡng</th>
+                  <th>NRS (Ngứa/Rát/Đau)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {provItems.map((item, idx) => {
+                  const pt = provCatalog.find((entry) => String(entry.ma_nghiem_phap ?? entry.ma_loai_nghiem_phap) === String(item.loai_nghiem_phap))
+                  const name = item.can_nguyen_khac_ten || pt?.ten_nghiem_phap || `#${item.loai_nghiem_phap}`
+                  const unitDisplay = hasVal(item.don_vi_do) ? formatEnumDisplay('don_vi_do', item.don_vi_do) : ''
+                  const threshold = [item.nguong_gia_tri_so || item.nguong_gia_tri_chu, unitDisplay].filter(hasVal).join(' ') || '—'
+                  const nrs = [item.diem_ngua_nrs, item.diem_bong_rat_nrs, item.diem_dau_nrs].map((v) => (hasVal(v) ? v : '—')).join(' / ')
+                  return (
+                    <tr key={`${item.loai_nghiem_phap}-${idx}`}>
+                      <td>{name}</td>
+                      <td>{formatEnumDisplay(null, item.ket_qua)}</td>
+                      <td>{threshold}</td>
+                      <td>{nrs}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         {visit.common?.tom_tat_buoi_kham && (
           <div style={{ marginTop: '4pt' }}>
             <strong>Tóm tắt lâm sàng:</strong> {visit.common.tom_tat_buoi_kham}

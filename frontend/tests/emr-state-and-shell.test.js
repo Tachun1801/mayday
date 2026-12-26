@@ -314,6 +314,23 @@ test('EmrPatientBanner, EmrAdminTab, and EmrPrintSheet render cleanly with expir
   assert.match(printHtml, /Mề đay mạn tính tự phát/)
 })
 
+test('EMR and A4 print use the first visit date without adding a time or an unrecorded visit', async () => {
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const dateOnly = {
+    ...SAMPLE_SNAPSHOT,
+    record: { ...SAMPLE_SNAPSHOT.record, thoi_diem_kham_lan_dau: null, ngay_kham_lan_dau: '2026-12-03' },
+  }
+  const draft = hydrateEmrDraft(dateOnly, '55')
+  for (const name of ['EmrPatientBanner', 'EmrPrintSheet']) {
+    assert.match(render(name, { draft, snapshot: dateOnly }), /Khám lần đầu: <span>03\/12\/2026<\/span>/)
+  }
+  const withoutVisit = { ...dateOnly, record: { ...dateOnly.record, ngay_kham_lan_dau: null }, visits: [] }
+  const withoutVisitDraft = hydrateEmrDraft(withoutVisit)
+  const print = render('EmrPrintSheet', { draft: withoutVisitDraft, snapshot: withoutVisit })
+  assert.match(print, /Khám lần đầu: <span><\/span>/)
+  assert.doesNotMatch(print, /Ngày khám:|\(Lần 1\)/)
+})
+
 test('Task 7: EmrWorkstationPage isolates loadWorkspace from JWT rotation, serializes reloads, and awaits refresh on status transitions', async () => {
   const { readFile } = await import('node:fs/promises')
   const source = await readFile(
@@ -408,4 +425,175 @@ test('S2-11/12/13 & S3-#8/9/11: mergeRestoredSessionDraft preserves server statu
     },
   })
   assert.match(printHtml, /Giá trị từ forms\.items/)
+})
+
+test('S2-02: parseIsoInterval/buildIsoInterval round-trip ISO durations without W and computeLiveAcuteRatios trims/computes live ratios safely', async () => {
+  const { parseIsoInterval, buildIsoInterval, formatLabRatio } = await import('../src/shared/ui/format-value.js')
+  const { computeLiveAcuteRatios } = await import('../src/features/emr/emr-state.js')
+
+  assert.equal(buildIsoInterval('2', 'hours'), 'PT2H')
+  assert.equal(buildIsoInterval('30', 'minutes'), 'PT30M')
+  assert.equal(buildIsoInterval('2', 'weeks'), 'P14D')
+  assert.equal(buildIsoInterval('3', 'months'), 'P3M')
+  assert.equal(buildIsoInterval('', 'hours'), '')
+  assert.equal(buildIsoInterval('-1', 'hours'), '')
+  assert.deepEqual(parseIsoInterval('P0Y0M0DT2H0M0S'), { amount: '2', unit: 'hours', complex: false, raw: 'P0Y0M0DT2H0M0S' })
+  assert.deepEqual(parseIsoInterval('P14D'), { amount: '2', unit: 'weeks', complex: false, raw: 'P14D' })
+  assert.deepEqual(parseIsoInterval('P7D', 'days'), { amount: '7', unit: 'days', complex: false, raw: 'P7D' })
+  assert.deepEqual(parseIsoInterval({ days: 14 }, 'days'), { amount: '14', unit: 'days', complex: false, raw: 'P14D' })
+  assert.equal(parseIsoInterval('P1DT2H').complex, true)
+
+  assert.equal(formatLabRatio('3.000000'), '3')
+  assert.equal(formatLabRatio('138.888889'), '138.89')
+  assert.equal(formatLabRatio(null), null)
+  assert.deepEqual(
+    computeLiveAcuteRatios({ neu: '5.4', lym: '1.8', plt: '250' }, { nlr: null, plr: null }),
+    { nlr: '3', plr: '138.89', isPreview: true },
+  )
+  assert.deepEqual(
+    computeLiveAcuteRatios({ neu: '5.4', lym: '0', plt: '250' }, { nlr: null, plr: null }),
+    { nlr: null, plr: null, isPreview: false },
+  )
+  assert.deepEqual(
+    computeLiveAcuteRatios({ neu: '5.4', lym: '1.8', plt: '250' }, { nlr: '3.000000', plr: '138.888889' }),
+    { nlr: '3', plr: '138.89', isPreview: false },
+  )
+})
+
+test('S2-05: buildAcceptQueueVisitPayload sends selected room_id or null and EmrWorklistItem renders full-card trigger for pending queue', async () => {
+  const { buildAcceptQueueVisitPayload } = await import('../src/features/emr/emr-state.js')
+  assert.deepEqual(
+    buildAcceptQueueVisitPayload({ examDate: '2026-12-27', roomId: '12', fallbackDate: '2026-12-26' }),
+    { visit: { ngay_kham: '2026-12-27', ma_phong_kham: '12' } },
+  )
+  assert.deepEqual(
+    buildAcceptQueueVisitPayload({ examDate: '', roomId: '', fallbackDate: '2026-12-26' }),
+    { visit: { ngay_kham: '2026-12-26', ma_phong_kham: null } },
+  )
+
+  const pendingHtml = render('EmrWorklistItem', {
+    item: {
+      record_id: '99',
+      patient_id: '15',
+      full_name: 'BN Chờ Khám',
+      loai_benh_an: 'MAN',
+      status: 'pending',
+      is_pending_queue: true,
+    },
+    isSelected: false,
+    canAcceptQueue: true,
+    acceptingId: '',
+    onOpenAcceptModal() {},
+  })
+  assert.match(pendingHtml, /<button[^>]*class="[^"]*emr-patient-item__link[^"]*emr-patient-item__trigger[^"]*"/)
+  assert.match(pendingHtml, /Nhận ca &amp; Mở Bàn khám/)
+  assert.equal((pendingHtml.match(/<button/g) || []).length, 1, 'Pending card should have a single card-covering trigger button (no nested buttons)')
+})
+
+test('S2-06: getStandardProvocationMinutes falls back to EAACI reference durations and validateProvocationDraft enforces units, exclusivity, non-negative, and H1/Corticoid items', async () => {
+  const { getStandardProvocationMinutes } = await import('../src/shared/ui/clinical-labels.js')
+  const { validateProvocationDraft } = await import('../src/features/emr/emr-state.js')
+
+  assert.deepEqual(
+    getStandardProvocationMinutes({ ten_nghiem_phap: 'Mề đay da vẽ nổi', thoi_gian_chuan: 12 }),
+    { minutes: 12, source: 'db' },
+  )
+  assert.deepEqual(
+    getStandardProvocationMinutes({ ten_nghiem_phap: 'Mề đay da vẽ nổi', phuong_phap_thuc_hien: 'FricTest', thoi_gian_chuan: null }),
+    { minutes: 10, source: 'eaaci_reference' },
+  )
+  assert.deepEqual(
+    getStandardProvocationMinutes({ ten_nghiem_phap: 'Mề đay do lạnh', phuong_phap_thuc_hien: 'TempTest / cục đá', thoi_gian_chuan: null }),
+    { minutes: 5, source: 'eaaci_reference' },
+  )
+  assert.deepEqual(
+    getStandardProvocationMinutes({ ten_nghiem_phap: 'Mề đay do nước', thoi_gian_chuan: null }),
+    { minutes: 20, source: 'eaaci_reference' },
+  )
+
+  const catalog = [
+    { ma_nghiem_phap: '1', ten_nghiem_phap: 'Da vẽ nổi', la_can_nguyen_khac: false },
+    { ma_nghiem_phap: '9', ten_nghiem_phap: 'Căn nguyên khác', la_can_nguyen_khac: true },
+  ]
+  assert.match(
+    validateProvocationDraft({ ngung_khang_histamine: true, thoi_gian_ngung_histamine: '5', ngung_corticoid: null, items: [] }, catalog)[0],
+    /ít nhất 1 dòng nghiệm pháp/i,
+  )
+  assert.match(
+    validateProvocationDraft({ items: [{ loai_nghiem_phap: '1', nguong_gia_tri_so: '10', nguong_gia_tri_chu: '', don_vi_do: '' }] }, catalog)[0],
+    /đơn vị đo/i,
+  )
+  assert.match(
+    validateProvocationDraft({ items: [{ loai_nghiem_phap: '1', nguong_gia_tri_so: '10', nguong_gia_tri_chu: 'Mức 2', don_vi_do: 'diem' }] }, catalog)[0],
+    /một trong hai/i,
+  )
+  assert.match(
+    validateProvocationDraft({ items: [{ loai_nghiem_phap: '1', nguong_gia_tri_so: '-5', nguong_gia_tri_chu: '', don_vi_do: 'phut' }] }, catalog)[0],
+    /không âm/i,
+  )
+  assert.deepEqual(
+    validateProvocationDraft({ items: [{ loai_nghiem_phap: '1', nguong_gia_tri_so: '-2', nguong_gia_tri_chu: '', don_vi_do: 'do_c' }] }, catalog),
+    [],
+  )
+  // PostgreSQL numeric(12,4) values returned on reload (e.g. "10.0000", "-2.5000", "0.0025") must pass
+  assert.deepEqual(
+    validateProvocationDraft({
+      items: [
+        { loai_nghiem_phap: '1', nguong_gia_tri_so: '10.0000', nguong_gia_tri_chu: '', don_vi_do: 'phut' },
+        { loai_nghiem_phap: '1', nguong_gia_tri_so: '-2.5000', nguong_gia_tri_chu: '', don_vi_do: 'do_c' },
+        { loai_nghiem_phap: '1', nguong_gia_tri_so: '0.0025', nguong_gia_tri_chu: '', don_vi_do: 'kg' },
+      ],
+    }, catalog),
+    [],
+  )
+  assert.match(
+    validateProvocationDraft({ items: [{ loai_nghiem_phap: '1', nguong_gia_tri_so: '1.12345', nguong_gia_tri_chu: '', don_vi_do: 'phut' }] }, catalog)[0],
+    /4 chữ số thập phân/i,
+  )
+  assert.match(
+    validateProvocationDraft({ items: [{ loai_nghiem_phap: '1', nguong_gia_tri_so: '123456789', nguong_gia_tri_chu: '', don_vi_do: 'phut' }] }, catalog)[0],
+    /8 chữ số nguyên/i,
+  )
+  assert.match(
+    validateProvocationDraft({
+      ngung_khang_histamine: true,
+      thoi_gian_ngung_histamine: '-3',
+      items: [{ loai_nghiem_phap: '1', ket_qua: 'Am tinh' }],
+    }, catalog)[0],
+    /thời gian ngừng/i,
+  )
+})
+
+test('S2-08: EmrAdminTab renders explicit disabled on all 19 controls and read-only A2 subtitle when locked', async () => {
+  const { hydrateEmrDraft } = await import('../src/features/emr/emr-state.js')
+  const draft = hydrateEmrDraft({
+    patient: { ma_benh_nhan: '11', ho_ten: 'Nguyễn Thị Hoa' },
+    record: { ma_ho_so: '21', ma_benh_nhan: '11', loai_benh_an: 'MAN', trang_thai: 'completed', assigned_to_current_doctor: true },
+    visits: [{ ma_phien_kham: '55', ma_bac_si: '7', lan_kham_thu: 1, ngay_kham: '2026-12-20' }],
+  })
+  const lockedHtml = render('EmrAdminTab', {
+    draft,
+    canEditPatient: false,
+    canEditRecord: false,
+    onChange() {},
+  })
+  const controls = lockedHtml.match(/<(?:input|select|textarea)\b[^>]*>/g) || []
+  assert.equal(controls.length, 19)
+  for (const tag of controls) {
+    assert.match(tag, /\bdisabled=""/, `Expected disabled attribute on control: ${tag}`)
+  }
+  assert.match(lockedHtml, /Chế độ chỉ xem thông tin hành chính/)
+  assert.match(lockedHtml, /Chế độ chỉ xem đợt điều trị ngoại trú/)
+
+  const editableHtml = render('EmrAdminTab', {
+    draft,
+    canEditPatient: true,
+    canEditRecord: true,
+    onChange() {},
+  })
+  const editableControls = editableHtml.match(/<(?:input|select|textarea)\b[^>]*>/g) || []
+  assert.equal(editableControls.length, 19)
+  for (const tag of editableControls) {
+    assert.doesNotMatch(tag, /\bdisabled=""/, `Expected editable control not to be disabled: ${tag}`)
+  }
 })

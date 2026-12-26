@@ -107,6 +107,15 @@ function createAdministrationWriteRepository(client) {
       const { rows } = await client.query('INSERT INTO public.vaitro (ten_vai_tro, ten_hien_thi, mo_ta_vai_tro) VALUES ($1, $2, $3) RETURNING ma_vai_tro::text AS role_id', [input.ten_vai_tro, input.ten_hien_thi, input.mo_ta_vai_tro]);
       return rows[0];
     },
+    async roleHasAccounts(roleId) {
+      const { rows } = await client.query('SELECT EXISTS (SELECT 1 FROM public.taikhoan WHERE ma_vai_tro = $1) AS used', [roleId]);
+      return rows[0]?.used === true;
+    },
+    async deleteRole(roleId) {
+      await client.query('DELETE FROM public.vaitroquyenhan WHERE ma_vai_tro = $1', [roleId]);
+      const { rowCount } = await client.query('DELETE FROM public.vaitro WHERE ma_vai_tro = $1', [roleId]);
+      return rowCount > 0;
+    },
     async deleteAccount(target) {
       // Order matters: taikhoan -> nhanvien -> nguoi. Any remaining reference (RESTRICT) aborts the whole transaction.
       await client.query('DELETE FROM public.taikhoan WHERE ma_tai_khoan = $1', [target.account_id]);

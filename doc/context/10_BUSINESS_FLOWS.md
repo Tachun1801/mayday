@@ -8,7 +8,7 @@ Routes/payload/action chi tiết tại [current-api](../current-api.md); các lu
 
 1. Bệnh nhân `/register` tạo fresh `nguoi`/`benhnhan`/`taikhoan` với role cấu hình (`PATIENT_SIGNUP_ROLE_ID`); không OTP/link theo phone/auto-login. Đăng nhập chung `/login` rồi vào `/portal`.
 2. Bệnh nhân có thể gửi khai báo ban đầu (`CAP`/`MAN` + phần thông tin nền và `personal_history` theo cặp được schema hỗ trợ + ảnh đính kèm) tại `/portal/consultations/new` (`POST /patient-consultations`) tạo hồ sơ `draft` chưa có `phienkham`; được sửa trước khi bác sĩ tiếp nhận (`PATCH /patient-consultations/:id`), sau khi tiếp nhận chuyển chỉ đọc (`409`).
-3. Bác sĩ xem hàng đợi chung tối thiểu tại `/consultations/queue` (`GET /patient-consultations/queue`: các hồ sơ `draft` chưa có `phienkham`) và nhận ca nguyên tử một lần (`POST /patient-consultations/:id/accept`) dưới khóa parent để tạo `phienkham` lần 1 + subtype và gán `ma_bac_si` từ caller.
+3. Bác sĩ xem hàng đợi chung tối thiểu tại `/consultations/queue` (`GET /patient-consultations/queue`: các hồ sơ `draft` chưa có `phienkham`) và nhận ca nguyên tử một lần (`POST /patient-consultations/:id/accept`). Dưới khóa hồ sơ, backend tạo phiên đầu và subtype tương ứng, gán bác sĩ từ phiên đăng nhập, chuyển hồ sơ sang `in_progress` và ghi mốc khám lần đầu nếu chưa có.
 4. Hoặc với bệnh nhân đã đăng ký chưa có hồ sơ nào, staff có cả `patients.write` + `records.write` nhập đúng `username` + `phone` tại `/patients/first-contact` (lookup tối thiểu, transaction khóa kiểm tra occupancy lại, tạo hồ sơ `CAP`/`MAN` và phiên đầu một lần duy nhất).
 
 ## Tiếp nhận trực tiếp, khám/tái khám và hoàn tất

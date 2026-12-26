@@ -1,5 +1,7 @@
 # Cổng bệnh nhân
 
+Danh sách, chi tiết và phiếu hướng dẫn điều trị dùng chung cách hiển thị Khám lần đầu với màn hình nghiệp vụ. Ngày từ phiên số 1 được hiển thị ở dạng ngày/tháng/năm khi chưa có mốc giờ. Phiếu in lấy đợt điều trị ngoại trú từ các trường ngày điều trị.
+
 Hoàn thiện 30/11: form AAS kiểm GET lịch sử phân trang theo ngày trước khi cho nhập. Sau lưu/đối soát và khi mở lại trang đã có dữ liệu, hiển thị điểm đã lưu và ẩn/khóa form tạo. Không thêm luồng sửa ngày hoặc đổi schema. Lỗi đọc lịch sử giữ khóa và cho kiểm tra lại; lost-response tiếp tục dùng matcher snapshot hiện hữu.
 
 Review 30/11: sàng lọc bắt buộc bốn câu Có/Không tường minh, dùng nguyên văn DDL; UUID theo lượt giữ trong memory/snapshot, readback kiểm đúng UUID/patient/payload kể cả trang sau. Chỉ `CHUYEN_BUOC_1` mới hiện liên kết tiếp tục khai báo, sửa đáp án ẩn kết quả cũ. AAS readback khớp hồ sơ/ngày/cờ/khung giờ/bốn điểm của request gốc, không dùng ngày hiện tại sau midnight. Không tự retry POST; response cũ/hỏng hoặc list chưa có đúng target giữ khóa. HTTP write-disabled trả 403 giữ draft và không vào recovery.

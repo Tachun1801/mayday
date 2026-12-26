@@ -73,8 +73,10 @@ function PatientUserEditor({ user, reload }) {
 export function PatientUsersPanel({ refreshKey = 0, onChanged }) {
   const { session } = useSession()
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
+  const pageSizeId = useId()
   const canRead = hasAllowedAction(session?.user, 'accounts.read')
-  const state = useResource(`/admin/users?user_type=patient&page=${page}&limit=20`, { enabled: canRead, refreshKey })
+  const state = useResource(`/admin/users?user_type=patient&page=${page}&limit=${limit}`, { enabled: canRead, refreshKey })
   if (!canRead) return null
 
   const patients = Array.isArray(state.data) ? state.data : []
@@ -85,14 +87,32 @@ export function PatientUsersPanel({ refreshKey = 0, onChanged }) {
   }
 
   return <section aria-label="Tài khoản bệnh nhân">
-    <h2>Tài khoản bệnh nhân</h2>
+    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+      <h2>Tài khoản bệnh nhân</h2>
+      <label htmlFor={pageSizeId} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', margin: 0, fontSize: '0.84rem' }}>
+        <span>Hiển thị</span>
+        <select
+          id={pageSizeId}
+          value={String(limit)}
+          onChange={(event) => {
+            setLimit(Number(event.target.value))
+            setPage(1)
+          }}
+          style={{ width: 'auto', minWidth: '5.5rem', marginTop: 0 }}
+        >
+          <option value="10">10 dòng</option>
+          <option value="20">20 dòng</option>
+          <option value="50">50 dòng</option>
+        </select>
+      </label>
+    </div>
     <ResourceState {...state} />
     {!state.loading && !state.error && <>
       <DataTable
         title="Tài khoản bệnh nhân"
         items={patients}
         idField="user_id"
-        rowNumberOffset={(page - 1) * 20}
+        rowNumberOffset={(page - 1) * limit}
         columns={[
           ['full_name', 'Họ tên'],
           ['phone', 'Số điện thoại'],
@@ -104,7 +124,7 @@ export function PatientUsersPanel({ refreshKey = 0, onChanged }) {
           <AccountSessionsPanel accountId={user.user_id} />
         </>}
       />
-      <Pagination page={page} total={total} limit={20} title="tài khoản bệnh nhân" onChange={setPage} />
+      <Pagination page={page} total={total} limit={limit} title="tài khoản bệnh nhân" onChange={setPage} />
     </>}
   </section>
 }

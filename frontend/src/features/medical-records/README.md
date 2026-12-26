@@ -1,5 +1,7 @@
 # Hồ sơ và khám bệnh Web
 
+Trường Khám lần đầu trên danh sách thường, danh sách có bộ lọc và chi tiết hồ sơ ưu tiên mốc thời gian đã lưu, dùng ngày của phiên số 1 khi thiếu mốc và để trống khi chưa có dữ liệu. Danh sách có bộ lọc và chi tiết hành chính lấy hai trường riêng từ API Sheet.
+
 Hoàn thiện luồng chính 30/11: chuyển trạng thái, sửa bệnh án/phiên, đơn/kết quả cần `records.write`; upload cần `media.write`, tổn thương cần `lesions.write`, cùng assignment và trạng thái hiện hữu. Nghiệm pháp kiểm toàn bộ lịch sử theo phiên trước mở form; sau lưu/đối soát hoặc mở lại phiên đã có kết quả thì chuyển sang xem, không tạo lần hai. Nghiệm thu API/PG riêng và giới hạn provider: [Kiểm thử và nghiệm thu](../../../../doc/testing.md).
 
 Review 30/11: `chronic-scales.js` tạo context nghiệm pháp gồm record/visit/item_count/SHA-256 của payload canonical đầy đủ (tối đa 50 items), so numeric bằng chuỗi, không lưu raw clinical payload dài trong recovery store. Readback chờ matcher async, chỉ apply đúng phiên/nội dung. PROMs có thể có nhiều dòng giống điểm trong cùng phiên và thiếu operation key: mất response thì chỉ hiển thị candidate để đối soát, không xác nhận POST đã lưu hoặc mở khóa gửi lại từ dòng cũ. Success có ID vẫn làm trống riêng form; không auto retry hay hứa exactly-once.

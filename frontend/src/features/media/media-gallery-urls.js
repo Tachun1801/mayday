@@ -27,6 +27,22 @@ export function resolveBusinessFetchUrl(path, baseUrl = '/') {
   return `${withSlash}${rel.replace(/^\/+/, '')}`
 }
 
+export function formatAiAnalyzeError(status, code) {
+  if (status === 503 || code === '9002') {
+    return 'Dịch vụ phân tích AI hiện chưa được cấu hình hoặc tạm gián đoạn. Vui lòng thử lại sau hoặc đánh giá lâm sàng trực tiếp.'
+  }
+  if (status === 502 || code === '9001') {
+    return 'Không nhận được phản hồi hợp lệ từ máy chủ AI. Vui lòng thử lại sau.'
+  }
+  if (status === 403) {
+    return 'Tài khoản hiện tại không có quyền chạy phân tích AI cho ảnh này.'
+  }
+  if (status === 429) {
+    return 'Bạn vừa gửi quá nhiều yêu cầu phân tích AI. Vui lòng đợi một lát rồi thử lại.'
+  }
+  return 'Dịch vụ phân tích AI hiện chưa khả dụng. Vui lòng thử lại sau.'
+}
+
 export async function analyzeAttachmentAi(
   path,
   { token, itchSeverity = null, signal, fetchImpl = fetch, onUnauthorized = handleUnauthorized } = {},
@@ -72,8 +88,9 @@ export async function analyzeAttachmentAi(
     payload = null
   }
   if (!res.ok || payload?.code !== '1000') {
-    const err = new Error(payload?.message || 'Dịch vụ phân tích AI hiện chưa khả dụng.')
+    const err = new Error(formatAiAnalyzeError(res.status, payload?.code))
     err.status = res.status
+    err.code = payload?.code
     throw err
   }
   return {

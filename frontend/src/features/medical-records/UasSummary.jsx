@@ -141,7 +141,7 @@ export function UasCycleRecordPreview({ recordPath, cycleId }) {
   </div>
 }
 
-export function UasCyclesTable({ path, recordPath = null, title = 'Chu kỳ theo dõi UAS7 đã lưu', validCountLabel = 'Số ngày HOP_LE', refreshKey = 0 }) {
+export function UasCyclesTable({ path, recordPath = null, title = 'Chu kỳ theo dõi UAS7 đã lưu', validCountLabel = 'Số ngày hợp lệ', refreshKey = 0 }) {
   return <RemoteTable
     title={title}
     path={path}

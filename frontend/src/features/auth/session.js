@@ -172,3 +172,10 @@ export function hasAllAllowedActions(user, actions) {
   const allowed = allowedActions(user)
   return actions.every((action) => typeof action === 'string' && action.length > 0 && allowed.includes(action))
 }
+
+export function isOwnPatientRecord(item, user) {
+  if (!item || !user?.patient_id) return false
+  const itemPatientId = item.patient_id ?? item.ma_benh_nhan ?? null
+  if (!itemPatientId) return false
+  return String(itemPatientId) === String(user.patient_id)
+}

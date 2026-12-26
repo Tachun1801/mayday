@@ -202,16 +202,38 @@ export function UploadForm({ path, latch, onFinished }) {
       }
     }
   }
-  return <form className="intake-form" onSubmit={submit} aria-busy={pending}>
+  return <form className="intake-form" onSubmit={submit} aria-busy={pending} noValidate>
     <fieldset disabled={pending || blocked}><legend>Thêm ảnh lâm sàng riêng tư</legend>
-      <label htmlFor={id}>Ảnh JPEG/PNG/WebP (tối đa 10 ảnh/lượt, 5 MB/ảnh)<input id={id} name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required onChange={handleFileChange} /></label>
+      <div>
+        <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 500, marginBottom: '0.35rem' }}>
+          Ảnh JPEG/PNG/WebP (tối đa 10 ảnh/lượt, 5 MB/ảnh) <span className="req-mark" aria-hidden="true">*</span>
+        </span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
+          <input
+            id={id}
+            name="images"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            required
+            className="sr-only"
+            onChange={handleFileChange}
+          />
+          <label htmlFor={id} className="button-link secondary" style={{ margin: 0, cursor: 'pointer' }}>
+            Chọn ảnh từ máy…
+          </label>
+          <span className="field-hint" style={{ margin: 0 }}>
+            {previews.length > 0 ? `Đã chọn ${previews.length} ảnh` : 'Chưa chọn tệp nào'}
+          </span>
+        </div>
+      </div>
       <label htmlFor={`${id}-cat`}>Phân loại mục đích ảnh (tùy chọn)
         <select id={`${id}-cat`} name="category" defaultValue="">
           <option value="">-- Chưa phân loại --</option>
           <option value="TON_THUONG">Ảnh tổn thương da</option>
           <option value="XET_NGHIEM">Kết quả xét nghiệm</option>
           <option value="DON_THUOC_CU">Đơn thuốc / Hồ sơ cũ</option>
-          <option value="KHAC">Tài liệu khác (KHAC)</option>
+          <option value="KHAC">Tài liệu khác</option>
         </select>
       </label>
       <label htmlFor={`${id}-desc`}>Ghi chú / mô tả ảnh (tùy chọn)

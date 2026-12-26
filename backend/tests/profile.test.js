@@ -6,7 +6,7 @@ const row = {
   full_name: 'Synthetic Patient', phone: '0912345678', gender: 'Nu', birth_date: '1990-05-17', hamlet_address: 'Thon 1',
   commune_address: 'Xa A', city_address: 'Tinh B', career: 'Nong dan', ethnic: 'Kinh', health_insurance_number: 'HS123',
   health_insurance_validate: '2027-01-31', next_of_kin_name: 'Nguoi nha', next_of_kin_phone: '0987654321',
-  first_visit: new Date('2026-01-02T03:04:05Z'),
+  first_visit: new Date('2026-01-02T03:04:05Z'), first_visit_date: '2026-01-02',
 };
 const patient = { account_id: '10', person_id: '20', role_id: '4', patient_id: '20' };
 const staff = { account_id: '11', person_id: '21', role_id: '3', patient_id: null };
@@ -28,7 +28,7 @@ test('GET profile maps DDL columns to Sheet fields and omits unsupported work_pl
     gender: 'female', year_of_birth: 1990,
     hamlet_address: 'Thon 1', commune_address: 'Xa A', city_address: 'Tinh B', career: 'Nong dan', ethnic: 'Kinh',
     health_insurance_number: 'HS123', health_insurance_validate: '2027-01-31', next_of_kin_name: 'Nguoi nha',
-    next_of_kin_phone: '0987654321', first_visit: '2026-01-02T03:04:05.000Z',
+    next_of_kin_phone: '0987654321', first_visit: '2026-01-02T03:04:05.000Z', first_visit_date: '2026-01-02',
     outpatient_start_date: null, outpatient_end_date: null,
     patient_info: {
       year_of_birth: '1990', career: 'Nong dan', ethnic: 'Kinh',
@@ -36,6 +36,7 @@ test('GET profile maps DDL columns to Sheet fields and omits unsupported work_pl
       health_insurance_number: 'HS123', health_insurance_validate: '2027-01-31',
       next_of_kin_name: 'Nguoi nha', next_of_kin_phone: '0987654321',
       first_visit: '2026-01-02T03:04:05.000Z',
+      first_visit_date: '2026-01-02',
       outpatient_start_date: null, outpatient_end_date: null,
     },
     staff_info: null,

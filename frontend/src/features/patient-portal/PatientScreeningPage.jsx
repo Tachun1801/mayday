@@ -6,7 +6,7 @@ import { RemoteTable } from '../../shared/ui/DataView.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
 import { useSession } from '../auth/context.js'
-import { RED_FLAG_QUESTIONS, redFlagScreeningPayload, matchScreeningReadback } from './portal.js'
+import { RED_FLAG_QUESTIONS, applyEmergencyCallButtonClick, redFlagScreeningPayload, matchScreeningReadback } from './portal.js'
 
 const emptyAnswers = () => Object.fromEntries(RED_FLAG_QUESTIONS.map(([key]) => [key, null]))
 const EMERGENCY_PHONE = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_EMERGENCY_PHONE) || '115'
@@ -158,7 +158,17 @@ export function PatientScreeningPage() {
             <p style={{ margin: '0 0 0.45rem' }}>
               <strong>⚠ CẢNH BÁO PHẢN VỆ KHẨN CẤP:</strong> Bạn có dấu hiệu nguy hiểm cần được xử trí y tế ngay lập tức.
             </p>
-            <a className="button-link danger" href={`tel:${EMERGENCY_PHONE}`}>
+            <a
+              className="button-link danger"
+              href={`tel:${EMERGENCY_PHONE}`}
+              onClick={() => {
+                const next = applyEmergencyCallButtonClick({ emergencyPhone: EMERGENCY_PHONE })
+                setConfirmCall(next.confirmCall)
+                setPressedCall(next.pressedCall)
+                setPhoneInput(next.phoneInput)
+                setPressedAt(next.pressedAt)
+              }}
+            >
               Gọi cấp cứu {EMERGENCY_PHONE} ngay
             </a>
           </div>
@@ -183,7 +193,7 @@ export function PatientScreeningPage() {
               <option value="false">Không</option>
             </select>
           </label>
-          <label htmlFor={`${id}-pressed-call`}>
+          <label htmlFor={`${id}-pressed-call`} style={confirmCall !== 'true' ? { opacity: 0.65 } : undefined}>
             <input
               id={`${id}-pressed-call`}
               name="da_nhan_nut_goi_cap_cuu"
@@ -193,8 +203,10 @@ export function PatientScreeningPage() {
               onChange={(event) => {
                 const checked = event.target.checked
                 setPressedCall(checked)
-                if (checked) setPressedAt(new Date().toISOString())
-                else {
+                if (checked) {
+                  setPressedAt(new Date().toISOString())
+                  if (!phoneInput.trim()) setPhoneInput(EMERGENCY_PHONE)
+                } else {
                   setPhoneInput('')
                   setPressedAt('')
                 }
@@ -202,6 +214,15 @@ export function PatientScreeningPage() {
             />
             Ghi nhận đã thực hiện thao tác gọi cấp cứu
           </label>
+          {confirmCall !== 'true' ? (
+            <p className="field-hint">
+              Chọn &ldquo;Có, xác nhận muốn liên hệ cấp cứu&rdquo; hoặc bấm nút Gọi cấp cứu {EMERGENCY_PHONE} ở trên để ghi nhận cuộc gọi.
+            </p>
+          ) : !pressedCall ? (
+            <p className="field-hint">
+              Tùy chọn: Tick ô trên nếu bạn đã liên hệ cấp cứu để lưu số điện thoại và thời điểm gọi, hoặc bấm Gửi kết quả sàng lọc ngay.
+            </p>
+          ) : null}
           {pressedCall && <>
             <label htmlFor={`${id}-emergency-phone`}>Số điện thoại cấp cứu đã liên hệ (bạn tự nhập)
               <input

@@ -10,6 +10,8 @@ const fullShape = (row) => ({
   status: row.status,
   instructions: row.instructions,
   created_at: row.created_at,
+  thoi_diem_kham_lan_dau: row.thoi_diem_kham_lan_dau ?? null,
+  ngay_kham_lan_dau: row.ngay_kham_lan_dau ?? null,
 });
 const listShape = ({
   medical_record_id: id,
@@ -23,6 +25,8 @@ const listShape = ({
   template_name: templateName,
   instructions,
   created_at: createdAt,
+  thoi_diem_kham_lan_dau: firstExam,
+  ngay_kham_lan_dau: firstExamDate,
 }) => ({
   medical_record_id: id,
   patient_id: patient,
@@ -35,6 +39,8 @@ const listShape = ({
   status,
   ...(instructions != null ? { instructions } : {}),
   created_at: createdAt,
+  thoi_diem_kham_lan_dau: firstExam ?? null,
+  ngay_kham_lan_dau: firstExamDate ?? null,
 });
 const historyShape = ({ medical_record_id: id, status, instructions, created_at: createdAt }) => ({ medical_record_id: id, status, instructions, created_at: createdAt });
 const summaryShape = (row) => ({ medical_record_id: row.medical_record_id, status: row.status, patient_name: row.patient_name, created_at: row.created_at });

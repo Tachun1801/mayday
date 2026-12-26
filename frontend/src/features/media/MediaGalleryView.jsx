@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fetchImage } from '../../shared/api/media.js'
 import { ConfirmDeleteButton } from '../../shared/ui/ConfirmDeleteButton.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
-import { formatBytes, formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
+import { formatBytes, formatEnumDisplay, formatUploaderRoleBadge } from '../../shared/ui/clinical-labels.js'
 import { useSession } from '../auth/context.js'
 import { analyzeAttachmentAi, revokeTrackedObjectUrls } from './media-gallery-urls.js'
 import { classifySharpnessScore } from './image-quality.js'
@@ -261,13 +261,7 @@ export function MediaGalleryView({
           const url = thumbUrls[key]
           const isCompared = compareIds.includes(key)
           const aiState = aiStateById[key]
-          const roleLabel = showUploaderRoleBadge
-            ? (item.uploaded_by_role === 'patient'
-                ? 'BN tải'
-                : item.uploaded_by_role === 'staff'
-                  ? 'BS chụp'
-                  : null)
-            : null
+          const roleBadge = showUploaderRoleBadge ? formatUploaderRoleBadge(item.uploaded_by_role) : null
           const sharpness = classifySharpnessScore(item.diem_do_mo)
 
           return (
@@ -275,9 +269,9 @@ export function MediaGalleryView({
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.3rem' }}>
                 <strong className="tabular-nums" style={{ fontSize: '0.83rem' }}>#{item.id}</strong>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                  {roleLabel && (
-                    <span className={`emr-prov-badge ${item.uploaded_by_role === 'patient' ? 'emr-prov-badge--patient' : 'emr-prov-badge--edited'}`}>
-                      {roleLabel}
+                  {roleBadge && (
+                    <span className={`emr-prov-badge emr-prov-badge--${roleBadge.tone}`}>
+                      {roleBadge.label}
                     </span>
                   )}
                   {sharpness && (

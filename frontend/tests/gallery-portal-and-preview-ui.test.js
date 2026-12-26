@@ -224,3 +224,67 @@ test('TemplateLivePreview dynamically hides and reveals conditional child questi
   })
   assert.match(shownHtml, /Vị trí phù mạch thường gặp/)
 })
+
+test('S2-10: PatientCarePrintSheet supports preview mode class for interactive A4 preview modal', () => {
+  const rec = { ma_ho_so: '21', ma_benh_nhan: '11', loai_benh_an: 'MAN' }
+  const previewHtml = render('PatientCarePrintSheet', { record: rec, patientName: 'Nguyễn Thị Hoa', preview: true })
+  assert.match(previewHtml, /class="emr-print-sheet emr-print-sheet--preview patient-care-print-sheet"/)
+
+  const printOnlyHtml = render('PatientCarePrintSheet', { record: rec, patientName: 'Nguyễn Thị Hoa' })
+  assert.match(printOnlyHtml, /class="emr-print-sheet patient-care-print-sheet"/)
+  assert.doesNotMatch(printOnlyHtml, /emr-print-sheet--preview/)
+})
+
+test('S3-03 & S3-04: formatUploaderRoleBadge maps VN DB roles, UploadForm uses Vietnamese sr-only file picker, formatAttachmentChoiceLabel includes ID/desc, and AI 503 error is Vietnamese', async () => {
+  const { formatUploaderRoleBadge, formatAttachmentChoiceLabel } = await import('../src/shared/ui/clinical-labels.js')
+  const { analyzeAttachmentAi } = await import('../src/features/media/media-gallery-urls.js')
+
+  assert.deepEqual(formatUploaderRoleBadge('benh_nhan'), { label: 'BN tải', tone: 'patient' })
+  assert.deepEqual(formatUploaderRoleBadge('patient'), { label: 'BN tải', tone: 'patient' })
+  assert.deepEqual(formatUploaderRoleBadge('bac_si'), { label: 'BS chụp', tone: 'edited' })
+  assert.deepEqual(formatUploaderRoleBadge('dieu_duong'), { label: 'BS chụp', tone: 'edited' })
+  assert.deepEqual(formatUploaderRoleBadge('staff'), { label: 'BS chụp', tone: 'edited' })
+  assert.equal(formatUploaderRoleBadge('unknown'), null)
+
+  assert.equal(
+    formatAttachmentChoiceLabel({ id: '211', ten_tep_goc: 'qa_lesion.png', mo_ta_tep: 'Cổ tay trái' }),
+    '#211 · qa_lesion.png — Cổ tay trái',
+  )
+  assert.equal(
+    formatAttachmentChoiceLabel({ id: '212', ten_tep_goc: 'qa_lesion.png', mo_ta_tep: '' }),
+    '#212 · qa_lesion.png',
+  )
+
+  const galleryHtml = render('MediaGalleryView', {
+    attachmentsPath: '/medical-records/21/attachments',
+    items: [
+      { id: '211', ten_tep_goc: 'a.png', dinh_dang_tep: 'png', uploaded_by_role: 'benh_nhan' },
+      { id: '212', ten_tep_goc: 'b.png', dinh_dang_tep: 'png', uploaded_by_role: 'bac_si' },
+    ],
+  })
+  assert.match(galleryHtml, /BN tải/)
+  assert.match(galleryHtml, /BS chụp/)
+
+  const uploadHtml = render('UploadForm', {
+    path: '/medical-records/21/attachments',
+    latch: { locked: false },
+    onFinished() {},
+  })
+  assert.match(uploadHtml, /class="sr-only"/)
+  assert.match(uploadHtml, /Chọn ảnh từ máy…/)
+  assert.match(uploadHtml, /Chưa chọn tệp nào/)
+  assert.doesNotMatch(uploadHtml, /\(KHAC\)/)
+
+  await assert.rejects(
+    () => analyzeAttachmentAi('/medical-records/21/attachments/211/ai-analyze', {
+      token: 'synthetic',
+      fetchImpl: async () => ({
+        ok: false,
+        status: 503,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        async json() { return { code: '9002', message: 'AI inference service is not configured' } },
+      }),
+    }),
+    (err) => err.status === 503 && /chưa được cấu hình|tạm gián đoạn/.test(err.message) && !/AI inference service/.test(err.message),
+  )
+})

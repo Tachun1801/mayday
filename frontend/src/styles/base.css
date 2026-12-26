@@ -166,6 +166,45 @@ textarea {
   transition: border-color var(--dm-transition), box-shadow var(--dm-transition), background-color var(--dm-transition);
 }
 
+input[type="date"],
+select:not([multiple]):not([size]) {
+  height: var(--dm-control-h);
+}
+
+.req-mark {
+  color: var(--dm-danger);
+  margin-left: 0.15rem;
+}
+
+.password-field {
+  margin-bottom: 0.9rem;
+}
+
+.password-field > label {
+  margin-bottom: 0;
+}
+
+.password-input-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.password-input-wrap > input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.password-toggle-btn {
+  min-height: var(--dm-control-h);
+  padding: 0 0.65rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"])::placeholder,
 textarea::placeholder {
   color: var(--dm-placeholder);

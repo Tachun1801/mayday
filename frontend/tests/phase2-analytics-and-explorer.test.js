@@ -219,6 +219,42 @@ test('OpenApiExplorerPanel filters endpoints and displays response codes, while 
   assert.match(explorerHtml, /1009/)
   assert.doesNotMatch(explorerHtml, /\/api\/v1\/auth\/sessions/)
 
+  // S3-15: OpenApiExplorerPanel renders expandable details with requestBody example and parameters
+  const postExplorerHtml = render('OpenApiExplorerPanel', {
+    initialSpec: {
+      info: { openapi: '3.0.3', title: 'DrMayDay API', version: '2.0.0' },
+      total_paths: 1,
+      tags_summary: [{ tag: 'Auth', count: 1 }],
+      paths: {
+        '/api/v1/auth/signup': {
+          post: {
+            tags: ['Auth'],
+            summary: 'Public patient registration',
+            parameters: [{ name: 'X-Demo', in: 'header', required: false }],
+            requestBody: {
+              required: true,
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                  example: { username: 'bn_demo', phone: '0912345678' },
+                },
+              },
+            },
+            responses: { '201': { description: 'Created' } },
+          },
+        },
+      },
+    },
+  }, {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: { staff_id: '7', full_name: 'BS. Minh' },
+  })
+  assert.match(postExplorerHtml, /<details class="openapi-op-card">/)
+  assert.match(postExplorerHtml, /Mẫu Request body \(JSON\)/)
+  assert.match(postExplorerHtml, /bn_demo/)
+  assert.match(postExplorerHtml, /X-Demo \(header\)/)
+
   // Review Focus #5: synthetic { items: [] } fallback does not crash OpenApiExplorerPanel
   const fallbackExplorerHtml = render('OpenApiExplorerPanel', {
     initialSpec: { items: [], total: 0 },

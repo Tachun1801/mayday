@@ -1,5 +1,6 @@
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { DetailView, FieldDetails, RemoteTable } from '../../shared/ui/DataView.jsx'
+import { firstExamField } from '../../shared/ui/format-value.js'
 import { AppIcon } from '../../shared/ui/icons.jsx'
 import { SectionJumpBar } from '../../shared/ui/SectionJumpBar.jsx'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
@@ -76,7 +77,13 @@ export function PatientsPage() {
         </p>
       )}
       <DoctorPatientSearchPanel />
-      <RemoteTable path="/patients" columns={columns} idField="ma_benh_nhan" detailBase={canDoctorIntake ? '/patients' : undefined} />
+      <RemoteTable
+        path="/patients"
+        columns={columns}
+        idField="ma_benh_nhan"
+        detailBase={canDoctorIntake ? '/patients' : undefined}
+        emptyMessage="Chưa có bệnh nhân nào được phân công trực tiếp."
+      />
     </section>
   )
 }
@@ -150,7 +157,7 @@ export function PatientPage() {
           ['thoi_diem_nhan_nut_goi', 'Thời điểm bấm gọi'],
         ]} />} />
         <RemoteTable path={`${patientPath}/medical-records`} refreshKey={recordsRevision} title="Lịch sử hồ sơ bệnh án" idField="ma_ho_so" detailBase={isDoctorRole(session?.user) ? '/emr' : '/medical-records'} columns={[
-          ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
+          ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], firstExamField,
         ]} />
       </div>}
       {canReadUas && <div id="pt-uas" className="jump-section">

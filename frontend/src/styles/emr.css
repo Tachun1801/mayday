@@ -115,8 +115,9 @@
 /* Toast notifications */
 .dm-toast-viewport {
   position: fixed;
+  top: 4.25rem;
   right: 1.25rem;
-  bottom: 4.5rem;
+  bottom: auto;
   z-index: 80;
   display: grid;
   gap: 0.5rem;
@@ -237,7 +238,9 @@
 }
 
 .emr-stage__body {
-  padding: 0.9rem 1.2rem 5.25rem;
+  flex: 1;
+  min-width: 0;
+  padding: 0.9rem 1.2rem 2.25rem;
   scroll-padding-bottom: 5.5rem;
   display: flex;
   flex-direction: column;
@@ -320,6 +323,35 @@
   font-size: 0.88rem;
   color: var(--dm-text);
   text-decoration: none;
+}
+
+.emr-patient-item__trigger {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-height: auto;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.emr-patient-item__trigger:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--dm-primary);
+}
+
+.emr-patient-item__cta {
+  margin-top: 0.45rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  border-radius: var(--dm-radius-sm);
+  background: var(--dm-primary);
+  color: var(--dm-on-primary);
+  font-size: 0.79rem;
+  font-weight: 600;
 }
 
 .emr-patient-item__link::after {
@@ -507,12 +539,11 @@
 /* EMR Top Tabs (A / B / C / D) */
 .emr-tabs {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.25rem;
+  row-gap: 0.2rem;
   margin: 0.65rem 0 0;
   padding: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .emr-tabs::-webkit-scrollbar {
@@ -617,7 +648,7 @@
 .emr-stepper {
   position: sticky;
   top: calc(56px + 0.75rem);
-  max-height: calc(100vh - 56px - 1.75rem);
+  max-height: calc(100vh - 56px - 5.75rem);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1343,19 +1374,44 @@ label.emr-field > textarea {
 /* Sticky Bottom Action Bar */
 .emr-actionbar {
   position: sticky;
-  bottom: 0.6rem;
+  bottom: 0;
   z-index: 25;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.65rem 1rem;
-  margin-top: 0.25rem;
+  padding: 0.65rem 1.2rem;
+  margin: 0;
   background: rgba(255, 255, 255, 0.97);
-  border: 1px solid var(--dm-border-strong);
-  border-radius: var(--dm-radius-lg);
+  border: 0;
+  border-top: 1px solid var(--dm-border-strong);
+  border-radius: 0;
   box-shadow: var(--dm-shadow-sm);
+}
+
+@media (max-width: 1360px) {
+  .emr-shell {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .emr-steps-layout {
+    grid-template-columns: 192px minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .emr-stage__body {
+    padding: 0.8rem 0.9rem 2rem;
+  }
+
+  .emr-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .emr-tab-btn {
+    padding: 0.45rem 0.65rem;
+    font-size: 0.82rem;
+  }
 }
 
 .emr-actionbar__left {
@@ -1457,6 +1513,30 @@ label.emr-field > textarea {
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 0.85rem;
   margin-bottom: 1rem;
+  align-items: stretch;
+}
+
+.portal-today-grid > .emr-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+}
+
+.portal-today-grid .emr-metric-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 420px) {
+  .portal-today-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-today-grid .emr-metric-pill {
+    font-size: 0.72rem;
+    padding: 0.14rem 0.45rem;
+  }
 }
 
 .uas-cycle-dots {
@@ -1527,7 +1607,10 @@ label.emr-field > textarea {
   }
 
   .dm-toast-viewport {
-    bottom: 6.2rem;
+    top: 4.25rem;
+    right: 0.75rem;
+    left: 0.75rem;
+    bottom: auto;
   }
 }
 

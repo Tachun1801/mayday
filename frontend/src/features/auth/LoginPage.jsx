@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { requestApi } from '../../shared/api/business.js'
 import { AppIcon } from '../../shared/ui/icons.jsx'
+import { PasswordInput } from '../../shared/ui/PasswordInput.jsx'
 import { isSessionActive, isStaffPathCompatible, sessionHome } from './session.js'
 import { useSession } from './context.js'
 
@@ -46,6 +47,16 @@ export function LoginPage() {
     event.preventDefault()
     if (pending) return
     const form = new FormData(event.currentTarget)
+    const loginVal = String(form.get('username') || '').trim()
+    const passwordVal = String(form.get('password') || '')
+    if (!loginVal) {
+      setError('Vui lòng nhập số điện thoại hoặc tên đăng nhập.')
+      return
+    }
+    if (!passwordVal) {
+      setError('Vui lòng nhập mật khẩu.')
+      return
+    }
     const attemptId = ++attemptRef.current
     controllerRef.current?.abort()
     const controller = new AbortController()
@@ -57,7 +68,7 @@ export function LoginPage() {
         method: 'POST',
         webSession: true,
         signal: controller.signal,
-        data: loginPayload(String(form.get('username')).trim(), String(form.get('password'))),
+        data: loginPayload(loginVal, passwordVal),
       })
       if (controller.signal.aborted || attemptRef.current !== attemptId || isSessionActive(sessionRef.current)) return
       signIn(result)
@@ -88,13 +99,14 @@ export function LoginPage() {
         <p>Nhập số điện thoại hoặc tên đăng nhập để tiếp tục.</p>
         {location.state?.notice && <p role="status">{location.state.notice}</p>}
         {!location.state?.notice && logoutNotice && <p role="status">{logoutNotice}</p>}
-        <form onSubmit={submit} aria-busy={pending} aria-describedby={error ? 'login-error' : undefined}>
-          <label htmlFor="username">Số điện thoại hoặc tên đăng nhập
+        <form onSubmit={submit} aria-busy={pending} aria-describedby={error ? 'login-error' : undefined} noValidate>
+          <label htmlFor="username">Số điện thoại hoặc tên đăng nhập <span className="req-mark" aria-hidden="true">*</span>
             <input id="username" name="username" autoComplete="username" required maxLength={100} />
           </label>
-          <label htmlFor="password">Mật khẩu
-            <input id="password" name="password" type="password" autoComplete="current-password" required />
-          </label>
+          <div className="password-field">
+            <label htmlFor="password">Mật khẩu <span className="req-mark" aria-hidden="true">*</span></label>
+            <PasswordInput id="password" name="password" autoComplete="current-password" required />
+          </div>
           {error && <p role="alert" id="login-error" className="error">{error}</p>}
           <button disabled={pending} type="submit">{pending ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
         </form>

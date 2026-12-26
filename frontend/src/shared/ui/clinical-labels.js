@@ -208,13 +208,25 @@ export function matchWhealMorphology(rawName = '') {
   const norm = stripVietnameseDiacritics(rawName).trim()
   if (!norm) return null
   if (/dut doan|khong lien tuc|cung/.test(norm)) return 'dut_doan'
-  if (/ban do|geograph/.test(norm)) return 'ban_do'
+  if (/ban do|dia ly|geograph/.test(norm)) return 'ban_do'
   if (/halo|quang trang|quang nhat/.test(norm)) return 'halo'
   if (/dat san|mang|ban/.test(norm)) return 'dat_san'
   if (/cham|nho li ti|diem/.test(norm)) return 'cham'
   if (/dai|vet|thang|da ve/.test(norm)) return 'dai'
   if (/vong|khuyen|annular/.test(norm)) return 'vong'
   if (/tron|bau duc|oval/.test(norm)) return 'tron'
+  return null
+}
+
+export function matchWhealColorSwatch(rawName = '') {
+  const norm = stripVietnameseDiacritics(rawName).trim()
+  if (!norm) return null
+  if (/do tuoi|do tham|do dam|do sam/.test(norm)) return { hex: '#dc2626', label: 'Đỏ đậm' }
+  if (/hong nhat|hong phan/.test(norm)) return { hex: '#f9a8d4', label: 'Hồng nhạt' }
+  if (/do hong|hong do|hong|do\b/.test(norm)) return { hex: '#f43f5e', label: 'Đỏ / Hồng' }
+  if (/trang|nhat mau|suong/.test(norm)) return { hex: '#f1f5f9', label: 'Trắng / Nhạt màu' }
+  if (/tim|bam|xam/.test(norm)) return { hex: '#7c3aed', label: 'Tím / Bầm' }
+  if (/vang|nau/.test(norm)) return { hex: '#d97706', label: 'Vàng / Nâu' }
   return null
 }
 
@@ -232,6 +244,33 @@ export function inferCinduKeyFromProvocationName(rawName = '') {
   if (/rung|vibrat/.test(norm)) return 'vibration'
   if (/tiep xuc|contact/.test(norm)) return 'contact'
   return null
+}
+
+const EAACI_PROVOCATION_DEFAULT_MINUTES = Object.freeze({
+  dermographism: 10,
+  cold: 5,
+  heat: 5,
+  cholinergic: 15,
+  delayed_pressure: 15,
+  solar: 10,
+  aquagenic: 20,
+  vibration: 10,
+  adrenergic: 15,
+  contact: 20,
+})
+
+export function getStandardProvocationMinutes(provType) {
+  if (!provType || typeof provType !== 'object') return { minutes: null, source: null }
+  const dbMinutes = Number(provType.thoi_gian_chuan)
+  if (Number.isFinite(dbMinutes) && dbMinutes > 0) {
+    return { minutes: dbMinutes, source: 'db' }
+  }
+  const combined = `${provType.ten_nghiem_phap || ''} ${provType.phuong_phap_thuc_hien || ''}`
+  const key = inferCinduKeyFromProvocationName(combined)
+  if (key && EAACI_PROVOCATION_DEFAULT_MINUTES[key]) {
+    return { minutes: EAACI_PROVOCATION_DEFAULT_MINUTES[key], source: 'eaaci_reference' }
+  }
+  return { minutes: null, source: null }
 }
 
 export function suggestCsuEndotypeFromLabs({ asst, bat, totalIge, antiTpo } = {}) {
@@ -382,6 +421,15 @@ const FIELD_SPECIFIC_ENUMS = Object.freeze({
     'CSU + CIndU': 'CSU + CIndU',
     'Phu mach don thuan': 'Phù mạch đơn thuần',
   },
+  don_vi_do: {
+    phut: 'phút',
+    do_c: '°C',
+    diem: 'điểm',
+    gio: 'giờ',
+    ngay: 'ngày',
+    kg: 'kg',
+    nm: 'nm',
+  },
 })
 
 export function formatEnumDisplay(field, rawValue) {
@@ -457,4 +505,23 @@ export function formatTreatmentStepLabel(rawCode) {
   const normalized = trimmed === 'BUOC_2_SGAH1_TANG_LIEU_2_4' ? 'BUOC_2_SGAH1_TANG_LIEU' : trimmed
   const found = EAACI_TREATMENT_STEPS.find((item) => item.code === normalized)
   return found ? found.shortLabel : trimmed
+}
+
+export function formatUploaderRoleBadge(rawRole) {
+  const norm = String(rawRole || '').trim().toLowerCase()
+  if (!norm) return null
+  if (norm === 'patient' || norm === 'benh_nhan') {
+    return { label: 'BN tải', tone: 'patient' }
+  }
+  if (['staff', 'bac_si', 'dieu_duong', 'admin'].includes(norm)) {
+    return { label: 'BS chụp', tone: 'edited' }
+  }
+  return null
+}
+
+export function formatAttachmentChoiceLabel(item) {
+  if (!item || typeof item !== 'object') return 'Không có tên'
+  const base = `#${item.id ?? '?'} · ${item.ten_tep_goc || 'Không có tên'}`
+  const desc = String(item.mo_ta_tep || '').trim()
+  return desc ? `${base} — ${desc.slice(0, 60)}` : base
 }

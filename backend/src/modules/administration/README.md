@@ -1,6 +1,6 @@
 # Administration
 
-Mount `/api/v1/admin`: đọc accounts/roles (kèm `thoi_han_refresh_token` & `han_tuyet_doi_phien`)/permissions/mapping, tạo staff/role, sửa account, thay permission set và cấu hình chính sách thời hạn phiên vai trò `PATCH /roles/:id/session-policy` (`1 <= refresh_ttl_days <= absolute_ttl_days <= 365`, bảo vệ own-role, subset quyền `grantable` và `roleHasOtherScope` chống sửa vai trò dùng chung đa chi nhánh/bệnh nhân). [Contract](../../../../doc/current-api.md) ghi payload/actions.
+Mount `/api/v1/admin`: đọc accounts/roles (kèm `thoi_han_refresh_token` & `han_tuyet_doi_phien`)/permissions/mapping, tạo staff/role, xóa an toàn vai trò tùy chỉnh chưa gán tài khoản (`DELETE /roles/:id`, chặn 4 vai trò lõi và own-role với `403/3101`, chặn vai trò đang gán tài khoản với `409/2003`), sửa account, thay permission set và cấu hình chính sách thời hạn phiên vai trò `PATCH /roles/:id/session-policy` (`1 <= refresh_ttl_days <= absolute_ttl_days <= 365`, bảo vệ own-role, subset quyền `grantable` và `roleHasOtherScope` chống sửa vai trò dùng chung đa chi nhánh/bệnh nhân). [Contract](../../../../doc/current-api.md) ghi payload/actions.
 
 `administration.routes.js` khai báo middleware/routes; `administration.repository.js` đọc dữ liệu. Nhóm `administration-write.controller/service/repository/validation.js` lần lượt xử lý HTTP, policy/transaction (`BCRYPT_COST = 12` từ `shared/password-policy.js`), SQL và input.
 

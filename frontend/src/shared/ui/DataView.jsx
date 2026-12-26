@@ -11,7 +11,10 @@ export function ResourceState({ loading, error, retry }) {
 }
 
 export function FieldDetails({ record, fields }) {
-  return <dl className="details">{fields.map(([field, label, meta]) => <div key={field}><dt>{label}</dt><dd>{showValue(field.split('.').reduce((value, part) => value?.[part], record), meta)}</dd></div>)}</dl>
+  return <dl className="details">{fields.map(([field, label, meta]) => {
+    const value = field.split('.').reduce((current, part) => current?.[part], record)
+    return <div key={field}><dt>{label}</dt><dd>{typeof meta?.render === 'function' ? meta.render(value, record) : showValue(value, meta)}</dd></div>
+  })}</dl>
 }
 
 export function DetailView({ path, fields, children, dataKey }) {
@@ -22,9 +25,9 @@ export function DetailView({ path, fields, children, dataKey }) {
   return <><FieldDetails record={record} fields={fields} />{typeof children === 'function' ? children(record, state.refetch, { applyData: state.applyData, refetch: state.refetch, retry: state.retry }) : children}</>
 }
 
-export function DataTable({ items, columns, idField, detailBase, title = 'Danh sách dữ liệu', renderDetails, rowNumberOffset = null }) {
+export function DataTable({ items, columns, idField, detailBase, title = 'Danh sách dữ liệu', renderDetails, rowNumberOffset = null, emptyMessage = 'Chưa có dữ liệu phù hợp.' }) {
   if (!Array.isArray(items)) return <p role="alert">Phản hồi danh sách không hợp lệ.</p>
-  if (items.length === 0) return <p>Chưa có dữ liệu phù hợp.</p>
+  if (items.length === 0) return <p>{emptyMessage}</p>
   const showIndex = Number.isInteger(rowNumberOffset) && rowNumberOffset >= 0
   const colSpan = columns.length + (showIndex ? 1 : 0) + (detailBase ? 1 : 0)
   return <div className="table-scroll"><table><caption className="sr-only">{title}</caption><thead><tr>{showIndex && <th scope="col" className="col-stt">STT</th>}{columns.map(([field, label]) => <th key={field} scope="col">{label}</th>)}{detailBase && <th scope="col">Chi tiết</th>}</tr></thead>
@@ -59,7 +62,7 @@ export function Pagination({ page, total, limit = 20, title = 'danh sách', onCh
   </nav>
 }
 
-function ResourceTable({ path, columns, idField, detailBase, search = false, title, renderDetails, refreshKey = 0 }) {
+function ResourceTable({ path, columns, idField, detailBase, search = false, title, renderDetails, refreshKey = 0, emptyMessage }) {
   const searchId = useId()
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -78,7 +81,7 @@ function ResourceTable({ path, columns, idField, detailBase, search = false, tit
     {search && <form className="search" onSubmit={submit}><label htmlFor={searchId}>Tìm kiếm<input id={searchId} name="keyword" placeholder="Nhập từ khóa" maxLength={100} /></label><button type="submit" disabled={state.loading}>Tìm</button></form>}
     <ResourceState {...state} />
     {!state.loading && !state.error && <>
-      <DataTable items={items} columns={columns} idField={idField} detailBase={detailBase} title={title} renderDetails={renderDetails} rowNumberOffset={(page - 1) * limit} />
+      <DataTable items={items} columns={columns} idField={idField} detailBase={detailBase} title={title} renderDetails={renderDetails} rowNumberOffset={(page - 1) * limit} emptyMessage={emptyMessage} />
       {Array.isArray(items) && <Pagination page={page} total={state.data.total} limit={limit} onChange={setPage} onLimitChange={(next) => { setLimit(next); setPage(1) }} title={title} />}
     </>}
   </div>

@@ -1,17 +1,23 @@
 import { useId, useState } from 'react'
 import { isQuestionVisible } from '../forms/forms-payload.js'
+import { formatEnumDisplay } from '../../shared/ui/clinical-labels.js'
 import { ChipCheckboxGroup, ChipRadioGroup, EmrCard } from './EmrControls.jsx'
 
 export function EmrCustomSteps({
   templateStructure,
   answers = {},
+  formId = null,
+  formStatus = 'DANG_TRA_LOI',
   writable = false,
+  submitting = false,
   onChangeAnswer,
+  onSubmitForm = null,
 }) {
   const uid = useId()
   const sections = Array.isArray(templateStructure?.phan) ? templateStructure.phan : []
   const [selectedSectionId, setSelectedSectionId] = useState('')
   const [showAll, setShowAll] = useState(true)
+  const [confirmSubmit, setConfirmSubmit] = useState(false)
 
   if (!templateStructure || !Array.isArray(templateStructure.phan)) {
     return (
@@ -32,6 +38,42 @@ export function EmrCustomSteps({
 
   const cardsContent = (
     <div className="emr-steps-content">
+      <section className="emr-card" style={{ marginBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+            <strong>{templateStructure.ten_mau || 'Biểu mẫu bệnh án chuyên khoa'}</strong>
+            {formId && <span className="badge badge-neutral tabular-nums">Phiếu #{formId}</span>}
+            <span className={`badge ${formStatus === 'DA_NOP' ? 'badge-completed' : 'badge-draft'}`}>
+              {formatEnumDisplay(null, formStatus)}
+            </span>
+          </div>
+          {writable && formStatus === 'DANG_TRA_LOI' && onSubmitForm && (
+            <div className="confirm-actions-row">
+              {confirmSubmit ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      setConfirmSubmit(false)
+                      onSubmitForm()
+                    }}
+                  >
+                    {submitting ? 'Đang nộp phiếu…' : 'Xác nhận nộp phiếu'}
+                  </button>
+                  <button type="button" className="secondary" disabled={submitting} onClick={() => setConfirmSubmit(false)}>
+                    Hủy
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="secondary" disabled={submitting} onClick={() => setConfirmSubmit(true)}>
+                  Nộp phiếu chính thức
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
       {visibleSections.map((sec, sIdx) => {
         const questions = Array.isArray(sec.cau_hoi) ? sec.cau_hoi : []
         const visibleQuestions = questions.filter((q) => isQuestionVisible(q, answers, allQuestions))
@@ -98,6 +140,7 @@ export function EmrCustomSteps({
                           id={fieldId}
                           type="number"
                           step="any"
+                          disabled={!writable}
                           min={q.gia_tri_nho_nhat ?? undefined}
                           max={q.gia_tri_lon_nhat ?? undefined}
                           value={val ?? ''}
@@ -109,6 +152,7 @@ export function EmrCustomSteps({
                         <input
                           id={fieldId}
                           type="date"
+                          disabled={!writable}
                           value={val ?? ''}
                           onChange={(e) => onChangeAnswer(code, e.target.value)}
                         />
@@ -118,6 +162,7 @@ export function EmrCustomSteps({
                         <textarea
                           id={fieldId}
                           rows={2}
+                          disabled={!writable}
                           value={val ?? ''}
                           onChange={(e) => onChangeAnswer(code, e.target.value)}
                         />

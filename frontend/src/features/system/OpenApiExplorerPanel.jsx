@@ -41,12 +41,28 @@ export function OpenApiExplorerPanel({
         const responses = op.responses && typeof op.responses === 'object'
           ? Object.entries(op.responses).map(([code, meta]) => `${code}${meta?.description ? ` (${meta.description})` : ''}`)
           : []
+        const parameters = Array.isArray(op.parameters) ? op.parameters : []
+        const reqContent = op.requestBody?.content && typeof op.requestBody.content === 'object'
+          ? op.requestBody.content
+          : null
+        const jsonBody = reqContent?.['application/json'] || null
+        const reqSchema = jsonBody?.schema || null
+        const reqProps = reqSchema?.properties && typeof reqSchema.properties === 'object'
+          ? Object.entries(reqSchema.properties).map(([k, v]) => `${k}${Array.isArray(reqSchema.required) && reqSchema.required.includes(k) ? '*' : ''}: ${v?.type || 'any'}`)
+          : []
+        const reqExample = jsonBody?.example !== undefined ? jsonBody.example : null
+        const reqMediaTypes = reqContent ? Object.keys(reqContent) : []
         items.push({
           id: `${method} ${routePath}`,
           method,
           path: routePath,
-          summary: op.summary || op.description || '',
+          summary: op.summary || '',
+          description: op.description || '',
           tags,
+          parameters,
+          reqProps,
+          reqExample,
+          reqMediaTypes,
           responses,
         })
       }
@@ -139,34 +155,57 @@ export function OpenApiExplorerPanel({
             Hiển thị <strong>{Math.min(filtered.length, visibleCount)}</strong> / {filtered.length} endpoint khớp bộ lọc
           </div>
 
-          <div style={{ display: 'grid', gap: '0.4rem', maxHeight: '440px', overflowY: 'auto' }}>
+          <div style={{ display: 'grid', gap: '0.45rem', maxHeight: '440px', overflowY: 'auto' }}>
             {filtered.slice(0, visibleCount).map((op) => (
-              <div
-                key={op.id}
-                style={{
-                  padding: '0.5rem 0.7rem',
-                  borderRadius: '8px',
-                  border: '1px solid var(--dm-border)',
-                  background: 'var(--dm-surface-subtle)',
-                  fontSize: '0.81rem',
-                }}
-              >
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
-                  <span className={`emr-metric-pill tabular-nums ${METHOD_BADGE_TONES[op.method] || ''}`}>
-                    {op.method}
-                  </span>
-                  <code style={{ fontWeight: 600 }}>{op.path}</code>
-                  {op.tags.map((tg) => (
-                    <span key={tg} className="badge badge-neutral" style={{ fontSize: '0.68rem' }}>{tg}</span>
-                  ))}
-                </div>
-                {op.summary && <div style={{ marginTop: '0.25rem' }}>{op.summary}</div>}
-                {op.responses.length > 0 && (
-                  <div className="tabular-nums" style={{ marginTop: '0.2rem', fontSize: '0.74rem', color: 'var(--dm-text-muted)' }}>
-                    Phản hồi: {op.responses.join(' · ')}
+              <details key={op.id} className="openapi-op-card">
+                <summary className="openapi-op-card__summary">
+                  <div className="openapi-op-card__head">
+                    <span className="openapi-op-card__chev" aria-hidden="true">▸</span>
+                    <span className={`emr-metric-pill tabular-nums ${METHOD_BADGE_TONES[op.method] || ''}`}>
+                      {op.method}
+                    </span>
+                    <code style={{ fontWeight: 600 }}>{op.path}</code>
+                    {op.tags.map((tg) => (
+                      <span key={tg} className="badge badge-neutral" style={{ fontSize: '0.68rem' }}>{tg}</span>
+                    ))}
                   </div>
-                )}
-              </div>
+                  {op.summary && <div className="openapi-op-card__sumtext">{op.summary}</div>}
+                </summary>
+                <div className="openapi-op-card__body">
+                  {op.description && op.description !== op.summary && (
+                    <p style={{ margin: 0, color: 'var(--dm-text-secondary)' }}>{op.description}</p>
+                  )}
+                  {op.parameters.length > 0 && (
+                    <div>
+                      <strong>Tham số:</strong>{' '}
+                      {op.parameters.map((p) => `${p.name} (${p.in}${p.required ? ', bắt buộc' : ''})`).join(' · ')}
+                    </div>
+                  )}
+                  {op.reqProps.length > 0 && (
+                    <div>
+                      <strong>Trường Request body (JSON):</strong>{' '}
+                      <code>{op.reqProps.join(', ')}</code>
+                    </div>
+                  )}
+                  {op.reqExample !== null && (
+                    <div>
+                      <strong>Mẫu Request body (JSON):</strong>
+                      <pre className="openapi-op-card__code"><code>{JSON.stringify(op.reqExample, null, 2)}</code></pre>
+                    </div>
+                  )}
+                  {op.reqProps.length === 0 && op.reqExample === null && op.reqMediaTypes.length > 0 && (
+                    <div>
+                      <strong>Request body:</strong>{' '}
+                      <code>{op.reqMediaTypes.join(', ')}</code>
+                    </div>
+                  )}
+                  {op.responses.length > 0 && (
+                    <div className="tabular-nums" style={{ color: 'var(--dm-text-muted)' }}>
+                      <strong>Phản hồi:</strong> {op.responses.join(' · ')}
+                    </div>
+                  )}
+                </div>
+              </details>
             ))}
           </div>
           {filtered.length > visibleCount && (

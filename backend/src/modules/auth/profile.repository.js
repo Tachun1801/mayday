@@ -28,6 +28,9 @@ function createProfileRepository(pool) {
           bn.bhyt_gia_tri_den::text AS health_insurance_validate, bn.nguoi_nha_ho_ten_dia_chi AS next_of_kin_name,
           bn.nguoi_nha_so_dien_thoai AS next_of_kin_phone,
           (SELECT min(h.thoi_diem_kham_lan_dau) FROM public.hosobenhan h WHERE h.ma_benh_nhan = n.ma_nguoi) AS first_visit,
+          (SELECT min(v.ngay_kham)::text
+             FROM public.hosobenhan h JOIN public.phienkham v ON v.ma_ho_so = h.ma_ho_so AND v.lan_kham_thu = 1
+             WHERE h.ma_benh_nhan = bn.ma_benh_nhan) AS first_visit_date,
           (SELECT h.ngay_bat_dau_dieu_tri_ngoai_tru::text FROM public.hosobenhan h
              WHERE h.ma_benh_nhan = n.ma_nguoi AND h.trang_thai <> 'cancelled'
              ORDER BY h.ma_ho_so DESC LIMIT 1) AS outpatient_start_date,

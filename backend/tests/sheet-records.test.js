@@ -71,7 +71,9 @@ test('missing records are 404/4001; detail exposes the mapped shape', async (t) 
   assert.deepEqual(pair(await missing('GET', '/medical_records/9')), [404, pc('4001')]);
   const found = await serve(t, setup().app);
   const { body } = await found('GET', '/medical_records/5');
-  assert.deepEqual(Object.keys(body.data), ['medical_record_id', 'patient_id', 'assigned_doctor_id', 'record_type', 'status', 'instructions', 'created_at']);
+  assert.deepEqual(Object.keys(body.data), ['medical_record_id', 'patient_id', 'assigned_doctor_id', 'record_type', 'status', 'instructions', 'created_at', 'thoi_diem_kham_lan_dau', 'ngay_kham_lan_dau']);
+  assert.equal(body.data.thoi_diem_kham_lan_dau, null);
+  assert.equal(body.data.ngay_kham_lan_dau, null);
   assert.equal(body.data.status, 'pending');
 });
 

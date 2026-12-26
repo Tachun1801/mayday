@@ -715,3 +715,91 @@ test('S2-13 & S3-#9: PATCH /workspace deletes UAS7/PROMs on null clear and skips
   assert.ok(executed.some((c) => c.sql.includes('DELETE FROM public.ketquaproms')));
   assert.equal(executed.some((c) => c.sql.includes('INSERT INTO public.thongbao')), false);
 });
+
+test('S2-01: isLabCatalogItemSatisfied filters multi-subtype cot_ket_qua columns by subtypeTable and rejects incomplete matching-subtype columns', () => {
+  const { isLabCatalogItemSatisfied } = require('../src/modules/clinical/workspace-write.repository');
+  const cbcColumns = [
+    'ketquacanlamsang.wbc',
+    'ketquacanlamsangcap.neu',
+    'ketquacanlamsangcap.lym',
+    'ketquacanlamsangcap.plt',
+    'ketquacanlamsangman.eo',
+    'ketquacanlamsangman.ba_bach_cau',
+  ];
+
+  assert.equal(
+    isLabCatalogItemSatisfied(cbcColumns, { wbc: '7.2', eo: '0.3', ba_bach_cau: '0.05' }, 'ketquacanlamsangman'),
+    true,
+  );
+  assert.equal(
+    isLabCatalogItemSatisfied(cbcColumns, { wbc: '7.2', eo: null, ba_bach_cau: '0.05' }, 'ketquacanlamsangman'),
+    false,
+  );
+  assert.equal(
+    isLabCatalogItemSatisfied(cbcColumns, { wbc: '8.1', neu: '5.4', lym: '1.8', plt: '250' }, 'ketquacanlamsangcap'),
+    true,
+  );
+  assert.equal(
+    isLabCatalogItemSatisfied(['ketquacanlamsangcap.crp'], { wbc: '7.2' }, 'ketquacanlamsangman'),
+    false,
+  );
+  assert.equal(
+    isLabCatalogItemSatisfied(
+      ['ketquacanlamsangman.test_huyet_thanh_tu_than', 'ketquacanlamsangman.asst_duong_kinh_mm'],
+      { test_huyet_thanh_tu_than: 'Am tinh', asst_duong_kinh_mm: null },
+      'ketquacanlamsangman',
+    ),
+    true,
+  );
+});
+
+test('S2-01: PATCH /api/v1/medical-records/:id/workspace auto-fulfills CONG_THUC_MAU on MAN visit despite CAP columns in cot_ket_qua', async (t) => {
+  const h = makeHarness({
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql) => {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
+      if (sql.includes('FOR UPDATE OF v')) return { rows: [{ id: '55', loai_benh_an: 'MAN', ngay_kham: '2026-12-20' }] };
+      if (sql.includes('FROM public.ketquacanlamsang') && sql.includes('FOR UPDATE')) return { rows: [] };
+      if (sql.startsWith('INSERT INTO public.ketquacanlamsang (')) return { rows: [{ ma_ket_qua_can_lam_sang: '701' }] };
+      if (sql.includes('FROM public.ketquacanlamsang k')) {
+        return { rows: [{ ma_ket_qua_can_lam_sang: '701', wbc: '7.2', eo: '0.3', ba_bach_cau: '0.05' }] };
+      }
+      if (sql.includes('FROM public.chidinhcanlamsang c')) {
+        return {
+          rows: [{
+            lab_request_id: '60',
+            code: 'CONG_THUC_MAU',
+            result_columns: [
+              'ketquacanlamsang.wbc',
+              'ketquacanlamsangcap.neu',
+              'ketquacanlamsangcap.lym',
+              'ketquacanlamsangcap.plt',
+              'ketquacanlamsangman.eo',
+              'ketquacanlamsangman.ba_bach_cau',
+            ],
+          }],
+        };
+      }
+      if (sql.includes('UPDATE public.chitietchidinhcanlamsang')) return { rows: [{ ma_chi_tiet: '1' }], rowCount: 1 };
+      if (sql.includes('fn_ghi_ket_qua_chi_dinh')) return { rows: [{ linked: 1 }] };
+      return { rows: [{ id: '1' }], rowCount: 1 };
+    },
+  });
+  const base = await serve(t, h.app);
+  const res = await fetch(`${base}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      visit_id: '55',
+      lab_result: {
+        result: { wbc: '7.2' },
+        detail: { eo: '0.3', ba_bach_cau: '0.05' },
+        auto_fulfill_orders: true,
+      },
+    }),
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.data.fulfilled_lab_items, 1);
+});

@@ -9,8 +9,10 @@ import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
-import { hasAllAllowedActions, isAdminRole, isDoctorRole, isNurseRole } from '../auth/session.js'
+import { hasAllAllowedActions, isAdminRole, isDoctorRole, isNurseRole, isOwnPatientRecord } from '../auth/session.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
+
+const QUEUE_PAGE_SIZE = 20
 
 const RECORD_READBACK_FIELDS = [
   ['ma_ho_so', 'Mã hồ sơ'],
@@ -168,8 +170,15 @@ export function ConsultationQueuePage() {
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const recovery = useMutationRecovery('consultation-queue')
-  const state = useResource(`/patient-consultations/queue?page=${page}&limit=20`, { enabled: canQueryQueue })
+  const state = useResource(`/patient-consultations/queue?page=${page}&limit=${QUEUE_PAGE_SIZE}`, { enabled: canQueryQueue })
   const items = state.data?.items
+  const total = state.data?.total
+  const lastPage = Number.isSafeInteger(total) && total >= 0
+    ? Math.max(1, Math.ceil(total / QUEUE_PAGE_SIZE))
+    : page
+  if (canQueryQueue && Array.isArray(items) && page > lastPage) {
+    setPage(lastPage)
+  }
   const unresolvedAccepts = recovery
     .listUnresolved()
     .filter((entry) => entry.formKey.startsWith('accept:') && entry.lockMode !== null)
@@ -250,11 +259,13 @@ export function ConsultationQueuePage() {
                       <td>{showValue(item.full_name)}</td>
                       <td className="tabular-nums">{item.phone_masked || '—'}</td>
                       <td>{showValue(item.loai_benh_an)}</td>
-                      <td className="tabular-nums">{showValue(item.submitted_at)}</td>
+                      <td className="tabular-nums">{item.submitted_at ? showValue(item.submitted_at) : 'Tự khai (chưa có tệp/phiếu)'}</td>
                       <td>{showValue(item.status)}</td>
                       <td>
                         {nurseRole ? (
                           <span style={{ color: 'var(--dm-text-muted)', fontSize: '0.86rem' }}>Chờ bác sĩ tiếp nhận</span>
+                        ) : isOwnPatientRecord(item, user) ? (
+                          <span style={{ color: 'var(--dm-text-muted)', fontSize: '0.86rem' }}>Hồ sơ của chính bạn (không tự nhận ca)</span>
                         ) : (
                           <QueueRowAcceptForm
                             item={item}
@@ -269,7 +280,7 @@ export function ConsultationQueuePage() {
               </table>
             </div>
           )}
-          <Pagination page={page} total={state.data.total} onChange={setPage} title="hàng đợi tiếp nhận" />
+          <Pagination page={page} total={total} limit={QUEUE_PAGE_SIZE} onChange={setPage} title="hàng đợi tiếp nhận" />
         </>
       )
     )}

@@ -110,9 +110,9 @@ export function LesionPhotoMilestoneForm({ photo, listPath = '', writable, onUpd
         <legend>Cập nhật mốc ảnh #{photoId}</legend>
         <label htmlFor={`${id}-ms`}>Mốc tiến triển
           <select id={`${id}-ms`} name="milestone" required defaultValue={photo.moc_tien_trien || 'start'}>
-            <option value="start">Khởi phát (start)</option>
-            <option value="peak">Đỉnh điểm (peak)</option>
-            <option value="normal">Bình thường (normal)</option>
+            <option value="start">Khởi phát</option>
+            <option value="peak">Đỉnh điểm</option>
+            <option value="normal">Bình thường</option>
           </select>
         </label>
         <label htmlFor={`${id}-itch`}>Ngứa NRS (0–10)<input id={`${id}-itch`} name="itch" type="number" min={0} max={10} step={1} defaultValue={photo.diem_ngua_nrs ?? ''} /></label>
@@ -135,9 +135,9 @@ export function LesionPhotoMilestoneForm({ photo, listPath = '', writable, onUpd
 }
 
 const MILESTONE_COLS = [
-  ['start', 'Khởi phát (start)'],
-  ['peak', 'Đỉnh điểm (peak)'],
-  ['normal', 'Bình thường (normal)'],
+  ['start', 'Khởi phát'],
+  ['peak', 'Đỉnh điểm'],
+  ['normal', 'Bình thường'],
 ]
 
 export function LesionMilestoneComparison({ photosPath, recordPath, refreshKey = 0 }) {

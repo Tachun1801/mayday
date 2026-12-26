@@ -187,6 +187,23 @@ function createFormsService(pool) {
       }
     },
 
+    async retireTemplate(auth, rawId) {
+      const id = bigintId(rawId);
+      try {
+        return await withTransaction(db(), async (client) => {
+          await setActorContext(client, auth);
+          const existing = await repository.findTemplate(client, id, true);
+          if (!existing) throw new HttpError(404, '4101', 'Template not found');
+          assertBenhAnOwner(auth, existing.type, existing.created_by);
+          if (existing.status !== 'DANG_DUNG') throw new HttpError(409, '4105', 'Only active template can be retired');
+          await repository.retireTemplate(client, id);
+          return repository.getTemplateTree(client, id);
+        });
+      } catch (error) {
+        throw mapDbError(error);
+      }
+    },
+
     async deleteTemplate(auth, rawId) {
       const id = bigintId(rawId);
       try {

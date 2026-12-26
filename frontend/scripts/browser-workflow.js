@@ -1127,7 +1127,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.clickText('summary', 'Xem chi tiết 77')
   await browser.wait("document.body.textContent.includes('Uống thuốc kháng histamine đều đặn') && document.body.textContent.includes('Synthetic medication')")
 
-  stage = 'Queue P2 regressions: commit+POST500 persists across queue clear & route change, rejects #999/unassigned, confirms exact #302, and empty page 2 retains Trước'
+  stage = 'Queue P2 regressions: commit+POST500 persists across queue clear & route change, rejects #999/unassigned, confirms exact #302, and clamps a disappearing last page'
   await browser.clickText('button', 'Đăng xuất')
   await browser.wait("location.pathname==='/login'")
   await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
@@ -1168,12 +1168,11 @@ async function consultationWorkflow(browser, origin, temporary) {
   await spa('/consultations/queue')
   await browser.wait("location.pathname==='/consultations/queue' && document.body.textContent.includes('Nhận ca khám #401')")
   await browser.clickText('button', 'Sau')
-  await browser.wait("document.body.textContent.includes('Nhận ca khám #421') && document.body.textContent.includes('Trang 2 · 21 bản ghi')")
+  await browser.wait("document.body.textContent.includes('Nhận ca khám #421') && document.body.textContent.includes('Trang 2/2 · 21 bản ghi')")
   state.queueItems.pop()
   await browser.clickText('button', 'Làm mới hàng đợi')
-  await browser.wait("document.body.textContent.includes('Trang 2 · 20 bản ghi') && [...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Trước' && !x.disabled)")
-  await browser.clickText('button', 'Trước')
-  await browser.wait("document.body.textContent.includes('Nhận ca khám #401') && document.body.textContent.includes('Trang 1 · 20 bản ghi')")
+  await browser.wait("document.body.textContent.includes('Nhận ca khám #401') && document.body.textContent.includes('Trang 1/1 · 20 bản ghi')")
+  assert.equal(await browser.evaluate("[...document.querySelectorAll('.pagination button')].every(button=>button.disabled)"), true)
 
   console.log('PASS CONSULTATION: I01 cross-session isolation, I05/I06 patient self-report + paired history + patch + image upload, I07/I08 queue & 409/500-after-commit recovery + exact record guard + empty-page pagination, I09 CAP personal-history + firstExamAt + treatment -> patient readback. Synthetic localhost API only.')
 }

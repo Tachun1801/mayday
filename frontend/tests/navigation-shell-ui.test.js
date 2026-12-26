@@ -147,6 +147,8 @@ test('QuickSearchModal renders accessible dialog, scoped patient/record links an
   )
 
   assert.match(html, /role="dialog"/)
+  assert.match(html, /Hồ sơ bệnh án được phân công \(1\)/)
+  assert.match(html, /Hồ sơ chờ tiếp nhận \(1\)/)
   assert.match(html, /HIS HIS-01/)
   assert.match(html, /href="\/emr\/21"/)
   assert.doesNotMatch(html, /href="\/medical-records\/21"/)
@@ -306,4 +308,53 @@ test('S1-08: AdminPage and FacilitiesPage block bac_si and dieu_duong even if ov
     },
   }
   assert.doesNotMatch(render('Workspace', {}, adminWithClinicalPerms), /quick-search-trigger/)
+})
+
+test('S3 runtime SSR: DataTable emptyMessage, UasCycleCreateForm disable, AdminPage sessions.revoke gate, PatientUsersPanel limit selector, and non-nested PasswordInput labels', () => {
+  const emptyHtml = render('DataTable', {
+    items: [],
+    columns: [['id', 'Mã']],
+    idField: 'id',
+    emptyMessage: 'Chưa có bệnh nhân nào được phân công trực tiếp.',
+  })
+  assert.match(emptyHtml, /Chưa có bệnh nhân nào được phân công trực tiếp\./)
+
+  const uasCycleHtml = render('UasCycleCreateForm', {
+    record: { ma_ho_so: '21' },
+    patientId: '11',
+    activeDay: '2026-12-27',
+    hasEligibleCycle: true,
+    onCreated() {},
+    reload() {},
+  }, { token: 'synthetic', expiresAt: Date.now() + 900000, user: { patient_id: '11', allowed_actions: ['uas.write'] } })
+  assert.match(uasCycleHtml, /<button type="submit" disabled=""[^>]*>Đã có chu kỳ phủ ngày hôm nay<\/button>/)
+
+  const adminWithoutSessions = render('AdminPage', {}, {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: { staff_id: '1', role_name: 'admin', allowed_actions: ['accounts.read', 'permissions.read'] },
+  })
+  assert.doesNotMatch(adminWithoutSessions, /id="adm-sessions"/)
+  assert.doesNotMatch(adminWithoutSessions, /Phiên đăng nhập/)
+
+  const adminWithSessions = render('AdminPage', {}, {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: { staff_id: '1', role_name: 'admin', allowed_actions: ['accounts.read', 'permissions.read', 'sessions.revoke'] },
+  })
+  assert.match(adminWithSessions, /id="adm-sessions"/)
+  assert.match(adminWithSessions, /Phiên đăng nhập/)
+
+  const patientUsersHtml = render('PatientUsersPanel', {}, {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: { staff_id: '1', role_name: 'admin', allowed_actions: ['accounts.read'] },
+  })
+  assert.match(patientUsersHtml, /<option value="10">10 dòng<\/option>/)
+  assert.match(patientUsersHtml, /<option value="50">50 dòng<\/option>/)
+
+  const loginHtml = render('LoginPage', {}, null)
+  assert.match(loginHtml, /<label for="password">Mật khẩu[^<]*<span[^>]*>\*<\/span><\/label><div class="password-input-wrap">/)
+  const signupHtml = render('SignupPage', {}, null)
+  assert.match(signupHtml, /<label for="signup-password">[^<]*<span[^>]*>\*<\/span><\/label><div class="password-input-wrap">/)
 })

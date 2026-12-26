@@ -50,4 +50,28 @@ function createCatalogWriteService(pool) {
     }
   };
 }
-module.exports = { createCatalogWriteService };
+function createCatalogDeleteService(pool) {
+  const deletable = new Set(['drugs', 'wheal-characteristics']);
+  return async (principal, kind, rawId) => {
+    if (!principal?.staff_id) throw new HttpError(403, '3101', 'Permission denied');
+    if (!deletable.has(kind)) throw invalid();
+    const id = kind === 'drugs' ? text(rawId, 50, true) : identifier(rawId);
+    if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
+    try {
+      return await withTransaction(pool, async (client) => {
+        const repository = createCatalogWriteRepository(client);
+        const branchId = await repository.branch(identifier(String(principal.staff_id)));
+        if (!branchId) throw new HttpError(403, '3101', 'Permission denied');
+        const deleted = await repository.remove(kind, id);
+        if (!deleted) throw new HttpError(404, null, 'Catalogue resource not found');
+        return { id: deleted.id, deleted: true };
+      });
+    } catch (error) {
+      if (['23503', '23001'].includes(error.code)) {
+        throw new HttpError(409, '2003', 'Catalogue entry is still referenced by existing records');
+      }
+      throw error;
+    }
+  };
+}
+module.exports = { createCatalogWriteService, createCatalogDeleteService };

@@ -7,6 +7,7 @@ import { useResource } from '../../shared/use-resource.js'
 import { useWorkspaceCounters } from '../../shared/use-workspace-counters.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { FieldDetails, RemoteTable, ResourceState } from '../../shared/ui/DataView.jsx'
+import { firstExamField } from '../../shared/ui/format-value.js'
 import { AppIcon } from '../../shared/ui/icons.jsx'
 import { UserAvatarBadge } from '../../shared/ui/UserAvatarBadge.jsx'
 import { SectionJumpBar } from '../../shared/ui/SectionJumpBar.jsx'
@@ -21,7 +22,7 @@ import { PatientConsultationPage, PatientSelfReportSection } from './PatientCons
 import { PatientLesions } from './PatientLesions.jsx'
 import { PatientScreeningPage } from './PatientScreeningPage.jsx'
 import { PatientCarePrintSheet } from './PatientCarePrintSheet.jsx'
-import { activeRecord, ownRecord, recordStatus } from './portal.js'
+import { aasSeverityPillTone, activeRecord, ownRecord, recordStatus } from './portal.js'
 
 export function PatientWorkspace({ countersOverride = null }) {
   const location = useLocation()
@@ -144,7 +145,7 @@ export function PatientTodayDashboard({ dashboard, error = '', onRetry = null })
           </p>
         )}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.55rem', fontSize: '0.8rem' }}>
-          <span className={`emr-metric-pill ${aas.scored_today ? 'emr-metric-pill--ok' : 'emr-metric-pill--warn'}`}>
+          <span className={`emr-metric-pill emr-metric-pill--${aas.scored_today ? aasSeverityPillTone(aas.entry?.diem_aas_ngay) : 'warn'}`}>
             {aas.scored_today
               ? `AAS hôm nay: ${aas.entry?.diem_aas_ngay ?? 0} điểm`
               : 'Nhật ký phù mạch (AAS): chưa ghi hôm nay'}
@@ -275,7 +276,7 @@ export function PatientRecords() {
     </div>
     <h1>Hồ sơ của tôi</h1>
     <RemoteTable path={`/patients/${encodeURIComponent(session.user.patient_id)}/medical-records`} idField="ma_ho_so" detailBase="/portal/records" title="Danh sách hồ sơ" columns={[
-      ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['has_visit', 'Đã có bác sĩ nhận'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
+      ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['trang_thai', 'Trạng thái'], ['has_visit', 'Đã có bác sĩ nhận'], firstExamField,
     ]} />
   </section>
 }
@@ -315,7 +316,7 @@ async function fetchAllPaginated(basePath, token, signal) {
   return all
 }
 
-function PatientCarePrintRegion({ record, recordPath, printNonce, triggerPrint, onPrinted, onRetryPrint }) {
+function PatientCarePrintRegion({ record, recordPath, printNonce, previewOpen, onClosePreview, onRetryPrint }) {
   const { session } = useSession()
   const [state, setState] = useState({ loading: true, error: '', visits: [], prescriptions: [] })
 
@@ -339,38 +340,70 @@ function PatientCarePrintRegion({ record, recordPath, printNonce, triggerPrint, 
     }
   }, [recordPath, session?.token, printNonce])
 
-  const hasError = Boolean(state.error)
-  const ready = !state.loading && !hasError
-
   useEffect(() => {
-    if (!triggerPrint || !ready) return undefined
-    const timer = setTimeout(() => {
-      if (typeof window !== 'undefined' && typeof window.print === 'function') {
-        window.print()
+    if (!previewOpen) return undefined
+    const onEscape = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClosePreview?.()
       }
-      onPrinted?.()
-    }, 30)
-    return () => clearTimeout(timer)
-  }, [triggerPrint, ready, onPrinted])
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [previewOpen, onClosePreview])
 
-  if (triggerPrint && hasError) {
-    return (
-      <div className="error emr-screen-only" role="alert" style={{ marginTop: '0.6rem' }}>
-        <p style={{ margin: 0 }}>Không thể in phiếu vì chưa tải đủ lần khám hoặc đơn thuốc ({state.error}).</p>
-        {onRetryPrint && <button type="button" className="secondary" style={{ marginTop: '0.45rem' }} onClick={onRetryPrint}>Thử tải lại và in</button>}
-      </div>
-    )
-  }
+  const hasError = Boolean(state.error)
 
   return (
-    <PatientCarePrintSheet
-      record={record}
-      patientName={session?.user?.full_name || ''}
-      patientPhone={session?.user?.phone || ''}
-      patientBirthDate={session?.user?.birth_date || ''}
-      visits={state.visits}
-      prescriptions={state.prescriptions}
-    />
+    <>
+      {previewOpen && (
+        <div
+          className="dm-modal-backdrop emr-screen-only"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xem trước phiếu hướng dẫn điều trị A4"
+          onClick={(e) => { if (e.target === e.currentTarget) onClosePreview?.() }}
+        >
+          <div className="dm-modal-card" style={{ width: 'min(880px, 96vw)', maxHeight: '90vh', overflow: 'auto' }}>
+            <div className="dm-modal-header">
+              <h3 style={{ margin: 0 }}>Xem trước phiếu hướng dẫn điều trị (A4)</h3>
+              <div className="confirm-actions-row">
+                {!state.loading && !hasError && (
+                  <button type="button" onClick={() => window.print()}>In ngay (Ctrl+P)</button>
+                )}
+                <button type="button" className="secondary" onClick={() => onClosePreview?.()}>Đóng</button>
+              </div>
+            </div>
+            {state.loading && <p role="status">Đang tải thông tin lần khám và đơn thuốc…</p>}
+            {hasError && (
+              <div className="error" role="alert">
+                <p style={{ margin: 0 }}>Không thể tải phiếu vì chưa tải đủ lần khám hoặc đơn thuốc ({state.error}).</p>
+                {onRetryPrint && <button type="button" className="secondary" style={{ marginTop: '0.45rem' }} onClick={onRetryPrint}>Thử tải lại</button>}
+              </div>
+            )}
+            {!state.loading && !hasError && (
+              <PatientCarePrintSheet
+                record={record}
+                patientName={session?.user?.full_name || ''}
+                patientPhone={session?.user?.phone || ''}
+                patientBirthDate={session?.user?.birth_date || ''}
+                visits={state.visits}
+                prescriptions={state.prescriptions}
+                preview
+              />
+            )}
+          </div>
+        </div>
+      )}
+      <PatientCarePrintSheet
+        record={record}
+        patientName={session?.user?.full_name || ''}
+        patientPhone={session?.user?.phone || ''}
+        patientBirthDate={session?.user?.birth_date || ''}
+        visits={state.visits}
+        prescriptions={state.prescriptions}
+      />
+    </>
   )
 }
 export function PatientRecordContent({ record, recordPath, reloadRecord = null }) {
@@ -381,7 +414,7 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
   const lesionsWritable = active && (!hasActions || hasAllowedAction(session.user, 'lesions.write'))
   const [attachmentRevision, setAttachmentRevision] = useState(0)
   const [printMounted, setPrintMounted] = useState(false)
-  const [triggerPrint, setTriggerPrint] = useState(false)
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false)
   const [printNonce, setPrintNonce] = useState(0)
   const recovery = useMutationRecovery(recordPath)
 
@@ -400,7 +433,7 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
           className="secondary"
           onClick={() => {
             setPrintMounted(true)
-            setTriggerPrint(true)
+            setPrintPreviewOpen(true)
           }}
         >
           In phiếu hướng dẫn điều trị (A4)
@@ -425,7 +458,7 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
         <p role="status">{recordStatus(record.trang_thai, record.has_visit)}{record.trang_thai === 'completed' ? '. Hồ sơ chỉ được xem.' : ''}</p>
         <RecordCancelAction record={record} onCancelled={reloadRecord} />
         <FieldDetails record={record} fields={[
-          ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], ['thoi_diem_kham_lan_dau', 'Khám lần đầu'],
+          ['ma_ho_so', 'Mã hồ sơ'], ['loai_benh_an', 'Loại bệnh án'], firstExamField,
           ['ngay_bat_dau_dieu_tri_ngoai_tru', 'Bắt đầu điều trị ngoại trú'], ['ngay_ket_thuc_dieu_tri_ngoai_tru', 'Kết thúc điều trị ngoại trú'],
           ...(record.trang_thai === 'cancelled'
             ? [['thoi_diem_huy', 'Thời điểm hủy'], ['ly_do_huy', 'Lý do hủy']]
@@ -459,7 +492,7 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
           recordPath={recordPath}
           writable={mediaWritable}
           canAnalyzeAi={false}
-          showUploaderRoleBadge={false}
+          showUploaderRoleBadge={true}
           recovery={recovery.forKey('media')}
           onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)}
         />
@@ -474,12 +507,9 @@ export function PatientRecordContent({ record, recordPath, reloadRecord = null }
         record={record}
         recordPath={recordPath}
         printNonce={printNonce}
-        triggerPrint={triggerPrint}
-        onPrinted={() => setTriggerPrint(false)}
-        onRetryPrint={() => {
-          setPrintNonce((n) => n + 1)
-          setTriggerPrint(true)
-        }}
+        previewOpen={printPreviewOpen}
+        onClosePreview={() => setPrintPreviewOpen(false)}
+        onRetryPrint={() => setPrintNonce((n) => n + 1)}
       />
     )}
   </>
