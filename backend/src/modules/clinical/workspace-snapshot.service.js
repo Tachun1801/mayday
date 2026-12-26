@@ -48,7 +48,8 @@ function buildLongitudinalTimeline({ visits = [], uasAssessments = [], proms = [
     const pr = promsByVisit.get(vKey) || null;
     const uasNoMed = toFiniteNum(uas?.uas7_tong_khong_dung_thuoc);
     const uasRegMed = toFiniteNum(uas?.uas7_tong_dung_thuoc_deu);
-    const primaryUas = uasNoMed ?? uasRegMed;
+    const uasIrregMed = toFiniteNum(uas?.uas7_tong_dung_thuoc_khong_deu);
+    const primaryUas = uasNoMed ?? uasRegMed ?? uasIrregMed;
     const uct = toFiniteNum(pr?.uct_diem);
     const aect = toFiniteNum(pr?.aect_diem);
     const dlqi = toFiniteNum(pr?.dlqi_diem);
@@ -70,6 +71,7 @@ function buildLongitudinalTimeline({ visits = [], uasAssessments = [], proms = [
       room_name: v.room_name ?? null,
       uas7_khong_dung_thuoc: uasNoMed,
       uas7_dung_thuoc_deu: uasRegMed,
+      uas7_dung_thuoc_khong_deu: uasIrregMed,
       uas7_primary: primaryUas,
       uas7_delta: uasDelta,
       uct_diem: uct,

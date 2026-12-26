@@ -1,5 +1,6 @@
 const { HttpError } = require('../../shared/errors');
 const { isBigintId } = require('../../shared/ids');
+const { assertTreatingDoctorRole } = require('../clinical/record-access');
 const mediaRepository = require('../media/media.repository');
 const { createAiPredictService, parseItchSeverity } = require('./ai-predict.service');
 
@@ -29,6 +30,8 @@ function createAttachmentAiService({ pool, mediaStorage, aiConfig = null } = {})
 
   return {
     async analyzeAttachment(principal, rawRecordId, rawAttachmentId, body) {
+      if (!principal?.staff_id) throw new HttpError(403, '3103', 'Doctor role required');
+      assertTreatingDoctorRole(principal);
       const recordId = validateId(rawRecordId);
       const attachmentId = validateId(rawAttachmentId);
       const { itch_severity } = validateAnalyzeBody(body);

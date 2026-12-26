@@ -38,3 +38,48 @@ test('wrong patient, acute or non-writable record cannot receive UAS writes', as
 test('UAS UNIQUE patient/day violation maps to 409/5002 and rolls back', async () => {
   const db = fixture({ error: '23505' }); await assert.rejects(db.save({ patient_id: '11' }, input), (error) => error.status === 409 && error.code === '5002'); assert.equal(db.calls.at(-2).sql, 'ROLLBACK');
 });
+
+test('Bug #19: daily UAS cross-record cycle guard ignores legacy NULL ma_ho_so_man rows and enforces P08', async () => {
+  const calls = [];
+  const legacyAndBoundRows = [{ record_id: null }, { record_id: '22' }];
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes('FOR UPDATE OF h')) {
+        return { rows: [{ status: 'in_progress' }] };
+      }
+      if (sql.includes('FOR SHARE OF c')) {
+        return {
+          rows: [{
+            cycle_id: '456',
+            ngay_bat_dau: '2026-11-05',
+            ngay_ket_thuc: '2026-11-11',
+            trang_thai_chu_ky: 'DANG_THEO_DOI',
+          }],
+        };
+      }
+      if (sql.includes('FROM public.nhatkyuashangngay')) {
+        const filtered = /ma_ho_so_man IS NOT NULL/i.test(sql)
+          ? legacyAndBoundRows.filter((r) => r.record_id !== null)
+          : legacyAndBoundRows;
+        return { rows: filtered.slice(0, 1) };
+      }
+      if (sql.startsWith('INSERT')) {
+        return { rows: [{ id: '31', ngay_cham_diem: '2026-11-07', diem_san_phu_hss: 0, diem_ngua_iss: 3, diem_uas_ngay: 3, ma_chu_ky: '456', ngay_thu_may_trong_chu_ky: 3 }] };
+      }
+      return { rows: [] };
+    },
+    release() { calls.push({ sql: 'release' }); },
+  };
+  const save = createDailyUasService({ async connect() { return client; } }, { today: () => '2026-11-07' });
+  await assert.rejects(
+    save({ patient_id: '11' }, { ...input, ma_chu_ky: '456' }),
+    (error) => error.status === 409 && error.code === '2003',
+  );
+  const boundCall = calls.find(({ sql }) => sql.includes('FROM public.nhatkyuashangngay'));
+  assert.ok(boundCall, 'Expected findCycleBoundRecord query');
+  assert.match(boundCall.sql, /ma_ho_so_man IS NOT NULL/i);
+  assert.match(boundCall.sql, /ORDER BY\s+ma_nhat_ky_uas\s+ASC/i);
+  assert.ok(!calls.some(({ sql }) => sql.startsWith('INSERT')));
+  assert.equal(calls.at(-2).sql, 'ROLLBACK');
+});

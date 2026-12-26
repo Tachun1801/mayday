@@ -18,10 +18,11 @@ function setup({ lockRow = { id: '5', patient_id: '3', kind: 'MAN', status: 'dra
     if (sql.startsWith('SELECT 1 FROM public.phienkham WHERE ma_ho_so')) return { rows: mine ? [{}] : [] };
     if (sql.includes('JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so')) return { rows: mine ? [{}] : [] };
     if (sql.includes('AS medical_record_id')) return { rows: detail ? [detail] : [] };
+    if (sql.includes('FROM public.benhnhan WHERE ma_benh_nhan = $1')) return { rows: [{ id: String(values[0]) }] };
     if (sql.includes('FROM public.vaitro')) return { rows: [{ id: '4' }] };
     if (sql.includes('FROM public.nhanvien')) return { rows: [{ branch_id: '1' }] };
     if (/^INSERT INTO public\.phienkham\s/.test(sql)) return { rows: [{ visit_id: '9' }] };
-    if (sql.startsWith('INSERT INTO public.hosobenhan')) return { rows: [{ id: '5', patient_id: '3', kind: 'MAN', status: 'draft' }] };
+    if (sql.startsWith('INSERT INTO public.hosobenhan')) return { rows: [{ id: '5', patient_id: String(values?.[0] ?? '3'), kind: values?.[1] ?? 'MAN', status: 'draft' }] };
     if (sql.includes('fn_huy_ho_so')) return { rows: [{ cancelled: lockRow?.status !== 'cancelled' }] };
     return { rows: [], rowCount: 1 };
   };
@@ -32,7 +33,8 @@ function setup({ lockRow = { id: '5', patient_id: '3', kind: 'MAN', status: 'dra
     req.auth = who === 'patient' ? { patient_id: '3', person_id: '3', account_id: '30' }
       : who === 'other' ? { patient_id: '4', person_id: '4', account_id: '40' }
         : who === 'dual' ? { staff_id: '2', patient_id: '3', person_id: '2', account_id: '20', role_name: 'bac_si' }
-          : { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' };
+          : who === 'dual-self' ? { staff_id: '7', patient_id: '7', person_id: '7', account_id: '70', role_name: 'bac_si' }
+            : { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' };
     next();
   };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
@@ -253,10 +255,11 @@ test('S3-#6: POST /medical_records rejects RIENG_TU custom template owned by ano
     { status: 403, code: '3103' },
   );
 
-  // S2-16: PUT /medical_records/:id cannot jump draft -> completed (409/4009)
+  // S2-16: PUT /medical_records/:id cannot jump unaccepted draft (has_visit: false) -> completed (409/4009)
   const draftClient = {
     async query(sql) {
-      if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '5', patient_id: '3', status: 'draft', has_visit: true }] };
+      if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '5', patient_id: '3', status: 'draft' }] };
+      if (sql.includes('FROM public.phienkham v WHERE v.ma_ho_so = $1 LIMIT 1')) return { rows: [] };
       if (sql.includes('FROM public.phienkham')) return { rows: [{ '?column?': 1 }] };
       return { rows: [] };
     },
@@ -272,4 +275,59 @@ test('S3-#6: POST /medical_records rejects RIENG_TU custom template owned by ano
     ),
     { status: 409, code: '4009' },
   );
+});
+
+test('Bug #5: dual-identity bac_si cannot self-create/assign via patient_id (403/3101, zero DB writes), but omitting patient_id still creates unassigned draft', async (t) => {
+  const detail = {
+    medical_record_id: '5',
+    patient_id: '7',
+    assigned_doctor_id: null,
+    status: 'pending',
+    record_type: 'CAP',
+    patient_name: 'Doc Self',
+    instructions: null,
+    created_at: null,
+  };
+  const blocked = setup({ detail });
+  const callBlocked = await serve(t, blocked.app);
+  const resBlocked = await callBlocked('POST', '/medical_records', { patient_id: '7', template_id: 'CAP' }, 'dual-self');
+  assert.deepEqual(pair(resBlocked), [403, pc('3101')]);
+  assert.equal(blocked.calls.some((c) => typeof c.sql === 'string'), false);
+
+  const selfDraft = setup({ detail });
+  const callSelfDraft = await serve(t, selfDraft.app);
+  const resDraft = await callSelfDraft('POST', '/medical_records', { template_id: 'CAP' }, 'dual-self');
+  assert.equal(resDraft.status, 201);
+  assert.equal(resDraft.body.data.visit_id, undefined);
+  assert.equal(resDraft.body.data.assigned_doctor_id, null);
+  assert.ok(selfDraft.calls.some((c) => c.sql?.startsWith('INSERT INTO public.hosobenhan') && c.values[0] === '7'));
+  assert.equal(selfDraft.calls.some((c) => /^INSERT INTO public\.phienkham\s/.test(c.sql ?? '')), false);
+});
+
+test('Bug #16: PUT /medical_records/:id allows completing draft+has_visit records and still rejects draft without visit (409/4009)', async (t) => {
+  const intakeDraft = setup({
+    lockRow: { id: '5', patient_id: '3', kind: 'MAN', status: 'draft', has_visit: true },
+    mine: true,
+    detail: {
+      medical_record_id: '5',
+      patient_id: '3',
+      assigned_doctor_id: '2',
+      status: 'completed',
+      record_type: 'MAN',
+      patient_name: 'A',
+      instructions: null,
+      created_at: null,
+    },
+  });
+  const callIntake = await serve(t, intakeDraft.app);
+  const okRes = await callIntake('PUT', '/medical_records/5', { status: 'completed' });
+  assert.equal(okRes.status, 200);
+  assert.ok(intakeDraft.calls.some((c) => c.sql?.startsWith('UPDATE public.hosobenhan SET trang_thai = $2') && c.values[1] === 'completed'));
+
+  const unacceptedDraft = setup({
+    lockRow: { id: '5', patient_id: '3', kind: 'MAN', status: 'draft', has_visit: false },
+    mine: true,
+  });
+  const callUnaccepted = await serve(t, unacceptedDraft.app);
+  assert.deepEqual(pair(await callUnaccepted('PUT', '/medical_records/5', { status: 'completed' })), [409, pc('4009')]);
 });

@@ -455,3 +455,45 @@ test('S2-06: EmrManSteps Step 8 renders fallback EAACI timer when DB thoi_gian_c
   })
   assert.match(htmlNoItem, /ít nhất 1 dòng nghiệm pháp/i)
 })
+
+test('Bug #23: ProvocationTimerButton keeps custom minutes input rendered and disables timer buttons when duration is empty or invalid', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(
+    new URL('../src/features/emr/ProvocationTimerButton.jsx', import.meta.url),
+    'utf8',
+  )
+  assert.doesNotMatch(source, /if\s*\(\s*initialSeconds\s*<=\s*0\s*\)\s*return\s+null/)
+  assert.match(source, /if\s*\(\s*!allowCustom\s*&&\s*initialSeconds\s*<=\s*0\s*\)\s*return\s+null/)
+
+  // When allowCustom is false and standardMinutes is absent/0, component still returns null
+  const hiddenHtml = render('ProvocationTimerButton', {
+    standardMinutes: null,
+    allowCustom: false,
+    testName: 'Nghiệm pháp chuẩn',
+  })
+  assert.equal(hiddenHtml, '')
+
+  // When allowCustom is true and custom minutes input is cleared ('') or '0', input stays mounted and Start button is disabled
+  for (const invalidVal of ['', '0', '99']) {
+    const html = render('ProvocationTimerButton', {
+      standardMinutes: null,
+      allowCustom: true,
+      initialCustomMinutes: invalidVal,
+      testName: 'Căn nguyên khác',
+    })
+    assert.match(html, /<input[^>]*aria-label="Số phút bấm giờ nghiệm pháp"[^>]*>/, `Input must remain mounted for "${invalidVal}"`)
+    assert.match(html, /00:00/)
+    assert.match(html, /<button[^>]*disabled=""[^>]*>[\s\S]*?Bắt đầu bấm giờ/)
+  }
+
+  // Valid custom duration keeps Start button enabled and displays formatted clock
+  const validHtml = render('ProvocationTimerButton', {
+    standardMinutes: null,
+    allowCustom: true,
+    initialCustomMinutes: '10',
+    testName: 'Căn nguyên khác',
+  })
+  assert.match(validHtml, /<input[^>]*aria-label="Số phút bấm giờ nghiệm pháp"[^>]*value="10"/)
+  assert.match(validHtml, /10:00/)
+  assert.doesNotMatch(validHtml, /<button[^>]*disabled=""[^>]*>[\s\S]*?Bắt đầu bấm giờ/)
+})

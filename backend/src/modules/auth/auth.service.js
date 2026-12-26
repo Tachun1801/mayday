@@ -158,16 +158,24 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       const identifier = login.trim();
       const byName = await repository.findByUsername(identifier);
       let account = byName;
-      if (/^\d{10}$/.test(identifier)) {
+      if (input.phone != null) {
         // nguoi.so_dien_thoai is not UNIQUE and a username may look like someone else's phone. Resolve only when exactly
         // one account can be meant; otherwise ask the caller to sign in with a username.
-        const candidates = [byName, ...await repository.findActiveByPhone(identifier)].filter(Boolean)
+        const byPhone = await repository.findActiveByPhone(identifier);
+        const candidates = [byName, ...byPhone].filter(Boolean)
           .filter((item, index, all) => all.findIndex((other) => other.account_id === item.account_id) === index);
         if (candidates.length > 1) {
           const exact = candidates.filter((item) => item.username?.toLowerCase() === identifier && item.phone === identifier);
           if (exact.length !== 1) throw authError(400, '2003', 'Phone number matches several accounts; sign in with username');
           account = exact[0];
-        } else account = candidates[0] || null;
+        } else {
+          account = byPhone.length === 0 ? null : (candidates[0] || null);
+        }
+      } else if (!byName && /^\d{10}$/.test(identifier)) {
+        // Legacy client sending a phone number in `username`: fall back to phone lookup only when no exact username matches.
+        const byPhone = await repository.findActiveByPhone(identifier);
+        if (byPhone.length > 1) throw authError(400, '2003', 'Phone number matches several accounts; sign in with username');
+        account = byPhone[0] || null;
       }
       const passwordMatches = await passwordVerifier(input.password, account?.password_hash || DUMMY_BCRYPT_HASH);
       if (!account || account.is_active !== true || !passwordMatches) throw authError(401, '3008', 'Invalid credentials');
@@ -175,12 +183,13 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       let sessionId;
       try {
         sessionId = await repository.createSession(account.account_id, hashRefreshToken(refreshToken), input.platform ?? 'WEB',
-          input.device_name?.trim() ?? null, clientIp(ip), account.person_id);
+          input.device_name?.trim() ?? null, clientIp(ip), account.person_id, account.password_hash);
       } catch (error) {
         // The DB function raises a plain exception (P0001) when the account is missing or locked.
         if (error?.code === 'P0001') throw authError(401, '3008', 'Invalid credentials');
         throw error;
       }
+      if (sessionId === null) throw authError(401, '3008', 'Invalid credentials');
       return { ...accessResponse(account, sessionId), refresh_token: refreshToken, user_info: safeUserInfo(account, actionPermissions),
         ...(webSession ? { web_session_id: String(sessionId) } : {}) };
     },

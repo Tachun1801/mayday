@@ -157,15 +157,17 @@ test('create-staff and PUT /admin/users/:id/assign persist department/room, reje
       return { rows: found ? [found] : [] };
     }
     if (sql.startsWith('UPDATE public.nhanvien')) {
-      const [, branchId, deptId, roomId, personId] = [null, ...values];
+      const [deptId, roomId, personId, branchId] = values;
+      assert.doesNotMatch(sql, /SET[^W]*ma_chi_nhanh/i);
+      const updated = [];
       for (const entry of staffState.values()) {
-        if (entry.person_id === String(personId)) {
-          entry.branch_id = String(branchId);
+        if (entry.person_id === String(personId) && entry.branch_id === String(branchId)) {
           entry.department_id = deptId == null ? null : String(deptId);
           entry.room_id = roomId == null ? null : String(roomId);
+          updated.push({ ma_nhan_vien: entry.person_id });
         }
       }
-      return { rowCount: 1, rows: [] };
+      return { rowCount: updated.length, rows: updated };
     }
     if (sql.includes('AND a.ma_tai_khoan = $2')) {
       const entry = staffState.get(String(values[1]));

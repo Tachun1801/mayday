@@ -43,6 +43,7 @@ function render(
     user: {
       staff_id: '7',
       account_id: '20',
+      role_name: 'bac_si',
       allowed_actions: ['catalogs.read', 'catalogs.write', 'records.read', 'records.write', 'patients.read', 'patients.write', 'media.write'],
     },
   },

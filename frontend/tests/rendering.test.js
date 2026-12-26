@@ -26,7 +26,7 @@ before(async () => {
 })
 after(async () => { if (temporary) await rm(temporary, { recursive: true, force: true }) })
 
-function render(component, props, session = { token: 'synthetic-token', user: { staff_id: '7', allowed_actions: ['records.write'] } }, recoveryStore = ui.createRecoveryStore({ accountId: session?.user?.account_id || 'test' })) {
+function render(component, props, session = { token: 'synthetic-token', user: { staff_id: '7', role_name: 'bac_si', allowed_actions: ['records.write'] } }, recoveryStore = ui.createRecoveryStore({ accountId: session?.user?.account_id || 'test' })) {
   const h = ui.createElement
   return ui.renderToStaticMarkup(h(ui.MemoryRouter, null,
     h(ui.SessionContext.Provider, { value: { session, signOut() {} } },
@@ -43,7 +43,7 @@ test('screening starts with four required unanswered selections and the approved
 test('read-only clinician cannot start or complete a record', () => {
   for (const trang_thai of ['draft', 'in_progress']) {
     const html = render('RecordWorkflow', { record: { ma_ho_so: '21', trang_thai, assigned_to_current_doctor: true } },
-      { token: 'synthetic', user: { staff_id: '7', allowed_actions: ['records.read'] } })
+      { token: 'synthetic', user: { staff_id: '7', role_name: 'bac_si', allowed_actions: ['records.read'] } })
     assert.doesNotMatch(html, /Bắt đầu khám|Hoàn tất hồ sơ|<form/)
   }
 })
@@ -565,8 +565,8 @@ test('Clinical Precision UI: decorative SVG icons keep textContent clean, Sectio
   const loginHtml = render('LoginPage', {}, null)
   const staffHtml = render('Workspace', {}, { token: 't', expiresAt: Date.now() + 60000, user: { staff_id: '7', full_name: 'Dr', allowed_actions: ['patients.read', 'records.read', 'records.write'] } })
   const portalHtml = render('PatientWorkspace', {}, { token: 't', expiresAt: Date.now() + 60000, user: { patient_id: '11', full_name: 'BN' } })
-  const recordsListHtml = render('RecordsPage', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['records.read'] } })
-  const wfCompleteHtml = render('RecordWorkflow', { record: { ma_ho_so: '21', trang_thai: 'in_progress', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', allowed_actions: ['records.write'] } })
+  const recordsListHtml = render('RecordsPage', {}, { token: 't', user: { staff_id: '7', role_name: 'bac_si', allowed_actions: ['records.read'] } })
+  const wfCompleteHtml = render('RecordWorkflow', { record: { ma_ho_so: '21', trang_thai: 'in_progress', assigned_to_current_doctor: true } }, { token: 't', user: { staff_id: '7', role_name: 'bac_si', allowed_actions: ['records.write'] } })
   const uasWeekHtml = render('UasWeeklySeverityCard', { patientId: '11' }, { token: 't', user: { patient_id: '11', allowed_actions: ['uas.read'] } })
   const rxCancelHtml = render('PrescriptionCancelAction', { recordPath: '/medical-records/21', item: { ma_don_thuoc: '77', ma_phien_kham: '55', trang_thai_don: 'DANG_DIEU_TRI' } }, { token: 't', user: { staff_id: '7' } })
   const docCreateHtml = render('DoctorCreatePatientForm', {}, { token: 't', user: { staff_id: '7', allowed_actions: ['accounts.write'] } })
@@ -645,7 +645,10 @@ test('4-role separation: Admin, Doctor, Nurse and Patient see only their authori
   assert.match(adminPageHtml, /Tạo tài khoản bệnh nhân tại quầy/)
   assert.match(render('EmrWorkstationPage', {}, adminSession), /chỉ dành cho Bác sĩ điều trị/)
   assert.match(render('NewIntakePage', {}, adminSession), /chỉ dành cho vai trò Bác sĩ/)
-  assert.match(render('RecordPage', {}, adminSession), /Thông tin hành chính hồ sơ/)
+  const adminRecordPageHtml = render('RecordPage', {}, adminSession)
+  assert.match(adminRecordPageHtml, /Hủy hồ sơ nhầm/)
+  assert.match(adminRecordPageHtml, /name="medical_record_id"/)
+  assert.doesNotMatch(adminRecordPageHtml, /Thông tin hành chính hồ sơ|Đang tải dữ liệu/)
 
   const nurseSession = {
     token: 't',

@@ -7,7 +7,7 @@ import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { RecordStatusBadge, RecordTypeBadge } from '../../shared/ui/StatusBadge.jsx'
 import { useToast } from '../../shared/ui/toast-context.js'
 import { useSession } from '../auth/context.js'
-import { canActAsTreatingDoctor, hasAllAllowedActions, hasAllowedAction, isAdminRole, isNurseRole, isOwnPatientRecord } from '../auth/session.js'
+import { canAccessEmr, canActAsTreatingDoctor, hasAllAllowedActions, hasAllowedAction, isAdminRole, isNurseRole, isOwnPatientRecord } from '../auth/session.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
 import { MediaPanel } from '../media/MediaPanel.jsx'
 import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
@@ -205,7 +205,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
   const sessionId = session?.id || null
   const accountId = user?.account_id ? String(user.account_id) : ''
   const staffId = user?.staff_id ? String(user.staff_id) : ''
-  const blockedFromEmr = isAdminRole(user) || isNurseRole(user) || (Array.isArray(user?.allowed_actions) && !hasAllowedAction(user, 'records.read'))
+  const blockedFromEmr = !canAccessEmr(user)
   const canRecordsWrite = Boolean(!blockedFromEmr && canActAsTreatingDoctor(user))
   const canPatientsWrite = Boolean(!blockedFromEmr && staffId && hasAllowedAction(user, 'patients.write'))
   const canAcceptQueue = Boolean(!blockedFromEmr && canActAsTreatingDoctor(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
@@ -654,7 +654,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
         <h1 style={{ marginTop: 0 }}>Bàn khám lâm sàng EMR</h1>
         <p role="alert">
           {isAdminRole(user)
-            ? 'Bàn khám lâm sàng EMR chỉ dành cho Bác sĩ điều trị. Tài khoản Quản trị viên vui lòng quản lý tài khoản tại mục Quản trị hoặc tra cứu / hủy hồ sơ tạo nhầm tại mục Hồ sơ bệnh án.'
+            ? 'Bàn khám lâm sàng EMR chỉ dành cho Bác sĩ điều trị. Tài khoản Quản trị viên vui lòng quản lý tài khoản tại mục Quản trị hoặc hủy hồ sơ tạo nhầm theo mã hồ sơ tại mục Hủy hồ sơ nhầm.'
             : isNurseRole(user)
               ? ((hasAllowedAction(user, 'patients.read') || hasAllowedAction(user, 'records.read'))
                 ? 'Bàn khám kê đơn và chốt chẩn đoán EMR dành cho Bác sĩ điều trị. Điều dưỡng vui lòng hỗ trợ tra cứu bệnh nhân, theo dõi hàng đợi chờ khám và xem hồ sơ tại mục Bệnh nhân / Hồ sơ bệnh án.'
@@ -1035,6 +1035,7 @@ export function EmrWorkstationPage({ clinicalRenderer = null, followUpRenderer =
                     key={`emr-media-${activeRecordId}`}
                     recordPath={`/medical-records/${encodeURIComponent(activeRecordId)}`}
                     writable={Boolean(recordWritable && canMediaWrite)}
+                    canAnalyzeAi={canRecordsWrite}
                     onAttachmentsChanged={() => loadWorkspace(activeRecordId, activeDraft.visitId)}
                   />
                   <RecordAnswersPanel

@@ -36,7 +36,7 @@ after(async () => {
 
 function render(component, props, session = {
   token: 'synthetic',
-  user: { account_id: '20', staff_id: '7', full_name: 'BS. Minh', allowed_actions: ['records.read', 'records.write', 'patients.write', 'labs.read', 'catalogs.read'] },
+  user: { account_id: '20', staff_id: '7', role_name: 'bac_si', full_name: 'BS. Minh', allowed_actions: ['records.read', 'records.write', 'patients.write', 'labs.read', 'catalogs.read'] },
 }) {
   const h = ui.createElement
   const store = ui.createRecoveryStore({ accountId: '20' })

@@ -13,7 +13,8 @@ function setup({
   sectionRow = { id: '10', template_id: '1', title: 'Phan 1', description: null, order: 1, template_status: 'NHAP' },
   questionRow = { id: '100', template_id: '1', section_id: '10', code: 'DURATION_WEEKS', content: 'Thoi gian?', type: 'SO', required: true, order: 1, template_status: 'NHAP' },
   recordRow = { id: '5', patient_id: '3', status: 'in_progress' },
-  formRow = { id: '50', template_id: '1', type: 'PHAN_LOAI', status: 'DANG_TRA_LOI' },
+  formRow = { id: '50', template_id: '1', type: 'KHAO_SAT', status: 'DANG_TRA_LOI' },
+  questionParents = [],
   mine = true,
   failSql = null,
 } = {}) {
@@ -37,14 +38,17 @@ function setup({
     if (sql.includes('INSERT INTO public.cauhoi')) return { rows: [{ id: '100', template_id: values[0], section_id: values[1], code: values[2], content: values[3], type: values[4], required: values[5], order: values[6] }] };
     if (sql.includes('INSERT INTO public.luachon')) return { rows: [{ id: '200', code: values[2], content: values[3], order: values[4] }] };
     if (sql.includes('FROM public.cauhoi q JOIN public.maubieu m')) return { rows: questionRow ? [questionRow] : [] };
+    if (sql.includes('FROM public.cauhoi WHERE ma_mau = $1')) return { rows: questionParents };
     if (sql.includes('UPDATE public.cauhoi')) return { rows: [{ ...questionRow, content: 'Updated?' }] };
     if (sql.includes('DELETE FROM public.cauhoi')) return { rows: [{ id: '100' }] };
     if (sql.includes('FROM public.hosobenhan h WHERE h.ma_ho_so = $1')) return { rows: recordRow ? [recordRow] : [] };
     if (sql.includes('SELECT 1 FROM public.phienkham WHERE ma_ho_so = $1 AND ma_bac_si = $2')) return { rows: mine ? [{}] : [] };
-    if (sql.includes('fn_doc_cau_tra_loi(p.ma_phieu)')) return { rows: formRow ? [{ form_id: '50', template_id: '1', type: 'PHAN_LOAI', status: 'DANG_TRA_LOI', created_at: '2026-12-14T10:00:00Z', submitted_at: null, answers: { DURATION_WEEKS: 8 } }] : [] };
+    if (sql.includes('FROM public.v_doi_chieu_phan_loai')) return { rows: [{ ma_phieu: '88', ma_ho_so: '5', ma_benh_nhan: '3', ket_qua_goi_y: 'MAN' }] };
+    if (sql.includes('fn_doc_cau_tra_loi(p.ma_phieu)')) return { rows: formRow ? [{ form_id: '50', template_id: '1', type: formRow.type, status: 'DANG_TRA_LOI', created_at: '2026-12-14T10:00:00Z', submitted_at: null, answers: { DURATION_WEEKS: 8 } }] : [] };
     if (sql.includes('FROM public.phieutraloi WHERE ma_phieu = $1 AND ma_ho_so = $2')) return { rows: formRow ? [formRow] : [] };
-    if (sql.includes('FROM public.phieutraloi WHERE ma_ho_so = $1 AND ma_mau = $2')) return { rows: formRow ? [formRow] : [] };
-    if (sql.includes('INSERT INTO public.phieutraloi')) return { rows: [{ id: '50', template_id: '1', type: 'PHAN_LOAI', status: 'DANG_TRA_LOI' }] };
+    if (sql.includes('FROM public.phieutraloi') && sql.includes('WHERE ma_ho_so = $1 AND ma_mau = $2')) return { rows: formRow ? [formRow] : [] };
+    if (sql.includes('FROM public.phieutraloi WHERE ma_ho_so = $1 AND trang_thai')) return { rows: formRow ? [formRow] : [] };
+    if (sql.includes('INSERT INTO public.phieutraloi')) return { rows: [{ id: '50', template_id: '1', type: values[1] || 'KHAO_SAT', status: 'DANG_TRA_LOI' }] };
     if (sql.includes('fn_luu_cau_tra_loi')) return { rows: [{ saved: 1 }] };
     if (sql.includes('fn_doc_cau_tra_loi($1::bigint)')) return { rows: [{ answers: { DURATION_WEEKS: 8 } }] };
     return { rows: [] };
@@ -68,6 +72,7 @@ function setup({
   const recRouter = express.Router();
   recRouter.use(authenticate);
   recRouter.get('/classify-questions', authorize('records.read'), rec.classifyQuestions);
+  recRouter.get('/:id/classifications', authorize('records.read'), rec.listClassifications);
   recRouter.get('/:id/answers', authorize('records.read'), rec.getAnswers);
   recRouter.put('/:id/answers', authorize('records.write'), rec.putAnswers);
   recRouter.post('/:id/forms/:formId/submit', authorize('records.write'), rec.submitForm);
@@ -247,4 +252,122 @@ test('S2-11: POST /templates/:template_id/retire transitions DANG_DUNG to NGUNG_
   const missing = setup({ templateRow: null });
   const callMissing = await serve(t, missing.app);
   assert.deepEqual(pair(await callMissing('POST', '/templates/999/retire', {})), [404, pc('4101')]);
+});
+
+test('Task 4 (#2): GET /answers and GET /classifications block unassigned staff (403/3105) while allowing assigned doctor and owning patient', async (t) => {
+  const unassigned = setup({ mine: false });
+  const callUnassigned = await serve(t, unassigned.app);
+  assert.deepEqual(pair(await callUnassigned('GET', '/medical_records/5/answers')), [403, pc('3105')]);
+  assert.deepEqual(pair(await callUnassigned('GET', '/medical_records/5/classifications')), [403, pc('3105')]);
+  assert.deepEqual(pair(await callUnassigned('GET', '/medical_records/5/classifications', undefined, 'other')), [403, pc('3106')]);
+  // Owning patient and dual-identity owner still succeed even when mine is false
+  assert.equal((await callUnassigned('GET', '/medical_records/5/answers', undefined, 'patient')).status, 200);
+  assert.equal((await callUnassigned('GET', '/medical_records/5/classifications', undefined, 'patient')).status, 200);
+  assert.equal((await callUnassigned('GET', '/medical_records/5/answers', undefined, 'dual')).status, 200);
+  assert.equal((await callUnassigned('GET', '/medical_records/5/classifications', undefined, 'dual')).status, 200);
+
+  const assigned = setup({ mine: true });
+  const callAssigned = await serve(t, assigned.app);
+  assert.equal((await callAssigned('GET', '/medical_records/5/answers')).status, 200);
+  assert.equal((await callAssigned('GET', '/medical_records/5/classifications')).status, 200);
+});
+
+test('Task 4 (#17): rejects PHAN_LOAI on putRecordAnswers (template_id, form_id, single-draft) and submitRecordForm without invoking fn_nop_phieu', async (t) => {
+  // By template_id pointing to a PHAN_LOAI template
+  const byTpl = setup({
+    formRow: null,
+    templateRow: { id: '1', code: 'PHAN_LOAI_V1', version: 1, type: 'PHAN_LOAI', name: 'Bo phan loai', status: 'DANG_DUNG' },
+  });
+  const callByTpl = await serve(t, byTpl.app);
+  assert.deepEqual(pair(await callByTpl('PUT', '/medical_records/5/answers', { template_id: '1', answers: { DURATION_WEEKS: 8 } })), [400, pc('2003')]);
+  assert.equal(byTpl.calls.some((c) => c.sql?.includes('INSERT INTO public.phieutraloi') || c.sql?.includes('fn_luu_cau_tra_loi')), false);
+
+  // By form_id pointing to a PHAN_LOAI form
+  const byForm = setup({
+    formRow: { id: '50', template_id: '1', type: 'PHAN_LOAI', status: 'DANG_TRA_LOI' },
+  });
+  const callByForm = await serve(t, byForm.app);
+  assert.deepEqual(pair(await callByForm('PUT', '/medical_records/5/answers', { form_id: '50', answers: { DURATION_WEEKS: 8 } })), [400, pc('2003')]);
+  assert.equal(byForm.calls.some((c) => c.sql?.includes('fn_luu_cau_tra_loi')), false);
+
+  // Single-draft fallback resolving a PHAN_LOAI draft
+  assert.deepEqual(pair(await callByForm('PUT', '/medical_records/5/answers', { answers: { DURATION_WEEKS: 8 } })), [400, pc('2003')]);
+  assert.equal(byForm.calls.some((c) => c.sql?.includes('fn_luu_cau_tra_loi')), false);
+
+  // submitRecordForm on PHAN_LOAI rejects 409/4009 without calling fn_nop_phieu
+  assert.deepEqual(pair(await callByForm('POST', '/medical_records/5/forms/50/submit', {})), [409, pc('4009')]);
+  assert.equal(byForm.calls.some((c) => c.sql?.includes('fn_nop_phieu')), false);
+});
+
+test('Task 4 (#18): updateQuestion detects 2-node and 3-node parent branching cycles and permits non-cyclic parent updates', async (t) => {
+  // 2-node cycle: Q1 (101) -> Q2 (102) -> Q1 (101)
+  const twoNode = setup({
+    questionRow: { id: '101', template_id: '1', section_id: '10', code: 'Q1', content: 'Q1?', type: 'CHU', required: true, order: 1, template_status: 'NHAP' },
+    questionParents: [
+      { id: '101', parent_id: null },
+      { id: '102', parent_id: '101' },
+    ],
+  });
+  const callTwo = await serve(t, twoNode.app);
+  assert.deepEqual(pair(await callTwo('PUT', '/templates/questions/101', { parent_question_id: '102' })), [400, pc('2003')]);
+  assert.equal(twoNode.calls.some((c) => c.sql?.includes('UPDATE public.cauhoi')), false);
+
+  // 3-node cycle: Q1 (101) -> Q3 (103) -> Q2 (102) -> Q1 (101)
+  const threeNode = setup({
+    questionRow: { id: '101', template_id: '1', section_id: '10', code: 'Q1', content: 'Q1?', type: 'CHU', required: true, order: 1, template_status: 'NHAP' },
+    questionParents: [
+      { id: '101', parent_id: null },
+      { id: '102', parent_id: '101' },
+      { id: '103', parent_id: '102' },
+    ],
+  });
+  const callThree = await serve(t, threeNode.app);
+  assert.deepEqual(pair(await callThree('PUT', '/templates/questions/101', { parent_question_id: '103' })), [400, pc('2003')]);
+  assert.equal(threeNode.calls.some((c) => c.sql?.includes('UPDATE public.cauhoi')), false);
+
+  // Non-cyclic valid update: Q3 (103) -> Q2 (102) -> Q1 (101)
+  const validChain = setup({
+    questionRow: { id: '103', template_id: '1', section_id: '10', code: 'Q3', content: 'Q3?', type: 'CHU', required: true, order: 3, template_status: 'NHAP' },
+    questionParents: [
+      { id: '101', parent_id: null },
+      { id: '102', parent_id: '101' },
+      { id: '103', parent_id: null },
+    ],
+  });
+  const callValid = await serve(t, validChain.app);
+  assert.equal((await callValid('PUT', '/templates/questions/103', { parent_question_id: '102' })).status, 200);
+  assert.ok(validChain.calls.some((c) => c.sql?.includes('UPDATE public.cauhoi')));
+});
+
+test('Task 4 (#28): enforces 32-bit PG integer ceiling on version/order before SQL and maps SQLSTATE 22003 to 400/2003', async (t) => {
+  const h = setup();
+  const call = await serve(t, h.app);
+
+  assert.deepEqual(pair(await call('POST', '/templates', { code_template: 'T_BIG', name: 'Big', version: 2147483648 })), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('POST', '/templates/1/sections', { title: 'Big order', order: 2147483648 })), [400, pc('2003')]);
+  assert.deepEqual(pair(await call('POST', '/templates/sections/10/questions', { code: 'Q_BIG', content: 'Big?', type: 'CHU', order: 2147483648 })), [400, pc('2003')]);
+  assert.equal(h.calls.some((c) => Boolean(c.sql)), false, 'Out-of-range integer must be rejected before any SQL');
+
+  // Maximum 32-bit signed integer is allowed
+  assert.equal((await call('POST', '/templates', { code_template: 'T_MAX', name: 'Max', version: 2147483647 })).status, 201);
+
+  // SQLSTATE 22003 from DB maps to 400/2003 rather than 500
+  const overflow = setup({ failSql: { match: 'INSERT INTO public.maubieu', code: '22003', message: 'value out of range for type integer' } });
+  const callOverflow = await serve(t, overflow.app);
+  assert.deepEqual(pair(await callOverflow('POST', '/templates', { code_template: 'T_OVF', name: 'Overflow', version: 1 })), [400, pc('2003')]);
+});
+
+test('Final polish (#7 cross-task): putRecordAnswers with visit_id on non-BENH_AN template matches NULL-visit draft instead of duplicating', async (t) => {
+  const h = setup({
+    templateRow: { id: '2', code: 'KHAO_SAT_V1', version: 1, type: 'KHAO_SAT', name: 'Khao sat', description: null, status: 'DANG_DUNG' },
+    formRow: { id: '55', template_id: '2', type: 'KHAO_SAT', visit_id: null, status: 'DANG_TRA_LOI' },
+  });
+  const call = await serve(t, h.app);
+  const res = await call('PUT', '/medical_records/5/answers', { template_id: '2', visit_id: '99', answers: { Q1: 'ok' } });
+  assert.equal(res.status, 200);
+  const lookup = h.calls.find((c) => c.sql?.includes('FROM public.phieutraloi') && c.sql?.includes('ma_mau = $2'));
+  assert.ok(lookup, 'Expected findDraftFormForTemplate lookup');
+  assert.match(lookup.sql, /ma_phien_kham IS NULL/);
+  assert.deepEqual(lookup.values, ['5', '2']);
+  assert.equal(h.calls.some((c) => c.sql?.includes('INSERT INTO public.phieutraloi')), false);
 });

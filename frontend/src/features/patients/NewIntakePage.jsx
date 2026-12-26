@@ -6,7 +6,7 @@ import { RoomPicker } from '../../shared/ui/CatalogPickers.jsx'
 import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { ClassificationAssistant } from '../forms/ClassificationAssistant.jsx'
 import { useSession } from '../auth/context.js'
-import { hasAllAllowedActions, isAdminRole, isDoctorRole, isNurseRole } from '../auth/session.js'
+import { canActAsTreatingDoctor, hasAllowedAction, isDoctorRole } from '../auth/session.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
 import { intakePayload } from './intake-payload.js'
 
@@ -24,8 +24,7 @@ export function NewIntakePage() {
     validateResponse: (data) => typeof data?.record_id === 'string' && /^[1-9]\d*$/.test(data.record_id),
   })
   const user = session?.user
-  const lacksExplicitAction = Array.isArray(user?.allowed_actions) && !hasAllAllowedActions(user, ['patients.write', 'records.write'])
-  if (isAdminRole(user) || isNurseRole(user) || lacksExplicitAction) {
+  if (!canActAsTreatingDoctor(user) || !hasAllowedAction(user, 'patients.write')) {
     return (
       <section>
         <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>

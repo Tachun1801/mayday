@@ -12,6 +12,7 @@ function setup({
   labReq = { id: '12', record_id: '5', visit_id: '9', doctor_id: '2', status: 'CHO_KET_QUA', priority: 'THUONG', reason: 'Kiem tra', note: null, ordered_at: '2026-12-14T10:00:00Z' },
   mine = true,
   resultRecordMatch = true,
+  resultVisitId = '9',
   failFn = null,
 } = {}) {
   const calls = [];
@@ -33,7 +34,7 @@ function setup({
     if (sql.includes('FROM public.v_chidinhcanlamsang_tong_quan')) return { rows: labReq ? [{ ...labReq, item_count: 1, completed_count: 0, pending_codes: ['CRP'] }] : [] };
     if (sql.includes('FROM public.chitietchidinhcanlamsang')) return { rows: [{ id: '101', lab_request_id: '12', code: 'CRP', name: 'Dinh luong CRP', status: 'CHO_KET_QUA', result_id: null, resulted_at: null, note: null }] };
     if (sql.includes('FROM public.ketquacanlamsang k') && sql.includes('k.ma_ket_qua_can_lam_sang = $1')) {
-      return { rows: resultRecordMatch ? [{ id: '50', record_id: '5' }] : [] };
+      return { rows: resultRecordMatch ? [{ id: '50', visit_id: resultVisitId, record_id: '5' }] : [] };
     }
     if (sql.includes('FROM public.ketquacanlamsang k')) return { rows: [{ id: '50', visit_id: '9', record_id: '5', wbc: '7.5', crp: '1.2', ige_toan_phan: '120', note: null, other_tests: null }] };
     return { rows: [] };
@@ -45,7 +46,8 @@ function setup({
     req.auth = who === 'patient' ? { patient_id: '3', person_id: '3', account_id: '30' }
       : who === 'other' ? { patient_id: '4', person_id: '4', account_id: '40' }
         : who === 'dual' ? { staff_id: '2', patient_id: '3', person_id: '2', account_id: '20', role_name: 'bac_si' }
-          : { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' };
+          : who === 'doctor-b' ? { staff_id: '8', person_id: '8', account_id: '80', role_name: 'bac_si' }
+            : { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' };
     next();
   };
   const authorize = (action) => (_req, _res, next) => { calls.push({ authorize: action }); next(); };
@@ -166,10 +168,10 @@ test('S3-#14: POST /lab-requests/:id/link-result skips patient notification when
   const client = {
     async query(sql, values) {
       calls.push({ sql, values });
-      if (sql.includes('FROM public.chidinhcanlamsang')) return { rows: [{ id: '12', record_id: '5', patient_id: '3', status: 'CHO_KET_QUA' }] };
+      if (sql.includes('FROM public.chidinhcanlamsang')) return { rows: [{ id: '12', record_id: '5', visit_id: '9', doctor_id: '7', patient_id: '3', status: 'CHO_KET_QUA' }] };
       if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '5', patient_id: '3', status: 'in_progress' }] };
-      if (sql.includes('FROM public.phienkham')) return { rows: [{ '?column?': 1 }] };
-      if (sql.includes('FROM public.ketquacanlamsang')) return { rows: [{ id: '99' }] };
+      if (sql.includes('FROM public.phienkham')) return { rows: [{ id: '9', '?column?': 1 }] };
+      if (sql.includes('FROM public.ketquacanlamsang')) return { rows: [{ id: '99', visit_id: '9', record_id: '5' }] };
       if (sql.includes('UPDATE public.chitietchidinhcanlamsang')) return { rowCount: 0, rows: [] };
       if (sql.includes('FROM public.taikhoan')) return { rows: [{ ma_tai_khoan: '30' }] };
       return { rows: [] };
@@ -180,4 +182,26 @@ test('S3-#14: POST /lab-requests/:id/link-result skips patient notification when
   const res = await svc.linkResult({ account_id: '2', staff_id: '7', person_id: '7', role_name: 'bac_si' }, '12', { result_id: '99' });
   assert.equal(res.linked_items, 0);
   assert.equal(calls.some((c) => c.sql.includes('INSERT INTO public.thongbao')), false);
+});
+
+test('Bug #15: cross-doctor cancel/link on another doctor lab request rejects 403/3105 and cross-visit linkResult rejects 400/2003', async (t) => {
+  // Doctor B (staff_id='8') is assigned to Visit V2 on record 5 (mine=true),
+  // while lab request 12 belongs to Doctor A (doctor_id='2') on Visit V1 (visit_id='9').
+  const crossDoc = setup({ mine: true, visit: null });
+  const callCrossDoc = await serve(t, crossDoc.app);
+  assert.deepEqual(pair(await callCrossDoc('PATCH', '/lab-requests/12/cancel', { reason: 'Cross cancel' }, 'doctor-b')), [403, pc('3105')]);
+  assert.deepEqual(pair(await callCrossDoc('PATCH', '/lab-requests/12/items/CRP/cancel', undefined, 'doctor-b')), [403, pc('3105')]);
+  assert.deepEqual(pair(await callCrossDoc('POST', '/lab-requests/12/link-result', { result_id: '50', items: ['CRP'] }, 'doctor-b')), [403, pc('3105')]);
+  assert.equal(crossDoc.calls.some((c) => c.sql?.includes('fn_huy_chi_dinh') || c.sql?.includes('fn_huy_muc_chi_dinh') || c.sql?.includes('fn_ghi_ket_qua_chi_dinh')), false);
+
+  // Even if doctor_id matched, missing visit ownership for existing.visit_id rejects 403/3105
+  const wrongVisitOwner = setup({ mine: true, visit: null });
+  const callWrongVisitOwner = await serve(t, wrongVisitOwner.app);
+  assert.deepEqual(pair(await callWrongVisitOwner('PATCH', '/lab-requests/12/cancel', { reason: 'Wrong visit' })), [403, pc('3105')]);
+
+  // Doctor A (staff_id='2') owns request 12 (visit_id='9'), tries to link result from Visit V2 (visit_id='10') on same record 5
+  const crossVisitResult = setup({ mine: true, visit: { id: '9' }, resultVisitId: '10' });
+  const callCrossVisit = await serve(t, crossVisitResult.app);
+  assert.deepEqual(pair(await callCrossVisit('POST', '/lab-requests/12/link-result', { result_id: '50', items: ['CRP'] })), [400, pc('2003')]);
+  assert.equal(crossVisitResult.calls.some((c) => c.sql?.includes('fn_ghi_ket_qua_chi_dinh')), false);
 });

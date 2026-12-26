@@ -458,3 +458,64 @@ test('Task 2: createCycle maps PostgreSQL 40P01/40001 deadlock/serialization err
     );
   }
 });
+
+test('Bug #19: findOverlappingCycles checks all cycle statuses (HOAN_THANH/DA_DONG/NULL) without DANG_THEO_DOI filter', async () => {
+  for (const status of ['HOAN_THANH', 'DA_DONG', null]) {
+    const existing = [{
+      cycle_id: '200',
+      ngay_bat_dau: '2026-11-26',
+      ngay_ket_thuc: '2026-12-02',
+      trang_thai_chu_ky: status,
+    }];
+    const calls = [];
+    const client = {
+      async query(sql, values) {
+        calls.push({ sql, values });
+        if (sql.includes('FOR NO KEY UPDATE OF p')) return { rows: [{ patient_id: values[0] }] };
+        if (sql.includes('FOR UPDATE OF h')) return { rows: [{ status: 'in_progress' }] };
+        if (sql.includes('FROM public.chukytheodoiuas7') && sql.includes('ngay_ket_thuc >= $2::date')) {
+          const filtered = sql.includes("trang_thai_chu_ky = 'DANG_THEO_DOI'")
+            ? existing.filter((c) => c.trang_thai_chu_ky === 'DANG_THEO_DOI')
+            : existing;
+          return { rows: filtered };
+        }
+        if (sql.startsWith('INSERT INTO public.chukytheodoiuas7')) {
+          return {
+            rows: [{
+              cycle_id: '456',
+              ngay_bat_dau: values[1],
+              ngay_ket_thuc: values[2],
+              trang_thai_chu_ky: 'DANG_THEO_DOI',
+            }],
+          };
+        }
+        return { rows: [] };
+      },
+      release() {},
+    };
+    const svc = createUasCycleService({ pool: { async connect() { return client; } }, today: () => '2026-11-30' });
+    await assert.rejects(
+      svc.create({ patient_id: '11' }, '21', { ngay_bat_dau: '2026-11-30' }),
+      (e) => e.status === 409 && e.code === '2003',
+    );
+    const overlapCall = calls.find(({ sql }) => sql.includes('FROM public.chukytheodoiuas7'));
+    assert.ok(overlapCall, 'Expected overlap query');
+    assert.doesNotMatch(overlapCall.sql, /trang_thai_chu_ky\s*=\s*'DANG_THEO_DOI'/i);
+  }
+});
+
+test('Bug #19: findCycleBoundRecord SQL filters ma_ho_so_man IS NOT NULL and orders by ma_nhat_ky_uas ASC', async () => {
+  const { findCycleBoundRecord } = require('../src/modules/clinical/uas-cycle.repository');
+  const calls = [];
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      return { rows: [{ record_id: '22' }] };
+    },
+  };
+  const bound = await findCycleBoundRecord(client, '456', '11');
+  assert.equal(bound, '22');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /ma_ho_so_man IS NOT NULL/i);
+  assert.match(calls[0].sql, /ORDER BY\s+ma_nhat_ky_uas\s+ASC/i);
+});

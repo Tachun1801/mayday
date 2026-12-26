@@ -1,3 +1,4 @@
+const { HttpError } = require('../../shared/errors');
 const { insertPatientAccount } = require('../auth/signup.repository');
 function createAdministrationWriteRepository(client) {
   return {
@@ -23,17 +24,8 @@ function createAdministrationWriteRepository(client) {
       const { rows } = await client.query('SELECT ma_quyen_han::text AS id, ten_quyen_han AS name FROM public.quyenhan WHERE ma_quyen_han = ANY($1::bigint[]) FOR SHARE', [ids]);
       return rows;
     },
-    async account(id, branchId, { anyBranch = false } = {}) {
-      // Global admin manages staff across all branches; other staff remain scoped to own branch + patients.
-      if (anyBranch) {
-        const { rows } = await client.query(`SELECT a.ma_tai_khoan::text AS account_id, a.ma_nguoi::text AS person_id,
-          a.ma_vai_tro::text AS role_id, nv.ma_chi_nhanh::text AS branch_id, (nv.ma_nhan_vien IS NULL) AS is_patient
-          FROM public.taikhoan a LEFT JOIN public.nhanvien nv ON nv.ma_nhan_vien = a.ma_nguoi
-          LEFT JOIN public.benhnhan bn ON bn.ma_benh_nhan = a.ma_nguoi
-          WHERE a.ma_tai_khoan = $1 AND (nv.ma_nhan_vien IS NOT NULL OR bn.ma_benh_nhan IS NOT NULL)
-          FOR UPDATE OF a`, [id]);
-        return rows[0] || null;
-      }
+    async account(id, branchId) {
+      // Every role (including admin) is scoped to own-branch staff + patient-only accounts.
       const { rows } = await client.query(`SELECT a.ma_tai_khoan::text AS account_id, a.ma_nguoi::text AS person_id,
         a.ma_vai_tro::text AS role_id, nv.ma_chi_nhanh::text AS branch_id, (nv.ma_nhan_vien IS NULL) AS is_patient
         FROM public.taikhoan a LEFT JOIN public.nhanvien nv ON nv.ma_nhan_vien = a.ma_nguoi
@@ -86,10 +78,11 @@ function createAdministrationWriteRepository(client) {
       return { account_id: rows[0].account_id, person_id: personId };
     },
     async assignStaff(personId, branchId, departmentId, roomId) {
-      await client.query(
-        'UPDATE public.nhanvien SET ma_chi_nhanh = $1, ma_khoa_phong = $2, ma_phong_kham = $3 WHERE ma_nhan_vien = $4',
-        [branchId, departmentId, roomId, personId],
+      const { rows } = await client.query(
+        'UPDATE public.nhanvien SET ma_khoa_phong = $1, ma_phong_kham = $2 WHERE ma_nhan_vien = $3 AND ma_chi_nhanh = $4 RETURNING ma_nhan_vien',
+        [departmentId, roomId, personId, branchId],
       );
+      if (rows.length === 0) throw new HttpError(404, '3007', 'User account not found');
       return { branch_id: branchId, department_id: departmentId, room_id: roomId };
     },
     async createPatient(input, hash) {

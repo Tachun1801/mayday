@@ -142,3 +142,36 @@ test('dual-identity doctor cannot accept their own queued consultation (403/3101
   );
   assert.equal(visitInserted, false);
 });
+
+test('Bug #20: consultation UoW maps PostgreSQL P0001 to 409/4009 (state) or 400/2003 (validation), never 500', async () => {
+  function uowWithP0001(message) {
+    const client = {
+      async query(sql) {
+        if (sql === 'BEGIN' || sql === 'ROLLBACK') return { rows: [] };
+        throw Object.assign(new Error(message), { code: 'P0001' });
+      },
+      release() {},
+    };
+    return createConsultationUow(
+      { async connect() { return client; } },
+      { createRepositories: (c) => ({ trigger: () => c.query('SELECT trigger_fn()') }) },
+    );
+  }
+
+  for (const stateMsg of [
+    'Hồ sơ đã hoàn thành',
+    'Mẫu biểu ở trạng thái NHAP chưa phát hành',
+    'Đơn đã hủy',
+    'Form already completed',
+  ]) {
+    await assert.rejects(
+      uowWithP0001(stateMsg).run((repos) => repos.trigger()),
+      (err) => err.status === 409 && err.code === '4009',
+    );
+  }
+
+  await assert.rejects(
+    uowWithP0001('Giá trị không hợp lệ từ trigger').run((repos) => repos.trigger()),
+    (err) => err.status === 400 && err.code === '2003',
+  );
+});

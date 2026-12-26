@@ -33,7 +33,7 @@ function mapDbError(error, { dupCode = '2003', lockCode = '4105' } = {}) {
     if (/NHAP|đã phát hành|đã nộp/i.test(msg)) return new HttpError(409, lockCode, 'Form resource cannot be modified in its current state');
     return new HttpError(400, '2003', 'Invalid form parameter');
   }
-  if (['23514', '23502', '22001', '22P02', '22007', '22P05'].includes(error.code)) return new HttpError(400, '2003', 'Invalid form parameter value');
+  if (['23514', '23502', '22001', '22003', '22P02', '22007', '22P05'].includes(error.code)) return new HttpError(400, '2003', 'Invalid form parameter value');
   if (['40001', '40P01'].includes(error.code)) return new HttpError(409, '2003', 'Conflicting form update');
   return error;
 }
@@ -48,6 +48,17 @@ function createFormsService(pool) {
     if (String(createdBy) !== actorId) {
       throw new HttpError(403, '3103', 'Doctor permission required for this template');
     }
+  }
+
+  async function assertRecordReadable(auth, record, recordId) {
+    const isOwner = Boolean(auth?.patient_id && String(auth.patient_id) === String(record.patient_id));
+    if (isOwner) return;
+    if (auth?.staff_id) {
+      const mine = await repository.isAssignedDoctor(db(), recordId, String(auth.staff_id));
+      if (!mine) throw new HttpError(403, '3105', 'Doctor not assigned to this record');
+      return;
+    }
+    throw new HttpError(403, '3106', "Cannot access another user's data");
   }
 
   return {
@@ -309,6 +320,19 @@ function createFormsService(pool) {
           assertBenhAnOwner(auth, existing.template_type, existing.template_created_by);
           if (existing.template_status !== 'NHAP') throw new HttpError(409, '4105', 'Cannot edit question of a published template');
           const { changes, options } = updateQuestionInput(body, existing.type, existing);
+          if (changes.parentQuestionId != null) {
+            const rows = await repository.listTemplateQuestionParents(client, existing.template_id);
+            const parentById = new Map(rows.map((r) => [String(r.id), r.parent_id ? String(r.parent_id) : null]));
+            let cursor = String(changes.parentQuestionId);
+            const seen = new Set([String(existing.id)]);
+            while (cursor) {
+              if (seen.has(cursor)) {
+                throw new HttpError(400, '2003', 'Question branching cannot form a cycle');
+              }
+              seen.add(cursor);
+              cursor = parentById.get(cursor) || null;
+            }
+          }
           const updated = await repository.updateQuestion(client, id, changes);
           const updatedOptions = options !== undefined
             ? await repository.replaceOptions(client, { questionId: id, questionType: existing.type, options })
@@ -408,9 +432,7 @@ function createFormsService(pool) {
       const recordId = bigintId(rawRecordId);
       const record = await repository.findRecord(db(), recordId);
       if (!record) throw new HttpError(404, '4001', 'Medical record not found');
-      if (!auth?.staff_id && String(auth?.patient_id) !== String(record.patient_id)) {
-        throw new HttpError(403, '3106', "Cannot access another user's data");
-      }
+      await assertRecordReadable(auth, record, recordId);
       const items = await repository.listRecordClassifications(db(), recordId);
       return { medical_record_id: recordId, items };
     },
@@ -419,9 +441,7 @@ function createFormsService(pool) {
       const recordId = bigintId(rawRecordId);
       const record = await repository.findRecord(db(), recordId);
       if (!record) throw new HttpError(404, '4001', 'Medical record not found');
-      if (!auth?.staff_id && String(auth?.patient_id) !== String(record.patient_id)) {
-        throw new HttpError(403, '3106', "Cannot access another user's data");
-      }
+      await assertRecordReadable(auth, record, recordId);
       const forms = await repository.listRecordAnswers(recordId);
       return { medical_record_id: recordId, forms };
     },
@@ -449,8 +469,14 @@ function createFormsService(pool) {
           if (formId) {
             form = await repository.findRecordFormById(client, formId, recordId);
             if (!form) throw new HttpError(404, '4001', 'Answer form not found on this medical record');
+            if (form.type === 'PHAN_LOAI') {
+              throw new HttpError(400, '2003', 'PHAN_LOAI forms must be submitted through the classification workflow');
+            }
           } else if (templateId) {
             const template = await repository.findTemplate(client, templateId);
+            if (template?.type === 'PHAN_LOAI') {
+              throw new HttpError(400, '2003', 'PHAN_LOAI templates must be submitted through the classification workflow');
+            }
             let resolvedVisitId = visitId;
             if (template?.type === 'BENH_AN' && auth?.staff_id) {
               if (resolvedVisitId) {
@@ -460,7 +486,17 @@ function createFormsService(pool) {
                 resolvedVisitId = await repository.findDoctorLatestVisit(client, recordId, String(auth.staff_id));
               }
             }
-            form = await repository.findDraftFormForTemplate(client, recordId, templateId, resolvedVisitId);
+            const lookupVisitId = template?.type === 'BENH_AN' ? resolvedVisitId : null;
+            form = await repository.findDraftFormForTemplate(
+              client,
+              recordId,
+              templateId,
+              lookupVisitId,
+              { matchNullVisit: Boolean(template && template.type !== 'BENH_AN') },
+            );
+            if (form?.type === 'PHAN_LOAI') {
+              throw new HttpError(400, '2003', 'PHAN_LOAI forms must be submitted through the classification workflow');
+            }
             if (!form) {
               if (!template) throw new HttpError(404, '4101', 'Template not found');
               if (template.status !== 'DANG_DUNG') throw new HttpError(409, '4105', 'Template is not published');
@@ -484,6 +520,9 @@ function createFormsService(pool) {
             const drafts = await repository.findSingleDraftFormForRecord(client, recordId);
             if (drafts.length !== 1) throw new HttpError(400, '2001', 'Specify form_id or template_id');
             form = drafts[0];
+            if (form.type === 'PHAN_LOAI') {
+              throw new HttpError(400, '2003', 'PHAN_LOAI forms must be submitted through the classification workflow');
+            }
           }
 
           if (form.type === 'BENH_AN' && !auth?.staff_id) {
@@ -526,6 +565,9 @@ function createFormsService(pool) {
           if (record.status === 'cancelled') throw new HttpError(409, '4009', 'Medical record is cancelled');
           const form = await repository.findRecordFormById(client, formId, recordId);
           if (!form) throw new HttpError(404, '4001', 'Answer form not found on this medical record');
+          if (form.type === 'PHAN_LOAI') {
+            throw new HttpError(409, '4009', 'PHAN_LOAI forms must be confirmed through the classification workflow');
+          }
           if (form.type === 'BENH_AN' && !auth?.staff_id) {
             throw new HttpError(403, '3103', 'Only the examining doctor can submit a BENH_AN form');
           }

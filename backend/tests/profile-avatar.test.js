@@ -321,3 +321,185 @@ test('Task 4: uploadOwn preserves uploaded avatar asset on ambiguous COMMIT when
   assert.equal(result.avatar_key, expectedKey);
   assert.equal(destroyed.length, 0);
 });
+
+test('Bug #11: concurrent GET /api/v1/users/:id/avatar requests succeed while concurrent PUT /api/v1/profile/avatar uploads serialize with 429', async (t) => {
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const avatarKey = 'mayday/11111111-2222-4333-8444-555555555555.png';
+  let downloadStarted = 0;
+  let releaseDownload;
+  const downloadGate = new Promise((resolve) => { releaseDownload = resolve; });
+
+  let uploadStarted = 0;
+  let releaseUpload;
+  const uploadGate = new Promise((resolve) => { releaseUpload = resolve; });
+
+  const storage = {
+    newId: () => `mayday/${randomUUID()}`,
+    locator: (pid, fmt) => `cloudinary://demo/image/authenticated/${pid}.${fmt}`,
+    owns: (loc) => typeof loc === 'string' && loc.startsWith('cloudinary://demo/image/authenticated/mayday/'),
+    async upload(buffer, info, publicId) {
+      uploadStarted += 1;
+      if (uploadStarted >= 2) releaseUpload();
+      await uploadGate;
+      return { locator: `cloudinary://demo/image/authenticated/${publicId}.${info.format}`, format: info.format, bytes: buffer.length, mime: info.mime };
+    },
+    async download() {
+      downloadStarted += 1;
+      if (downloadStarted >= 2) releaseDownload();
+      await downloadGate;
+      return { buffer: PNG, mime: 'image/png' };
+    },
+    async destroy() {},
+    async destroyLocator() {},
+  };
+
+  const run = async (sql) => {
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+    if (sql.includes('FROM public.taikhoan a')) return { rows: [{ account_id: '10', avatar_path: avatarKey }] };
+    if (sql.includes('SELECT duong_dan_anh_dai_dien AS avatar_path FROM public.nguoi')) return { rows: [{ avatar_path: avatarKey }] };
+    if (sql.startsWith('UPDATE public.nguoi SET duong_dan_anh_dai_dien')) return { rowCount: 1, rows: [] };
+    return { rows: [] };
+  };
+  const client = { query: run, release() {} };
+  const pool = { query: run, async connect() { return client; } };
+  const authenticate = (req, _res, next) => {
+    req.auth = { account_id: '10', person_id: '20', patient_id: '20', staff_id: null };
+    next();
+  };
+  const routers = createAvatarRouters({
+    service: createAvatarService({ pool, storage }),
+    authenticate,
+    capacity: createCapacity(),
+  });
+  const app = express();
+  app.use('/api/v1/profile/avatar', routers.profileAvatar);
+  app.use('/api/v1/users', routers.userAvatar);
+  app.use(errorHandler);
+
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const getOne = () => fetch(`${base}/api/v1/users/10/avatar`).then((r) => {
+    if (r.status !== 200) releaseDownload();
+    return r;
+  });
+  const [g1, g2] = await Promise.all([getOne(), getOne()]);
+  assert.deepEqual([g1.status, g2.status], [200, 200]);
+
+  const putOne = (name) => {
+    const fd = new FormData();
+    fd.set('avatar', new Blob([PNG], { type: 'image/png' }), name);
+    return fetch(`${base}/api/v1/profile/avatar`, { method: 'PUT', body: fd }).then((r) => {
+      if (r.status !== 200) releaseUpload();
+      return r;
+    });
+  };
+  const [p1, p2] = await Promise.all([putOne('a.png'), putOne('b.png')]);
+  assert.deepEqual([p1.status, p2.status].sort((a, b) => a - b), [200, 429]);
+});
+
+test('Bug #14: createAvatarService honors custom actionPermissions and treats allowed_actions as authoritative', async () => {
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const avatarKey = 'mayday/11111111-2222-4333-8444-555555555555.png';
+  const queries = [];
+  const storage = {
+    locator: (pid, fmt) => `cloudinary://demo/image/authenticated/${pid}.${fmt}`,
+    async download() { return { buffer: PNG, mime: 'image/png' }; },
+  };
+  const pool = {
+    async query(sql) {
+      queries.push(sql);
+      const allowsAllPatients = /\(\s*nv\.ma_nhan_vien IS NULL\s+OR\s+/i.test(sql);
+      return { rows: allowsAllPatients ? [{ account_id: '10', avatar_path: avatarKey }] : [] };
+    },
+  };
+  const service = createAvatarService({
+    pool,
+    storage,
+    actionPermissions: { 'accounts.read': ['custom_avatar_read'] },
+  });
+
+  // Fallback permissions check honors custom actionPermissions, not default manage_users_v2
+  await assert.rejects(
+    () => service.streamUser({ account_id: '1', person_id: '2', staff_id: '2', permissions: ['manage_users_v2'] }, '10'),
+    { status: 404, code: '3007' },
+  );
+  const allowedByCustomPerm = await service.streamUser(
+    { account_id: '1', person_id: '2', staff_id: '2', permissions: ['custom_avatar_read'] },
+    '10',
+  );
+  assert.equal(allowedByCustomPerm.mime, 'image/png');
+
+  // Explicit allowed_actions: [] is authoritative even when permissions contain custom_avatar_read / manage_users_v2
+  await assert.rejects(
+    () => service.streamUser(
+      { account_id: '1', person_id: '2', staff_id: '2', permissions: ['custom_avatar_read', 'manage_users_v2'], allowed_actions: [] },
+      '10',
+    ),
+    { status: 404, code: '3007' },
+  );
+
+  // Explicit allowed_actions: ['accounts.read'] grants access
+  const allowedByAction = await service.streamUser(
+    { account_id: '1', person_id: '2', staff_id: '2', permissions: [], allowed_actions: ['accounts.read'] },
+    '10',
+  );
+  assert.equal(allowedByAction.mime, 'image/png');
+});
+
+test('Bug #30: uploadOwn cleans up orphan asset on upload failure and streamUser allows treating doctor for staff-patient in another branch', async () => {
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const fixedPublicId = 'mayday/22222222-3333-4444-8555-666666666666';
+  const avatarKey = `${fixedPublicId}.png`;
+  const destroyed = [];
+  let warnings = 0;
+
+  const failingStorage = {
+    newId: () => fixedPublicId,
+    locator: (pid, fmt) => `cloudinary://demo/image/authenticated/${pid}.${fmt}`,
+    async upload() { throw new Error('network timeout'); },
+    async destroy(publicId) { destroyed.push(publicId); },
+    async download() { return { buffer: PNG, mime: 'image/png' }; },
+  };
+  const capturedSql = [];
+  const pool = {
+    async query(sql) {
+      capturedSql.push(sql);
+      // Target is BOTH an assigned patient (pk.ma_bac_si = $2) AND staff in branch 2 (nv.ma_nhan_vien IS NOT NULL, different branch).
+      const blocksStaffInPatientBranch = /nv\.ma_nhan_vien IS NULL\s+AND\s+EXISTS/i.test(sql);
+      return { rows: blocksStaffInPatientBranch ? [] : [{ account_id: '55', avatar_path: avatarKey }] };
+    },
+  };
+  const service = createAvatarService({
+    pool,
+    storage: failingStorage,
+    warn() { warnings += 1; },
+  });
+
+  await assert.rejects(
+    () => service.uploadOwn({ account_id: '10', person_id: '20' }, { buffer: PNG, mimetype: 'image/png' }),
+    { status: 503, code: '9903' },
+  );
+  assert.deepEqual(destroyed, [fixedPublicId]);
+  assert.ok(warnings >= 1, 'Expected warn() to be invoked when storage.upload fails');
+
+  const res = await service.streamUser(
+    { account_id: '1', person_id: '2', staff_id: '2', permissions: ['manage_clinical'], allowed_actions: [] },
+    '55',
+  );
+  assert.equal(res.mime, 'image/png');
+  assert.doesNotMatch(capturedSql.at(-1), /nv\.ma_nhan_vien IS NULL\s+AND\s+EXISTS/i);
+  assert.match(capturedSql.at(-1), /EXISTS\s*\(/i);
+  assert.match(capturedSql.at(-1), /pk\.ma_bac_si = \$2/i);
+});

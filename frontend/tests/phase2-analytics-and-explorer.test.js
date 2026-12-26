@@ -56,12 +56,13 @@ test('Workspace renders /analytics nav link for authorized clinical/admin staff 
     expiresAt: Date.now() + 900000,
     user: {
       staff_id: '7',
+      role_name: 'bac_si',
       full_name: 'BS. Minh',
       allowed_actions: ['records.read'],
     },
   })
   assert.match(doctorHtml, /href="\/analytics"/)
-  assert.match(doctorHtml, /Phân tích &amp; Thống kê/)
+  assert.match(doctorHtml, /Thống kê/)
 
   const catalogOnlyHtml = render('Workspace', {}, {
     token: 'synthetic',
@@ -83,6 +84,7 @@ test('AnalyticsPage renders SVG Donut/Bar charts for clinical_cohort & branch_op
     expiresAt: Date.now() + 900000,
     user: {
       staff_id: '7',
+      role_name: 'bac_si',
       full_name: 'BS. Minh',
       allowed_actions: ['records.read', 'facilities.read'],
     },

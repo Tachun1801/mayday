@@ -174,7 +174,7 @@ async function listLabResultsByRecord(db, recordId) {
 
 async function findLabResultForRecord(db, resultId, recordId) {
   const { rows } = await db.query(
-    `SELECT k.ma_ket_qua_can_lam_sang::text AS id, pk.ma_ho_so::text AS record_id
+    `SELECT k.ma_ket_qua_can_lam_sang::text AS id, k.ma_phien_kham::text AS visit_id, pk.ma_ho_so::text AS record_id
      FROM public.ketquacanlamsang k
      JOIN public.phienkham pk ON pk.ma_phien_kham = k.ma_phien_kham
      WHERE k.ma_ket_qua_can_lam_sang = $1 AND pk.ma_ho_so = $2`,

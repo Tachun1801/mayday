@@ -52,9 +52,15 @@ function createAuthRepository(pool) {
     // Session objects live in the shared DB (phiendangnhap/refreshtoken); all state changes go through its fn_* functions.
     // Single-device policy (Slide 2): locks the account row FOR UPDATE inside a transaction so concurrent logins
     // serialize under READ COMMITTED and cannot leave two active sessions simultaneously.
-    async createSession(accountId, tokenHash, platform, deviceName, ip, personId) {
+    async createSession(accountId, tokenHash, platform, deviceName, ip, personId, expectedPasswordHash = null) {
       return withTransaction(pool, async (client) => {
-        await client.query('SELECT 1 FROM public.taikhoan WHERE ma_tai_khoan = $1 FOR UPDATE', [accountId]);
+        const { rows: locked } = await client.query(
+          'SELECT trang_thai_hoat_dong AS is_active, mat_khau_ma_hoa AS password_hash FROM public.taikhoan WHERE ma_tai_khoan = $1 FOR UPDATE',
+          [accountId],
+        );
+        if (!locked[0] || locked[0].is_active !== true || (expectedPasswordHash !== null && locked[0].password_hash !== expectedPasswordHash)) {
+          return null;
+        }
         const { rows } = await client.query(
           `SELECT s.session_id::text AS session_id,
             public.fn_thu_hoi_moi_phien($1::bigint, 'DANG_XUAT', $6::bigint, s.session_id) AS revoked_others

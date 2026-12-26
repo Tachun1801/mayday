@@ -106,7 +106,7 @@ export function PatientPage() {
       </section>
     )
   }
-  const canEditPatient = Boolean(user?.staff_id && !isAdminRole(user) && hasAllowedAction(user, 'patients.write'))
+  const canEditPatient = Boolean(user?.staff_id && isDoctorRole(user) && hasAllowedAction(user, 'patients.write'))
   const canCreateIntake = Boolean(canActAsTreatingDoctor(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
   const canReadRecords = hasAllowedAction(user, 'records.read')
   const canReadUas = hasAllowedAction(user, 'uas.read')

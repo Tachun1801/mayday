@@ -71,18 +71,35 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
     if (formId) {
       form = await formsRepo.findRecordFormById(client, formId, recordId);
       if (!form) throw new HttpError(404, '4001', 'Answer form not found on this medical record');
+      if (form.type === 'PHAN_LOAI') {
+        throw new HttpError(400, '2003', 'PHAN_LOAI forms must be submitted through the classification workflow');
+      }
       if (form.status !== 'DANG_TRA_LOI') throw new HttpError(409, '4009', 'Answer form already submitted');
     } else if (templateId) {
-      form = await formsRepo.findDraftFormForTemplate(client, recordId, templateId, targetVisitId);
+      const template = await formsRepo.findTemplate(client, templateId);
+      if (!template) throw new HttpError(404, '4101', 'Template not found');
+      if (template.type === 'PHAN_LOAI') {
+        throw new HttpError(400, '2003', 'PHAN_LOAI templates must be submitted through the classification workflow');
+      }
+      const resolvedVisitId = template.type === 'BENH_AN'
+        ? (targetVisitId || await formsRepo.findDoctorLatestVisit(client, recordId, staffIdStr))
+        : null;
+      form = await formsRepo.findDraftFormForTemplate(
+        client,
+        recordId,
+        templateId,
+        resolvedVisitId,
+        { matchNullVisit: template.type !== 'BENH_AN' },
+      );
       if (!form) {
-        const template = await formsRepo.findTemplate(client, templateId);
-        if (!template) throw new HttpError(404, '4101', 'Template not found');
         if (template.status !== 'DANG_DUNG') throw new HttpError(409, '4105', 'Template is not published');
-        const resolvedVisitId = template.type === 'BENH_AN'
-          ? (targetVisitId || await formsRepo.findDoctorLatestVisit(client, recordId, staffIdStr))
-          : null;
-        if (template.type === 'BENH_AN' && !resolvedVisitId) {
-          throw new HttpError(409, '4004', 'Medical record has no active visit for this doctor');
+        if (template.type === 'BENH_AN') {
+          if (template.visibility !== 'CONG_KHAI' && String(template.created_by) !== staffIdStr) {
+            throw new HttpError(403, '3103', 'Doctor permission required for this template');
+          }
+          if (!resolvedVisitId) {
+            throw new HttpError(409, '4004', 'Medical record has no active visit for this doctor');
+          }
         }
         form = await formsRepo.createRecordForm(client, {
           templateId: template.id,
@@ -97,6 +114,9 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
       const drafts = await formsRepo.findSingleDraftFormForRecord(client, recordId);
       if (drafts.length !== 1) throw new HttpError(400, '2001', 'Specify form_id or template_id');
       form = drafts[0];
+      if (form.type === 'PHAN_LOAI') {
+        throw new HttpError(400, '2003', 'PHAN_LOAI forms must be submitted through the classification workflow');
+      }
     }
     if (form.visit_id != null && String(form.visit_id) !== String(targetVisitId || '')) {
       await clinicalWriteRepo.lockVisit(client, recordId, String(form.visit_id), staffIdStr);
@@ -178,9 +198,7 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
 
         if (patientBranch) {
           if (preLockedPatientId !== String(record.patient_id)) {
-            if (!await wsRepo.lockPatientForWorkspace(client, record.patient_id)) {
-              throw new HttpError(404, '4001', 'Patient not found');
-            }
+            throw new HttpError(409, '2003', 'Medical record assignment changed concurrently; please retry');
           }
           await clinicalWriteRepo.updateFields(client, 'nguoi', 'ma_nguoi', record.patient_id, patientBranch.person);
           await clinicalWriteRepo.updateFields(client, 'benhnhan', 'ma_benh_nhan', record.patient_id, patientBranch.patient);

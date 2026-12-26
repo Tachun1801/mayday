@@ -91,6 +91,51 @@ test('phone login does not fall into another account whose username looks like t
   assert.equal(result.user_info.account_id, account.account_id);
 });
 
+test('Bug #12: 10-digit username logs in directly without phone disambiguation; phone login still rejects ambiguity and never falls into unrelated username', async () => {
+  const { account } = fixture();
+  const accountA = { ...account, account_id: '10', person_id: '110', username: '0912345678', phone: '0988888888' };
+  const accountB = { ...account, account_id: '20', person_id: '120', username: 'patient_b', phone: '0912345678' };
+  const pool = {
+    async query(sql, params) {
+      if (sql.includes('lower(a.ten_dang_nhap)')) {
+        return { rows: [accountA, accountB].filter((a) => a.username.toLowerCase() === params[0].toLowerCase()) };
+      }
+      if (sql.includes('n.so_dien_thoai = $1')) {
+        return { rows: [accountA, accountB].filter((a) => a.phone === params[0] && a.is_active) };
+      }
+      return { rows: [accountA, accountB].filter((a) => a.account_id === params[0]) };
+    },
+  };
+  const service = createAuthModule({ pool: withSessions(pool), jwtSecret: SECRET }).service;
+
+  const resA = await service.login({ username: '0912345678', password: PASSWORD });
+  assert.equal(resA.user_info.account_id, '10');
+  const resB = await service.login({ username: 'patient_b', password: PASSWORD });
+  assert.equal(resB.user_info.account_id, '20');
+  await assert.rejects(service.login({ phone: '0912345678', password: PASSWORD }), { status: 400, code: '2003' });
+
+  // Phone login with 0 active phone matches must not fall into Account A whose username equals that phone.
+  const onlyA = {
+    async query(sql, params) {
+      if (sql.includes('lower(a.ten_dang_nhap)')) return { rows: params[0] === accountA.username ? [accountA] : [] };
+      if (sql.includes('n.so_dien_thoai = $1')) return { rows: [] };
+      return { rows: params[0] === accountA.account_id ? [accountA] : [] };
+    },
+  };
+  await assert.rejects(createAuthModule({ pool: withSessions(onlyA), jwtSecret: SECRET }).service.login({ phone: '0912345678', password: PASSWORD }), { status: 401, code: '3008' });
+
+  // Legacy client sending a 10-digit phone in `username` still falls back when no exact username matches.
+  const onlyB = {
+    async query(sql, params) {
+      if (sql.includes('lower(a.ten_dang_nhap)')) return { rows: [] };
+      if (sql.includes('n.so_dien_thoai = $1')) return { rows: params[0] === accountB.phone ? [accountB] : [] };
+      return { rows: params[0] === accountB.account_id ? [accountB] : [] };
+    },
+  };
+  const legacyRes = await createAuthModule({ pool: withSessions(onlyB), jwtSecret: SECRET }).service.login({ username: '0912345678', password: PASSWORD });
+  assert.equal(legacyRes.user_info.account_id, '20');
+});
+
 test('invalid login input is rejected before SQL, including oversized bcrypt input', async () => {
   const { auth, calls } = fixture();
   for (const [input, code] of [[null, '2003'], [[], '2003'], [{}, '2001'], [{ username: '', password: PASSWORD }, '2001'],

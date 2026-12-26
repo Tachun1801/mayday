@@ -2,6 +2,7 @@ const express = require('express');
 const { HttpError } = require('../../shared/errors');
 const { createMediaService } = require('./media.service');
 const { createAttachmentAiService } = require('../integrations/attachment-ai.service');
+const { assertTreatingDoctorRole } = require('../clinical/record-access');
 const { createCapacity } = require('./capacity');
 const { MAX_IMAGE_BYTES, types } = require('./media.validation');
 function paging(query) {
@@ -57,7 +58,16 @@ function createMediaRouter({ pool, mediaStorage, aiConfig = null, authenticate, 
       res.send(result.buffer);
     } finally { lease.running = false; if (lease.finished) lease.release(); }
   });
-  router.post('/:attachmentId/ai-analyze', authorize('records.read'), authorize('media.read'), capacityGuard, async (req, res, next) => {
+  const requireDoctor = (req, _res, next) => {
+    if (!req.auth?.staff_id) return next(new HttpError(403, '3103', 'Doctor role required'));
+    try {
+      assertTreatingDoctorRole(req.auth);
+    } catch (error) {
+      return next(error);
+    }
+    return next();
+  };
+  router.post('/:attachmentId/ai-analyze', requireDoctor, authorize('records.write'), authorize('media.read'), capacityGuard, async (req, res, next) => {
     const lease = req[leaseKey]; lease.running = true;
     try {
       const result = await aiService.analyzeAttachment(req.auth, req.params.id, req.params.attachmentId, req.body);

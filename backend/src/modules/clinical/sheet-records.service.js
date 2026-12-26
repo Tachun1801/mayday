@@ -129,6 +129,9 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       if (isStaff) {
         assertTreatingDoctorRole(auth);
         if (!patientId) throw fail(400, '2001', 'Missing patient_id');
+        if (patientId === String(auth.staff_id) || (ownPatientId && patientId === ownPatientId)) {
+          throw fail(403, '3101', 'Cannot create or assign your own medical record');
+        }
       } else {
         if (!ownPatientId) throw fail(403, '3101', 'Permission denied');
         if (patientId && patientId !== ownPatientId) throw fail(403, '3106', "Cannot access another user's data");
@@ -281,7 +284,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
           const cancelled = await repository.cancelRecord(client, id, actorPersonId, reason);
           if (!cancelled) throw fail(409, '4009', 'Invalid medical record status');
         } else {
-          if (status === 'completed' && record.status !== 'in_progress') {
+          if (status === 'completed' && record.status !== 'in_progress' && !(record.status === 'draft' && record.has_visit)) {
             throw fail(409, '4009', 'Medical record must be in progress before completing');
           }
           await repository.setRecordStatus(client, id, status);

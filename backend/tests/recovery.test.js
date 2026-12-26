@@ -242,3 +242,50 @@ test('S3-01: forgot-password rejects all-digit malformed phone sent as username 
   assert.deepEqual(pair(await post('/auth/forgot-password', { phone: '0999888777' })), [200, '1000']);
   assert.deepEqual(pair(await post('/auth/forgot-password', { username: 'unknown_user_99' })), [200, '1000']);
 });
+
+test('Bug #29: resolveUsername runs sequentially on client and stale phone returns generic 200 without creating OTP or sending SMS (and verify/reset reject without passing null to SQL)', async () => {
+  const { createRecoveryService } = require('../src/modules/auth/recovery.service');
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let createCalls = 0;
+  let sentCalls = 0;
+  const checkCalls = [];
+  const resetCalls = [];
+
+  const run = async (sql, values) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    try {
+      if (sql.includes('lower(a.ten_dang_nhap) = lower($1)')) {
+        // Account A kept old phone '0912345678' as username after changing so_dien_thoai to '0988888888'.
+        return { rows: [{ account_id: '10', username: '0912345678', phone: '0988888888' }] };
+      }
+      if (sql.includes('n.so_dien_thoai = $1')) return { rows: [] };
+      if (sql.includes('fn_tao_ma_khoi_phuc')) { createCalls += 1; return { rows: [{ ket_qua: 'OK', recovery_id: '1', kenh: 'SMS', dia_chi_gui: '0988888888' }] }; }
+      if (sql.includes('fn_kiem_tra_ma_khoi_phuc')) { checkCalls.push(values); return { rows: [{ status: 'KHONG_HOP_LE' }] }; }
+      if (sql.includes('fn_dat_lai_mat_khau')) { resetCalls.push(values); return { rows: [{ status: 'KHONG_HOP_LE' }] }; }
+      return { rows: [] };
+    } finally {
+      inFlight -= 1;
+    }
+  };
+  const client = { query: run, release() {} };
+  const sender = { channel: 'SMS', async sendOtp() { sentCalls += 1; } };
+  const service = createRecoveryService({
+    pool: { query: run, async connect() { return client; } },
+    smsSender: sender,
+    otpGenerator: () => '123456',
+  });
+
+  const forgot = await service.forgotPassword({ phone: '0912345678' });
+  assert.deepEqual(forgot, { sent: true, channel: 'SMS', expires_in: 300 });
+  assert.equal(maxInFlight, 1, 'queries on transactional client must not overlap concurrently');
+  assert.equal(createCalls, 0, 'stale phone must not call fn_tao_ma_khoi_phuc');
+  assert.equal(sentCalls, 0, 'stale phone must not call sendOtp');
+
+  await assert.rejects(() => service.verifyOtp({ phone: '0912345678', otp: '123456' }), (err) => err.status === 400 && err.code === '3004');
+  assert.equal(checkCalls.length, 0, 'verifyOtp must not pass null username to SQL');
+  await assert.rejects(() => service.resetPassword({ phone: '0912345678', otp: '123456', new_password: 'NewPassword123' }), (err) => err.status === 400 && err.code === '3004');
+  assert.equal(resetCalls.length, 0, 'resetPassword must not pass null username to SQL');
+});

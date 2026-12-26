@@ -83,6 +83,7 @@ export function Workspace({ countersOverride = null }) {
   const canPatients = hasAllowedAction(user, 'patients.read')
   const canQueue = canAccessQueue(user)
   const canRecords = hasAllowedAction(user, 'records.read')
+  const canAdminCancelRecords = hasAllowedAction(user, 'accounts.write')
   const canEmr = canAccessEmr(user)
   const canFacilities = canAccessFacilities(user)
   const canCatalogs = hasAllowedAction(user, 'catalogs.read')
@@ -114,7 +115,7 @@ export function Workspace({ countersOverride = null }) {
     )
   } else if (adminRole) {
     const hasAdminSystemGroup = canAdmin || canFacilities || canCatalogs
-    const hasAdminMonitorGroup = canAnalytics || canRecords
+    const hasAdminMonitorGroup = canAnalytics || canAdminCancelRecords
     roleNavigation = (
       <>
         {hasAdminSystemGroup && <span className="nav-group-title">Quản trị hệ thống</span>}
@@ -124,7 +125,7 @@ export function Workspace({ countersOverride = null }) {
         {canCatalogs && <NavLink to="/templates"><AppIcon name="templates" />Biểu mẫu</NavLink>}
         {hasAdminMonitorGroup && <span className="nav-group-title">Giám sát</span>}
         {canAnalytics && <NavLink to="/analytics"><AppIcon name="analytics" />Thống kê</NavLink>}
-        {canRecords && <NavLink to="/medical-records"><AppIcon name="records" />Hồ sơ</NavLink>}
+        {canAdminCancelRecords && <NavLink to="/medical-records"><AppIcon name="records" />Hủy hồ sơ nhầm</NavLink>}
       </>
     )
   } else if (nurseRole) {

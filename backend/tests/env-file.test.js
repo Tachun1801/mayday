@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { mkdtempSync, writeFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { readConfig } = require('../src/config/env');
+const { readConfig, readAiConfig } = require('../src/config/env');
 
 function createEnvFile(t, content) {
   const directory = mkdtempSync(join(tmpdir(), 'mayday-env-test-'));
@@ -106,4 +106,44 @@ test('invalid connection configuration errors never include private values', (t)
     assert.equal(error.cause, undefined);
     return true;
   });
+});
+
+test('Bug #31: readAiConfig allows HTTPS anywhere and HTTP loopback only outside production', (t) => {
+  const filePath = createEnvFile(t, 'NODE_ENV=development\n');
+
+  for (const nodeEnv of ['development', 'test', 'production']) {
+    assert.throws(
+      () => readAiConfig({ NODE_ENV: nodeEnv, AI_PREDICT_URL: 'http://ai.internal/predict' }, filePath),
+      /AI_PREDICT_URL must be HTTPS/,
+    );
+    assert.deepEqual(
+      readAiConfig({ NODE_ENV: nodeEnv, AI_PREDICT_URL: 'https://ai.example/predict' }, filePath),
+      { predictUrl: 'https://ai.example/predict', timeoutMs: 5000 },
+    );
+  }
+
+  for (const loopbackUrl of [
+    'http://127.0.0.1:8000/predict',
+    'http://localhost:8000/predict',
+    'http://[::1]:8000/predict',
+  ]) {
+    assert.throws(
+      () => readAiConfig({ NODE_ENV: 'production', AI_PREDICT_URL: loopbackUrl }, filePath),
+      /AI_PREDICT_URL must be HTTPS/,
+    );
+    for (const nodeEnv of ['development', 'test']) {
+      assert.deepEqual(
+        readAiConfig({ NODE_ENV: nodeEnv, AI_PREDICT_URL: loopbackUrl }, filePath),
+        { predictUrl: loopbackUrl, timeoutMs: 5000 },
+      );
+    }
+  }
+
+  assert.throws(
+    () => readAiConfig({ NODE_ENV: 'development', AI_PREDICT_URL: 'ftp://ai.example/predict' }, filePath),
+    /AI_PREDICT_URL must be a valid HTTP\(S\) URL/,
+  );
+
+  const prodFile = createEnvFile(t, 'NODE_ENV=production\nAI_PREDICT_URL=http://127.0.0.1:8000/predict\n');
+  assert.throws(() => readAiConfig({}, prodFile), /AI_PREDICT_URL must be HTTPS/);
 });

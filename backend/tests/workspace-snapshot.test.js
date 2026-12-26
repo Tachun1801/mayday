@@ -241,3 +241,35 @@ test('GET /api/v1/medical-records/:id/workspace returns 404 when record is outsi
   assert.equal(res.status, 404);
   assert.equal((await res.json()).code, pc('4001'));
 });
+
+test('Bug #26: buildLongitudinalTimeline includes uas7_tong_dung_thuoc_khong_deu in uas7_primary and computes uas7_delta', () => {
+  const { buildLongitudinalTimeline } = require('../src/modules/clinical/workspace-snapshot.service');
+  const timeline = buildLongitudinalTimeline({
+    visits: [
+      { ma_phien_kham: '54', lan_kham_thu: 1, ngay_kham: '2026-11-01', ma_bac_si: '7' },
+      { ma_phien_kham: '55', lan_kham_thu: 2, ngay_kham: '2026-12-01', ma_bac_si: '7' },
+    ],
+    uasAssessments: [
+      {
+        ma_phien_kham_man: '54',
+        uas7_tong_khong_dung_thuoc: null,
+        uas7_tong_dung_thuoc_deu: null,
+        uas7_tong_dung_thuoc_khong_deu: 18,
+      },
+      {
+        ma_phien_kham_man: '55',
+        uas7_tong_khong_dung_thuoc: null,
+        uas7_tong_dung_thuoc_deu: 12,
+        uas7_tong_dung_thuoc_khong_deu: null,
+      },
+    ],
+  });
+
+  assert.equal(timeline.length, 2);
+  assert.equal(timeline[0].uas7_primary, 18);
+  assert.equal(timeline[0].uas7_dung_thuoc_khong_deu, 18);
+  assert.equal(timeline[0].uas7_delta, null);
+  assert.equal(timeline[1].uas7_primary, 12);
+  assert.equal(timeline[1].uas7_dung_thuoc_khong_deu, null);
+  assert.equal(timeline[1].uas7_delta, -6);
+});

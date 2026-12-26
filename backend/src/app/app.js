@@ -30,7 +30,7 @@ function createApp({ pool = null, authConfig = {}, mediaStorage = null, smsSende
     const { createAvatarService } = require('../modules/auth/avatar.service');
     const { createAvatarRouters } = require('../modules/auth/avatar.routes');
     const avatarRouters = createAvatarRouters({
-      service: createAvatarService({ pool, storage: mediaStorage }),
+      service: createAvatarService({ pool, storage: mediaStorage, actionPermissions: authConfig.actionPermissions }),
       authenticate: auth.authenticate,
       capacity,
     });

@@ -214,3 +214,143 @@ test('N04 cancelPrescription locks record -> visit -> prescription and transitio
   await assert.rejects(rxCancelFixture({ rxStatus: 'HOAN_THANH' }).service.cancelPrescription(doctor, id, visitId, '77', {}), (e) => e.status === 409 && e.code === '4009');
   await assert.rejects(rxCancelFixture({ recordStatus: 'completed' }).service.cancelPrescription(doctor, id, visitId, '77', {}), (e) => e.status === 409 && e.code === '4003');
 });
+
+test('Bug #21: updatePatient enforces treating doctor role (bac_si) and rejects dieu_duong/admin with 403/3103', async () => {
+  let connected = false;
+  const service = createClinicalWriteService({
+    async connect() { connected = true; throw new Error('Should not acquire connection'); },
+  });
+  for (const principal of [
+    { staff_id: '7', role_name: 'dieu_duong' },
+    { staff_id: '7', role_name: 'admin' },
+    { staff_id: '7' },
+  ]) {
+    await assert.rejects(
+      service.updatePatient(principal, '11', { person: { dia_chi_tinh_tp: 'Ha Noi' } }),
+      (err) => err.status === 403 && err.code === '3103',
+    );
+  }
+  assert.equal(connected, false);
+});
+
+test('Bug #20: addVisit on TUY_CHINH validates explicit ma_mau status/type/visibility while allowing inherited initial_template_id', async () => {
+  function customVisitFixture({ templateRow = undefined, initialTemplateId = '90' } = {}) {
+    const calls = [];
+    const client = {
+      async query(sql, values) {
+        calls.push({ sql, values });
+        if (sql.includes('FOR UPDATE OF h')) {
+          return {
+            rows: [{
+              id,
+              status: 'in_progress',
+              loai_benh_an: 'TUY_CHINH',
+              initial_template_id: initialTemplateId,
+              patient_id: '11',
+            }],
+          };
+        }
+        if (sql.includes('FROM public.maubieu')) {
+          return { rows: templateRow ? [templateRow] : [] };
+        }
+        if (sql.startsWith('SELECT ma_chi_nhanh')) return { rows: [{ branch_id: '9' }] };
+        if (sql.startsWith('SELECT ma_phong_kham')) return { rows: [{ ma_phong_kham: '3' }] };
+        if (sql.startsWith('INSERT INTO public.phienkham')) return { rows: [{ visit_id: '301' }] };
+        return { rows: [] };
+      },
+      release() { calls.push({ sql: 'release' }); },
+    };
+    return { calls, service: createClinicalWriteService({ async connect() { return client; } }) };
+  }
+
+  // Missing template -> 404/4101
+  const missingDb = customVisitFixture({ templateRow: null });
+  await assert.rejects(
+    missingDb.service.addVisit(doctor, id, { ngay_kham: '2026-11-07', ma_mau: '91' }),
+    (err) => err.status === 404 && err.code === '4101',
+  );
+  assert.ok(!missingDb.calls.some(({ sql }) => sql.startsWith('INSERT INTO public.phienkham')));
+
+  // Non-BENH_AN template -> 404/4101
+  const wrongTypeDb = customVisitFixture({
+    templateRow: { id: '91', type: 'PHAN_LOAI', status: 'DANG_DUNG', visibility: 'CONG_KHAI', created_by: '7' },
+  });
+  await assert.rejects(
+    wrongTypeDb.service.addVisit(doctor, id, { ngay_kham: '2026-11-07', ma_mau: '91' }),
+    (err) => err.status === 404 && err.code === '4101',
+  );
+
+  // NHAP or NGUNG_DUNG template -> 409/4105
+  for (const status of ['NHAP', 'NGUNG_DUNG']) {
+    const unpublishedDb = customVisitFixture({
+      templateRow: { id: '91', type: 'BENH_AN', status, visibility: 'CONG_KHAI', created_by: '7' },
+    });
+    await assert.rejects(
+      unpublishedDb.service.addVisit(doctor, id, { ngay_kham: '2026-11-07', ma_mau: '91' }),
+      (err) => err.status === 409 && err.code === '4105',
+    );
+  }
+
+  // Another doctor's private (RIENG_TU) template -> 403/3103
+  const otherPrivateDb = customVisitFixture({
+    templateRow: { id: '91', type: 'BENH_AN', status: 'DANG_DUNG', visibility: 'RIENG_TU', created_by: '99' },
+  });
+  await assert.rejects(
+    otherPrivateDb.service.addVisit(doctor, id, { ngay_kham: '2026-11-07', ma_mau: '91' }),
+    (err) => err.status === 403 && err.code === '3103',
+  );
+
+  // Own private (RIENG_TU) published BENH_AN template -> allowed
+  const ownPrivateDb = customVisitFixture({
+    templateRow: { id: '91', type: 'BENH_AN', status: 'DANG_DUNG', visibility: 'RIENG_TU', created_by: '7' },
+  });
+  const ownRes = await ownPrivateDb.service.addVisit(doctor, id, { ngay_kham: '2026-11-07', ma_mau: '91' });
+  assert.deepEqual(ownRes, { record_id: id, visit_id: '301' });
+
+  // Omitted ma_mau inherits record.initial_template_id without blocking retired templates
+  const inheritDb = customVisitFixture({
+    templateRow: { id: '90', type: 'BENH_AN', status: 'NGUNG_DUNG', visibility: 'CONG_KHAI', created_by: '99' },
+    initialTemplateId: '90',
+  });
+  const inheritRes = await inheritDb.service.addVisit(doctor, id, { ngay_kham: '2026-11-07' });
+  assert.deepEqual(inheritRes, { record_id: id, visit_id: '301' });
+  assert.ok(!inheritDb.calls.some(({ sql }) => sql.includes('FROM public.maubieu')));
+  const visitInsert = inheritDb.calls.find(({ sql }) => sql.startsWith('INSERT INTO public.phienkham'));
+  assert.equal(visitInsert.values[4], '90');
+});
+
+test('Bug #20: clinical-write transaction maps PostgreSQL P0001 to 409/4009 (state) or 400/2003 (validation), never 500', async () => {
+  function p0001Pool(message) {
+    const client = {
+      async query(sql) {
+        if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id, status: 'in_progress', loai_benh_an: 'CAP', patient_id: '11' }] };
+        if (sql.startsWith('UPDATE public.hosobenhan')) {
+          throw Object.assign(new Error(message), { code: 'P0001' });
+        }
+        return { rows: [] };
+      },
+      release() {},
+    };
+    return { async connect() { return client; } };
+  }
+
+  for (const stateMsg of [
+    'Phiếu trả lời đã nộp không thể sửa',
+    'Mẫu biểu đang ở trạng thái NGUNG_DUNG',
+    'Hồ sơ đã hoàn thành',
+    'Bản ghi đã hủy',
+    'Record already cancelled',
+  ]) {
+    const svc = createClinicalWriteService(p0001Pool(stateMsg));
+    await assert.rejects(
+      svc.updateRecord(doctor, id, { record: { chan_doan_tuyen_truoc: 'Test' } }),
+      (err) => err.status === 409 && err.code === '4009',
+    );
+  }
+
+  const validationSvc = createClinicalWriteService(p0001Pool('Ngày khám vượt quá phạm vi cho phép'));
+  await assert.rejects(
+    validationSvc.updateRecord(doctor, id, { record: { chan_doan_tuyen_truoc: 'Test' } }),
+    (err) => err.status === 400 && err.code === '2003',
+  );
+});

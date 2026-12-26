@@ -93,7 +93,14 @@ export function sessionHome(user) {
     const allowed = allowedActions(user)
     if (isDoctorRole(user) && allowed.includes('records.read')) return '/emr'
     if (!isDoctorRole(user) && !isNurseRole(user) && (allowed.includes('accounts.read') || allowed.includes('permissions.read'))) return '/admin'
+    if (isAdminRole(user)) {
+      if (allowed.includes('accounts.write')) return '/medical-records'
+      if (allowed.includes('facilities.read')) return '/facilities'
+      if (allowed.includes('catalogs.read')) return '/drugs'
+      return '/profile'
+    }
     if (allowed.includes('patients.read')) return '/patients'
+    if (canAccessQueue(user)) return '/consultations/queue'
     if (allowed.includes('records.read')) return '/medical-records'
     if (allowed.includes('facilities.read')) return '/facilities'
     if (allowed.includes('catalogs.read')) return '/drugs'
@@ -115,11 +122,11 @@ export function isNurseRole(user) {
 }
 
 export function canActAsTreatingDoctor(user) {
-  return Boolean(user?.staff_id && !isAdminRole(user) && !isNurseRole(user) && hasAllowedAction(user, 'records.write'))
+  return Boolean(user?.staff_id && isDoctorRole(user) && hasAllowedAction(user, 'records.write'))
 }
 
 export function canAccessEmr(user) {
-  return Boolean(user?.staff_id && !isAdminRole(user) && !isNurseRole(user) && hasAllowedAction(user, 'records.read'))
+  return Boolean(user?.staff_id && isDoctorRole(user) && hasAllowedAction(user, 'records.read'))
 }
 
 export function canAccessQueue(user) {
@@ -133,7 +140,7 @@ export function canAccessFacilities(user) {
 export function canAccessAnalytics(user) {
   return Boolean(
     user?.staff_id
-    && !isNurseRole(user)
+    && (isDoctorRole(user) || isAdminRole(user))
     && (hasAllowedAction(user, 'records.read') || hasAllowedAction(user, 'facilities.read') || hasAllowedAction(user, 'accounts.read')),
   )
 }
@@ -142,15 +149,30 @@ export function isStaffPathCompatible(user, path) {
   if (!path || !path.startsWith('/') || path.startsWith('//')) return false
   if (path.startsWith('/portal')) return Boolean(user?.patient_id)
   if (/^\/emr(?:\/|\?|$)/.test(path)) return canAccessEmr(user)
-  if (/^\/(?:patients\/new|patients\/first-contact)(?:\/|\?|$)/.test(path)) return isDoctorRole(user)
+  if (/^\/(?:patients\/new|patients\/first-contact)(?:\/|\?|$)/.test(path)) {
+    return Boolean(canActAsTreatingDoctor(user) && hasAllowedAction(user, 'patients.write'))
+  }
   if (/^\/medical-records\/[^/?#]+\/visits(?:\/|\?|$)/.test(path)) return isDoctorRole(user)
-  if (/^\/(?:admin|system)(?:\/|\?|$)/.test(path)) return isAdminRole(user)
+  if (/^\/system(?:\/|\?|$)/.test(path)) return isAdminRole(user)
+  if (/^\/admin(?:\/|\?|$)/.test(path)) {
+    return Boolean(
+      user?.staff_id
+      && !isDoctorRole(user)
+      && !isNurseRole(user)
+      && (hasAllowedAction(user, 'accounts.read')
+        || hasAllowedAction(user, 'permissions.read')
+        || hasAllowedAction(user, 'accounts.write')
+        || hasAllowedAction(user, 'permissions.write')),
+    )
+  }
   if (/^\/consultations\/queue(?:\/|\?|$)/.test(path)) return canAccessQueue(user)
   if (/^\/analytics(?:\/|\?|$)/.test(path)) return canAccessAnalytics(user)
   if (/^\/facilities(?:\/|\?|$)/.test(path)) return canAccessFacilities(user)
   if (/^\/(?:drugs|templates)(?:\/|\?|$)/.test(path)) return hasAllowedAction(user, 'catalogs.read')
   if (/^\/patients(?:\/|\?|$)/.test(path)) return hasAllowedAction(user, 'patients.read')
-  if (/^\/medical-records(?:\/|\?|$)/.test(path)) return hasAllowedAction(user, 'records.read')
+  if (/^\/medical-records(?:\/|\?|$)/.test(path)) {
+    return isAdminRole(user) ? hasAllowedAction(user, 'accounts.write') : hasAllowedAction(user, 'records.read')
+  }
   return true
 }
 

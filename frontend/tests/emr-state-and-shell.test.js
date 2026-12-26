@@ -597,3 +597,134 @@ test('S2-08: EmrAdminTab renders explicit disabled on all 19 controls and read-o
     assert.doesNotMatch(tag, /\bdisabled=""/, `Expected editable control not to be disabled: ${tag}`)
   }
 })
+
+test('Bug #8: clearing uasAssessment or proms alone still attaches visit_id in PATCH payload', async () => {
+  const emr = await import('../src/features/emr/emr-state.js')
+  const snap = {
+    record: { ma_ho_so: '21', ma_benh_nhan: '11', loai_benh_an: 'MAN', trang_thai: 'in_progress', assigned_to_current_doctor: true },
+    visits: [{ ma_phien_kham: '55', ma_bac_si: '7', loai_benh_an: 'MAN', lan_kham_thu: 1, ngay_kham: '2026-12-20' }],
+    chronic: {
+      uas_assessments: [{
+        ma_phien_kham_man: '55',
+        du_du_lieu_7_ngay: true,
+        hss7_san_phu_khong_dung_thuoc: 12,
+        iss7_ngua_khong_dung_thuoc: 10,
+        ghi_chu: 'Cũ',
+      }],
+      proms: [{
+        ma_phien_kham_man: '55',
+        uct_diem: 8,
+        aect_diem: 10,
+        dlqi_diem: 7,
+        cu_q2ol_diem: '22.00',
+      }],
+    },
+  }
+
+  // Clearing UAS7 alone must produce { visit_id: '55', uas_assessment: null }
+  const clearUasDraft = emr.hydrateEmrDraft(snap, '55')
+  clearUasDraft.uasAssessment = {
+    ...clearUasDraft.uasAssessment,
+    hss7_san_phu_khong_dung_thuoc: '',
+    iss7_ngua_khong_dung_thuoc: '',
+    ghi_chu: '',
+  }
+  const uasOnlyPatch = emr.buildWorkspacePatchPayload(clearUasDraft, clearUasDraft.baseline, { canEditVisit: true })
+  assert.deepEqual(uasOnlyPatch, { visit_id: '55', uas_assessment: null })
+
+  // Clearing PROMs alone must produce { visit_id: '55', proms: null }
+  const clearPromsDraft = emr.hydrateEmrDraft(snap, '55')
+  clearPromsDraft.proms = {
+    ...clearPromsDraft.proms,
+    uct_diem: '',
+    aect_diem: '',
+    dlqi_diem: '',
+    cu_q2ol_diem: '',
+  }
+  const promsOnlyPatch = emr.buildWorkspacePatchPayload(clearPromsDraft, clearPromsDraft.baseline, { canEditVisit: true })
+  assert.deepEqual(promsOnlyPatch, { visit_id: '55', proms: null })
+})
+
+test('Bug #9: hydrateEmrDraft filters TUY_CHINH forms strictly to BENH_AN matching visitId without cross-visit or PHAN_LOAI leakage', async () => {
+  const emr = await import('../src/features/emr/emr-state.js')
+  const baseCustom = {
+    record: {
+      ma_ho_so: '60',
+      ma_benh_nhan: '11',
+      loai_benh_an: 'TUY_CHINH',
+      trang_thai: 'in_progress',
+      assigned_to_current_doctor: true,
+      ma_mau_ban_dau: '10',
+    },
+    visits: [
+      { ma_phien_kham: '501', ma_bac_si: '7', loai_benh_an: 'TUY_CHINH', lan_kham_thu: 1, ngay_kham: '2026-12-10', ma_mau: '10' },
+      { ma_phien_kham: '502', ma_bac_si: '7', loai_benh_an: 'TUY_CHINH', lan_kham_thu: 2, ngay_kham: '2026-12-20', ma_mau: '10' },
+    ],
+    active_template_structure: { ma_mau: '10', ten_mau: 'Mẫu chuyên sâu', phan: [] },
+  }
+
+  // Case 1: DA_NOP PHAN_LOAI form (even tied to Visit 2 or null) must NOT lock Visit 2 read-only
+  const withPhanLoai = {
+    ...baseCustom,
+    forms: {
+      items: [
+        { form_id: '70', template_id: '3', type: 'PHAN_LOAI', visit_id: '502', status: 'DA_NOP', answers: { Q_PL: 'MAN' } },
+      ],
+    },
+  }
+  const v2FromPhanLoai = emr.hydrateEmrDraft(withPhanLoai, '502')
+  assert.deepEqual(v2FromPhanLoai.formAnswers, {
+    form_id: null,
+    template_id: '10',
+    status: 'DANG_TRA_LOI',
+    answers: {},
+  })
+
+  // Case 2: Visit 1 has DANG_TRA_LOI BENH_AN form; Visit 2 must NOT inherit Visit 1's form_id or answers
+  const withV1Draft = {
+    ...baseCustom,
+    forms: {
+      items: [
+        { form_id: '81', template_id: '10', type: 'BENH_AN', visit_id: '501', status: 'DANG_TRA_LOI', answers: { Q1: 'Từ lần 1' } },
+      ],
+    },
+  }
+  const v2FromV1Draft = emr.hydrateEmrDraft(withV1Draft, '502')
+  assert.deepEqual(v2FromV1Draft.formAnswers, {
+    form_id: null,
+    template_id: '10',
+    status: 'DANG_TRA_LOI',
+    answers: {},
+  })
+  // Visit 1 itself still matches its own BENH_AN form
+  const v1Draft = emr.hydrateEmrDraft(withV1Draft, '501')
+  assert.equal(v1Draft.formAnswers.form_id, '81')
+  assert.deepEqual(v1Draft.formAnswers.answers, { Q1: 'Từ lần 1' })
+
+  // Case 3: Visit 1 has DA_NOP BENH_AN form; Visit 2 must stay writable (DANG_TRA_LOI, form_id: null, answers: {})
+  const withV1Submitted = {
+    ...baseCustom,
+    forms: {
+      items: [
+        { form_id: '81', template_id: '10', type: 'BENH_AN', visit_id: '501', status: 'DA_NOP', answers: { Q1: 'Đã nộp lần 1' } },
+      ],
+    },
+  }
+  const v2FromV1Submitted = emr.hydrateEmrDraft(withV1Submitted, '502')
+  assert.deepEqual(v2FromV1Submitted.formAnswers, {
+    form_id: null,
+    template_id: '10',
+    status: 'DANG_TRA_LOI',
+    answers: {},
+  })
+
+  // Case 4: mergeRestoredSessionDraft does not re-attach a wrong visit's form_id or bleed stale form_id answers
+  const staleCachedFromV1Leak = {
+    ...v2FromV1Draft,
+    visitId: '502',
+    formAnswers: { form_id: '81', template_id: '10', status: 'DANG_TRA_LOI', answers: { Q1: 'Rò từ lần 1' } },
+  }
+  const restored = emr.mergeRestoredSessionDraft(v2FromV1Draft, staleCachedFromV1Leak)
+  assert.equal(restored.formAnswers.form_id, null)
+  assert.deepEqual(restored.formAnswers.answers, {})
+})

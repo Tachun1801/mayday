@@ -25,6 +25,12 @@ async function transaction(pool, operation) {
   try { return serialize(await withTransaction(pool, operation)); }
   catch (error) {
     if (error.code === '42501') throw new HttpError(403, '3103', 'Doctor permission required for this template');
+    if (error.code === 'P0001') {
+      if (/đã hủy|hoàn thành|cancelled|completed|không thể sửa|đã nộp|đã phát hành|NHAP|NGUNG_DUNG/i.test(error.message || '')) {
+        throw new HttpError(409, '4009', 'Invalid clinical state');
+      }
+      throw validate.invalid();
+    }
     if (['23505', '40001', '40P01'].includes(error.code)) throw new HttpError(409, '2003', 'Conflicting clinical data');
     if (['23503', '23514', '23502', '22001', '22003', '22007', '22008', '22P02', '22015'].includes(error.code)) throw validate.invalid();
     throw error;
@@ -44,7 +50,9 @@ function createClinicalWriteService(pool) {
   }
   return {
     async updatePatient(principal, patientId, body) {
-      const staffId = staff(principal), id = identifier(patientId);
+      const staffId = staff(principal);
+      assertTreatingDoctorRole(principal);
+      const id = identifier(patientId);
       validate.object(body, ['person', 'patient']);
       const person = validate.patch('nguoi', body.person ?? {}, true);
       const patient = validate.patch('benhnhan', body.patient ?? {}, true);
@@ -78,6 +86,14 @@ function createClinicalWriteService(pool) {
       const input = validate.visitInput(body);
       return assigned(principal, id, async (client, record, staffId, recordId) => {
         if (record.loai_benh_an !== 'TUY_CHINH' && input.ma_mau !== null) throw validate.invalid();
+        if (record.loai_benh_an === 'TUY_CHINH' && input.ma_mau !== null) {
+          const template = await repository.findBenhAnTemplate(client, input.ma_mau);
+          if (!template || template.type !== 'BENH_AN') throw new HttpError(404, '4101', 'Template not found');
+          if (template.status !== 'DANG_DUNG') throw new HttpError(409, '4105', 'Template is not published');
+          if (template.visibility !== 'CONG_KHAI' && String(template.created_by || '') !== staffId) {
+            throw new HttpError(403, '3103', 'Doctor permission required for this template');
+          }
+        }
         const visitPayload = record.loai_benh_an === 'TUY_CHINH'
           ? { ...input, ma_mau: input.ma_mau || record.initial_template_id }
           : input;

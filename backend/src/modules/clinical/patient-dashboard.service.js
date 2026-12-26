@@ -21,9 +21,7 @@ function createPatientDashboardService({ pool, today = scoreDate } = {}) {
 
       return withReadOnlySnapshot(pool, async (client) => {
         const records = await repo.listPatientRecordsSummary(client, patientId, todayDate);
-        const activeMan = records.find(
-          (row) => row.loai_benh_an === 'MAN' && ['draft', 'in_progress'].includes(row.trang_thai),
-        );
+        const activeManRecordId = await repo.findActiveManRecordId(client, patientId);
         const uasEntry = await repo.readTodayUasEntry(client, patientId, todayDate);
         const activeCycle = await repo.readActiveUasCycle(client, patientId, todayDate);
         const aasEntry = await repo.readTodayAasEntry(client, patientId, todayDate);
@@ -32,7 +30,7 @@ function createPatientDashboardService({ pool, today = scoreDate } = {}) {
 
         return {
           today: todayDate,
-          active_man_record_id: activeMan ? String(activeMan.ma_ho_so) : null,
+          active_man_record_id: activeManRecordId,
           records_summary: records,
           uas_today: {
             scored_today: Boolean(uasEntry),

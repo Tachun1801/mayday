@@ -9,7 +9,7 @@ import { LabResults, Prescriptions } from './ClinicalResults.jsx'
 import { LabRequestsPanel } from './LabRequestsPanel.jsx'
 import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
 import { RecordWorkflow } from './RecordWorkflow.jsx'
-import { RecordCancelAction } from './RecordCancelAction.jsx'
+import { AdminRecordCancelByIdForm, RecordCancelAction } from './RecordCancelAction.jsx'
 import { ClinicalHistory } from './ClinicalHistory.jsx'
 import { ContentEditor, VisitCreateForm } from './ClinicalEditor.jsx'
 import { LesionHistory } from './LesionHistory.jsx'
@@ -99,16 +99,32 @@ export function RecordsPage() {
   const [page, setPage] = useState(1)
   const [applied, setApplied] = useState(null)
   const [revision, setRevision] = useState(0)
+  const adminRole = isAdminRole(session?.user)
   const canRead = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'records.read'))
   const canAdminCancel = Boolean(session?.user?.staff_id && hasAllowedAction(session?.user, 'accounts.write'))
-  const showEmrLink = !isAdminRole(session?.user) && !isNurseRole(session?.user)
-  const filterPath = applied ? (() => {
+  const showEmrLink = isDoctorRole(session?.user)
+  const filterPath = !adminRole && applied ? (() => {
     const params = new URLSearchParams({ page: String(page), limit: '20' })
     if (applied.status && applied.status !== 'all') params.set('status', applied.status)
     if (applied.patientId) params.set('patient_id', applied.patientId)
     return `/medical_records/all?${params.toString()}`
   })() : ''
-  const filterState = useResource(filterPath, { enabled: Boolean(canRead && filterPath), refreshKey: revision })
+  const filterState = useResource(filterPath, { enabled: Boolean(!adminRole && canRead && filterPath), refreshKey: revision })
+  if (adminRole) {
+    return (
+      <section>
+        <h1>Hủy hồ sơ nhầm</h1>
+        <p role="status" className="muted">
+          Vì nguyên tắc bảo mật dữ liệu lâm sàng, Quản trị viên không xem danh sách hay nội dung hồ sơ bệnh án. Bạn chỉ có thể hủy mềm hồ sơ tạo nhầm khi nhập đúng mã hồ sơ.
+        </p>
+        {canAdminCancel ? (
+          <AdminRecordCancelByIdForm />
+        ) : (
+          <p role="alert">Tài khoản Quản trị viên hiện chưa được cấp quyền hủy hồ sơ tạo nhầm.</p>
+        )}
+      </section>
+    )
+  }
   if (!canRead) {
     return (
       <section>
@@ -141,7 +157,6 @@ export function RecordsPage() {
         <p role="status" className="muted">
           Hồ sơ bệnh án chỉ hiển thị cho bác sĩ trực tiếp phụ trách phiên khám.
           {isNurseRole(session?.user) ? <> Điều dưỡng theo dõi ca chờ tại <Link to="/consultations/queue">Hàng đợi khám</Link>.</> : null}
-          {isAdminRole(session?.user) ? <> Quản trị viên thao tác tài khoản và phân quyền tại <Link to="/admin">Quản trị</Link>.</> : null}
         </p>
       )}
       {canRead && (
@@ -229,15 +244,32 @@ export function RecordPage() {
 function RecordDetail({ id }) {
   const { session } = useSession()
   const navigate = useNavigate()
+  const adminRole = isAdminRole(session?.user)
   const can = (action) => hasAllowedAction(session?.user, action)
   const canDoctorWrite = canActAsTreatingDoctor(session?.user)
-  const showEmrLink = !isAdminRole(session?.user) && !isNurseRole(session?.user)
+  const showEmrLink = isDoctorRole(session?.user)
   const [notice, setNotice] = useState('')
   const [visitsRevision, setVisitsRevision] = useState(0)
   const [attachmentRevision, setAttachmentRevision] = useState(0)
   const path = `/medical-records/${encodeURIComponent(id)}`
   const recovery = useMutationRecovery(path)
   const visitLatch = recovery.forKey('record:create-visit')
+  if (adminRole) {
+    return (
+      <section>
+        <Link className="page-back-link" to="/medical-records">← Hủy hồ sơ nhầm</Link>
+        <h1>Hủy hồ sơ nhầm</h1>
+        <p role="status" className="muted">
+          Vì nguyên tắc bảo mật dữ liệu lâm sàng, Quản trị viên không xem chi tiết nội dung hồ sơ bệnh án. Bạn chỉ có thể hủy mềm hồ sơ tạo nhầm theo mã hồ sơ bên dưới.
+        </p>
+        {can('accounts.write') ? (
+          <AdminRecordCancelByIdForm initialRecordId={id} />
+        ) : (
+          <p role="alert">Tài khoản Quản trị viên hiện chưa được cấp quyền hủy hồ sơ tạo nhầm.</p>
+        )}
+      </section>
+    )
+  }
   if (!session?.user?.staff_id || !can('records.read')) {
     return (
       <section>
@@ -357,7 +389,7 @@ function RecordDetail({ id }) {
           initialTemplateId={record.ma_mau_ban_dau}
           writable={Boolean(canDoctorWrite && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai))}
         />
-        {can('media.read') && <MediaPanel key={id} recordPath={path} writable={can('media.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} recovery={recovery.forKey('record:media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />}
+        {can('media.read') && <MediaPanel key={id} recordPath={path} writable={can('media.write') && record.assigned_to_current_doctor && ['draft', 'in_progress'].includes(record.trang_thai)} canAnalyzeAi={canDoctorWrite} recovery={recovery.forKey('record:media')} onAttachmentsChanged={() => setAttachmentRevision((value) => value + 1)} />}
       </div>
       {record.loai_benh_an === 'MAN' && <div id="rec-uas-lesions" className="jump-section">
         {can('uas.read') && <UasRecordSummary recordPath={path} />}

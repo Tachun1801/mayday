@@ -36,7 +36,7 @@ after(async () => {
 
 function render(component, props, session = {
   token: 'synthetic',
-  user: { account_id: '20', staff_id: '7', patient_id: '11', full_name: 'Test User', allowed_actions: ['records.read', 'media.read', 'uas.write'] },
+  user: { account_id: '20', staff_id: '7', patient_id: '11', role_name: 'bac_si', full_name: 'Test User', allowed_actions: ['records.read', 'media.read', 'uas.write'] },
 }) {
   const h = ui.createElement
   const store = ui.createRecoveryStore({ accountId: '20' })
@@ -287,4 +287,67 @@ test('S3-03 & S3-04: formatUploaderRoleBadge maps VN DB roles, UploadForm uses V
     }),
     (err) => err.status === 503 && /chưa được cấu hình|tạm gián đoạn/.test(err.message) && !/AI inference service/.test(err.message),
   )
+})
+
+test('MediaGalleryView Lightbox handles non-previewable formats and thumbErrors with retry button instead of hanging on loading', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const imgItem = {
+    id: '41',
+    ten_tep_goc: 'anh-ton-thuong.png',
+    dinh_dang_tep: 'png',
+    dung_luong_byte: '102400',
+    phan_loai_muc_dich: 'ANH_TON_THUONG',
+  }
+  const pdfItem = {
+    id: '42',
+    ten_tep_goc: 'ket-qua-xet-nghiem.pdf',
+    dinh_dang_tep: 'pdf',
+    dung_luong_byte: '204800',
+    phan_loai_muc_dich: 'KET_QUA_XET_NGHIEM',
+  }
+
+  // Non-previewable format must show unsupported status, not infinite loading
+  const pdfLightboxHtml = render('MediaGalleryView', {
+    attachmentsPath: '/medical-records/21/attachments',
+    items: [imgItem, pdfItem],
+    initialLightboxItem: pdfItem,
+  })
+  assert.match(pdfLightboxHtml, /role="dialog"/)
+  assert.match(pdfLightboxHtml, /Định dạng tệp này không hỗ trợ xem phóng to trực tiếp\./)
+  assert.doesNotMatch(pdfLightboxHtml, /Đang tải ảnh gốc bảo mật/)
+
+  // Failed image fetch must render error alert + retry button instead of infinite loading
+  const errorLightboxHtml = render('MediaGalleryView', {
+    attachmentsPath: '/medical-records/21/attachments',
+    items: [imgItem, pdfItem],
+    initialLightboxItem: imgItem,
+    initialThumbErrors: { 41: 'Không tải được ảnh gốc.' },
+  })
+  assert.match(errorLightboxHtml, /role="alert"[^>]*class="error"|class="error"[^>]*role="alert"/)
+  assert.match(errorLightboxHtml, /Không tải được ảnh gốc\./)
+  assert.match(errorLightboxHtml, /Thử tải lại/)
+  assert.doesNotMatch(errorLightboxHtml, /Đang tải ảnh gốc bảo mật/)
+
+  // Loaded image renders <img>
+  const loadedLightboxHtml = render('MediaGalleryView', {
+    attachmentsPath: '/medical-records/21/attachments',
+    items: [imgItem],
+    initialLightboxItem: imgItem,
+    initialThumbUrls: { 41: 'blob:http://127.0.0.1/img-41' },
+  })
+  assert.match(loadedLightboxHtml, /src="blob:http:\/\/127\.0\.0\.1\/img-41"/)
+  assert.doesNotMatch(loadedLightboxHtml, /Đang tải ảnh gốc bảo mật/)
+
+  // Previewable image with neither url nor error shows loading status
+  const loadingLightboxHtml = render('MediaGalleryView', {
+    attachmentsPath: '/medical-records/21/attachments',
+    items: [imgItem],
+    initialLightboxItem: imgItem,
+  })
+  assert.match(loadingLightboxHtml, /Đang tải ảnh gốc bảo mật/)
+
+  // Retry button must invoke loadThumb(lightboxItem, { force: true }) and loadThumb must accept { force = false }
+  const source = await readFile(new URL('../src/features/media/MediaGalleryView.jsx', import.meta.url), 'utf8')
+  assert.match(source, /async function loadThumb\(\s*item\s*,\s*\{\s*force\s*=\s*false\s*\}\s*=\s*\{\}\s*\)/)
+  assert.match(source, /loadThumb\(\s*lightboxItem\s*,\s*\{\s*force:\s*true\s*\}\s*\)/)
 })

@@ -8,15 +8,22 @@ function formatClock(totalSeconds) {
   return `${mm}:${ss}`
 }
 
-export function ProvocationTimerButton({ standardMinutes, testName = '', isReference = false, allowCustom = false }) {
+export function ProvocationTimerButton({
+  standardMinutes,
+  testName = '',
+  isReference = false,
+  allowCustom = false,
+  initialCustomMinutes = '10',
+}) {
   const { notify } = useToast()
   const minutes = Number(standardMinutes)
-  const [customMinutes, setCustomMinutes] = useState('10')
+  const [customMinutes, setCustomMinutes] = useState(() => String(initialCustomMinutes ?? ''))
   const parsedCustom = Number(customMinutes)
   const validMinutes = Number.isFinite(minutes) && minutes > 0
     ? minutes
     : (allowCustom && Number.isFinite(parsedCustom) && parsedCustom > 0 && parsedCustom <= 60 ? parsedCustom : 0)
   const initialSeconds = validMinutes > 0 ? Math.max(1, Math.round(validMinutes * 60)) : 0
+  const isInvalidDuration = initialSeconds <= 0
 
   const [remainingSec, setRemainingSec] = useState(initialSeconds)
   const [running, setRunning] = useState(false)
@@ -38,7 +45,9 @@ export function ProvocationTimerButton({ standardMinutes, testName = '', isRefer
     return () => window.clearTimeout(timerId)
   }, [running, remainingSec, initialSeconds, validMinutes, testName, notify])
 
-  if (initialSeconds <= 0) return null
+  if (!allowCustom && initialSeconds <= 0) return null
+
+  const displaySeconds = isInvalidDuration ? 0 : remainingSec
 
   return (
     <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
@@ -57,6 +66,9 @@ export function ProvocationTimerButton({ standardMinutes, testName = '', isRefer
             if (Number.isFinite(n) && n > 0 && n <= 60) {
               setRunning(false)
               setRemainingSec(Math.round(n * 60))
+            } else {
+              setRunning(false)
+              setRemainingSec(0)
             }
           }}
           style={{ width: '4.2rem', minHeight: '1.85rem', padding: '0.15rem 0.4rem', fontSize: '0.78rem' }}
@@ -64,16 +76,26 @@ export function ProvocationTimerButton({ standardMinutes, testName = '', isRefer
       )}
       <span
         className={`emr-metric-pill tabular-nums ${
-          remainingSec === 0 ? 'emr-metric-pill--ok' : running ? 'emr-metric-pill--warn' : 'emr-metric-pill--info'
+          isInvalidDuration
+            ? 'emr-metric-pill--info'
+            : remainingSec === 0
+              ? 'emr-metric-pill--ok'
+              : running
+                ? 'emr-metric-pill--warn'
+                : 'emr-metric-pill--info'
         }`}
       >
-        ⏱ {formatClock(remainingSec)} / {validMinutes} phút{isReference ? ' · tham khảo' : ''}
+        {isInvalidDuration
+          ? '⏱ 00:00 · 1–60 phút'
+          : `⏱ ${formatClock(displaySeconds)} / ${validMinutes} phút${isReference ? ' · tham khảo' : ''}`}
       </span>
       <button
         type="button"
         className="secondary"
+        disabled={isInvalidDuration}
         style={{ minHeight: '1.85rem', padding: '0.15rem 0.55rem', fontSize: '0.77rem' }}
         onClick={() => {
+          if (isInvalidDuration) return
           if (remainingSec === 0) {
             setRemainingSec(initialSeconds)
             setRunning(true)
@@ -82,12 +104,13 @@ export function ProvocationTimerButton({ standardMinutes, testName = '', isRefer
           }
         }}
       >
-        {running ? '⏸ Tạm dừng' : remainingSec === 0 ? '↻ Chạy lại' : '▶ Bắt đầu bấm giờ'}
+        {running ? '⏸ Tạm dừng' : (!isInvalidDuration && remainingSec === 0) ? '↻ Chạy lại' : '▶ Bắt đầu bấm giờ'}
       </button>
-      {(running || remainingSec !== initialSeconds) && (
+      {(running || (!isInvalidDuration && remainingSec !== initialSeconds)) && (
         <button
           type="button"
           className="secondary"
+          disabled={isInvalidDuration}
           style={{ minHeight: '1.85rem', padding: '0.15rem 0.55rem', fontSize: '0.77rem' }}
           onClick={() => {
             setRunning(false)

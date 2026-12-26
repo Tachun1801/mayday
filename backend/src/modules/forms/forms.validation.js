@@ -48,11 +48,13 @@ function upperCode(raw, maxLen, fieldName) {
   return text;
 }
 
+const MAX_PG_INT = 2147483647;
+
 function positiveInt(raw, fieldName) {
   if (raw === undefined || raw === null) throw fail(400, '2001', `Missing ${fieldName}`);
   if (typeof raw === 'boolean' || (typeof raw === 'string' && !/^\d+$/.test(raw.trim()))) throw fail(400, '2003', `Invalid ${fieldName}`);
   const num = Number(raw);
-  if (!Number.isInteger(num) || num < 1) throw fail(400, '2003', `Invalid ${fieldName}`);
+  if (!Number.isInteger(num) || num < 1 || num > MAX_PG_INT) throw fail(400, '2003', `Invalid ${fieldName}`);
   return num;
 }
 

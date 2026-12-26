@@ -317,3 +317,132 @@ test('admin HTTP reads keep staff lists, totals, detail and sessions scoped to t
   }
   assert.equal(calls.length, 7, 'invisible accounts must not reach session or profile queries');
 });
+
+test('admin HTTP writes fail closed for cross-branch targets with zero mutations and return detail DTO on same-branch', async (t) => {
+  const { createApp } = require('../src/app/app');
+  const jwt = require('jsonwebtoken');
+  const { createHmac } = require('node:crypto');
+  const { withSessions } = require('./session-fake');
+  const secret = 'synthetic-admin-branch-write-secret-at-least-32-bytes';
+  const hash = '$2b$04$invalidbutignoredforjwtversioncheck0000000000000000000';
+  const adminAccount = {
+    account_id: '1', person_id: '2', username: 'admin', full_name: 'Admin User', phone: '0912345670',
+    role_id: '3', role_name: 'admin', branch_id: '9', staff_id: '2', patient_id: null, password_hash: hash, is_active: true, permissions: ['manage_users_v2'],
+  };
+  const staffById = new Map([
+    ['1', { account_id: '1', person_id: '2', role_id: '3', branch_id: '9', is_patient: false, username: 'admin', full_name: 'Admin User', phone: '0912345670', gender: 'Nam', birth_date: null, is_active: true, department_id: null, department_name: null, room_id: null, room_name: null }],
+    ['61', { account_id: '61', person_id: '60', role_id: '2', branch_id: '9', is_patient: false, username: '0987654321', full_name: 'Doctor Two', phone: '0987654321', gender: 'Nam', birth_date: null, is_active: true, department_id: null, department_name: null, room_id: null, room_name: null }],
+    ['99', { account_id: '99', person_id: '98', role_id: '2', branch_id: '12', is_patient: false, username: '0999999999', full_name: 'Other Branch Doctor', phone: '0999999999', gender: 'Nu', birth_date: null, is_active: true, department_id: null, department_name: null, room_id: null, room_name: null }],
+  ]);
+  const calls = [];
+  const run = async (sql, values = []) => {
+    calls.push({ sql, values });
+    if (sql.includes('WHERE a.ma_tai_khoan = $1 LIMIT 1')) return { rows: [adminAccount] };
+    if (sql.includes('FOR SHARE OF a, nv')) return { rows: [{ account_id: '1', person_id: '2', role_id: '3', role_name: 'admin', branch_id: '9' }] };
+    if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0], name: values[0] === '4' ? 'benh_nhan' : 'bac_si' }] };
+    if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: [{ id: '1', name: 'manage_users_v2' }] };
+    if (sql.includes('FROM public.khoaphong WHERE ma_khoa_phong = $1 AND ma_chi_nhanh = $2')) {
+      return { rows: values[0] === '30' && values[1] === '9' ? [{ id: '30' }] : [] };
+    }
+    if (sql.includes('FOR UPDATE OF a')) {
+      if (!sql.includes('nv.ma_chi_nhanh = $2')) {
+        const entry = staffById.get(String(values[0]));
+        return { rows: entry ? [entry] : [] };
+      }
+      const entry = staffById.get(String(values[0]));
+      return { rows: entry && entry.branch_id === String(values[1]) ? [entry] : [] };
+    }
+    if (sql.startsWith('INSERT INTO public.nguoi')) return { rows: [{ id: '60' }] };
+    if (sql.startsWith('INSERT INTO public.taikhoan')) return { rows: [{ account_id: '61', id: '61', created_at: null }] };
+    if (sql.startsWith('UPDATE public.nhanvien')) {
+      if (sql.includes('RETURNING ma_nhan_vien')) {
+        const entry = [...staffById.values()].find((item) => item.person_id === String(values[2]) && item.branch_id === String(values[3]));
+        if (!entry) return { rows: [], rowCount: 0 };
+        entry.department_id = values[0];
+        entry.department_name = values[0] === '30' ? 'Khoa Da lieu' : null;
+        entry.room_id = values[1];
+        return { rows: [{ ma_nhan_vien: entry.person_id }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.startsWith('UPDATE public.nguoi SET ho_ten')) {
+      const entry = [...staffById.values()].find((item) => item.person_id === String(values[0]));
+      if (entry) entry.full_name = values[1];
+      return { rows: [], rowCount: entry ? 1 : 0 };
+    }
+    if (sql.includes('n.gioi_tinh AS gender')) {
+      const entry = staffById.get(String(values[1]));
+      if (!entry || entry.branch_id !== '9') return { rows: [] };
+      return { rows: [{ ...entry, user_id: entry.account_id }] };
+    }
+    return { rows: [], rowCount: 1 };
+  };
+  const client = { query: run, release() {} };
+  const pool = withSessions({ query: run, async connect() { return client; } });
+  const app = createApp({
+    pool,
+    databaseWriteEnabled: true,
+    authConfig: { jwtSecret: secret, actionPermissions: { 'accounts.write': ['manage_users_v2'] }, patientSignupRoleId: '4' },
+  });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}/api/v1`;
+  const cred = createHmac('sha256', secret).update(`1:${hash}`).digest('hex');
+  const token = jwt.sign({ credential_version: cred, sid: '501' }, secret, { algorithm: 'HS256', issuer: 'mayday', audience: 'mayday-clients', subject: '1', expiresIn: 60 });
+  const req = (method, path, body) => fetch(base + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then(async (res) => ({ status: res.status, body: await res.json() }));
+  const mutations = () => calls.filter(({ sql }) => /^(INSERT|UPDATE|DELETE)/.test(sql));
+
+  // Cross-branch writes fail closed with zero DB mutations
+  const crossCreateUser = await req('POST', '/admin/users', { full_name: 'Dr X', phone: '0987654321', password: 'secret123', role_id: 2, branch_id: 12 });
+  assert.deepEqual([crossCreateUser.status, crossCreateUser.body.code], [403, '1009']);
+  const crossCreateStaff = await req('POST', '/auth/admin/create-staff', { full_name: 'Dr X', phone: '0987654321', password: 'secret123', role_id: 2, branch_id: 12 });
+  assert.deepEqual([crossCreateStaff.status, crossCreateStaff.body.code], [403, '1009']);
+  const crossUpdate = await req('PUT', '/admin/users/99', { full_name: 'Hijack' });
+  assert.deepEqual([crossUpdate.status, crossUpdate.body.code], [404, '9992']);
+  const selfTransfer = await req('PUT', '/admin/users/1/assign', { branch_id: 12, department_id: 30, room_id: null });
+  assert.deepEqual([selfTransfer.status, selfTransfer.body.code], [403, '1009']);
+  const crossAssignBranch = await req('PUT', '/admin/users/99/assign', { branch_id: 12, department_id: 30, room_id: null });
+  assert.deepEqual([crossAssignBranch.status, crossAssignBranch.body.code], [403, '1009']);
+  const crossAssign = await req('PUT', '/admin/users/99/assign', { department_id: 30, room_id: null });
+  assert.deepEqual([crossAssign.status, crossAssign.body.code], [404, '9992']);
+  const crossDelete = await req('DELETE', '/admin/users/99');
+  assert.deepEqual([crossDelete.status, crossDelete.body.code], [404, '9992']);
+  assert.equal(mutations().length, 0, 'cross-branch admin writes must issue zero DB mutations');
+
+  // Same-branch operations succeed with full detail DTO (and assign DTO)
+  const createdUser = await req('POST', '/admin/users', { full_name: 'Doctor Two', phone: '0987654321', password: 'secret123', role_id: 2, branch_id: 9 });
+  assert.equal(createdUser.status, 201);
+  assert.equal(createdUser.body.code, '1000');
+  assert.equal(createdUser.body.data.user_id, '61');
+  assert.equal(createdUser.body.data.branch_id, '9');
+
+  const createdStaff = await req('POST', '/auth/admin/create-staff', { full_name: 'Doctor Two', phone: '0987654321', password: 'secret123', role_id: 2, branch_id: 9 });
+  assert.equal(createdStaff.status, 201);
+  assert.equal(createdStaff.body.code, '1000');
+  assert.equal(createdStaff.body.data.user_id, '61');
+  assert.equal(createdStaff.body.data.branch_id, '9');
+
+  const updated = await req('PUT', '/admin/users/61', { full_name: 'Doctor Two Updated' });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.code, '1000');
+  assert.equal(updated.body.data.full_name, 'Doctor Two Updated');
+  assert.equal(updated.body.data.branch_id, '9');
+
+  const assigned = await req('PUT', '/admin/users/61/assign', { branch_id: 9, department_id: 30, room_id: null });
+  assert.equal(assigned.status, 200);
+  assert.equal(assigned.body.code, '1000');
+  assert.deepEqual(assigned.body.data, { user_id: '61', branch_id: '9', department_id: '30', room_id: null });
+  const nvUpdate = calls.find(({ sql }) => sql.startsWith('UPDATE public.nhanvien'));
+  assert.ok(nvUpdate);
+  assert.doesNotMatch(nvUpdate.sql, /SET[^W]*ma_chi_nhanh/i);
+
+  const deleted = await req('DELETE', '/admin/users/61');
+  assert.equal(deleted.status, 200);
+  assert.equal(deleted.body.code, '1000');
+  assert.deepEqual(deleted.body.data, {});
+});

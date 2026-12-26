@@ -100,13 +100,19 @@ function readAiConfig(env = process.env, filePath = resolve(__dirname, '../../.e
     throw new Error('AI_PREDICT_TIMEOUT_MS must be an integer between 500 and 30000');
   }
   if (!rawUrl) return null;
+  const nodeEnv = values.NODE_ENV || 'development';
+  let parsed;
   try {
-    const parsed = new URL(rawUrl);
+    parsed = new URL(rawUrl);
     if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) {
       throw new Error();
     }
   } catch {
     throw new Error('AI_PREDICT_URL must be a valid HTTP(S) URL');
+  }
+  const loopbackHosts = ['127.0.0.1', 'localhost', '[::1]', '::1'];
+  if (parsed.protocol === 'http:' && (nodeEnv === 'production' || !loopbackHosts.includes(parsed.hostname.toLowerCase()))) {
+    throw new Error('AI_PREDICT_URL must be HTTPS (or HTTP loopback outside production)');
   }
   return Object.freeze({
     predictUrl: rawUrl,

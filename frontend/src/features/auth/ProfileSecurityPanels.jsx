@@ -65,6 +65,7 @@ export function OwnSessionsPanel({ initialData = null }) {
           <ul className="card-list">
             {items.map((item) => {
               const sid = String(item.session_id ?? item.id ?? '')
+              const sessionIp = item.last_ip || item.ip_address
               return (
                 <li key={sid}>
                   <div>
@@ -72,7 +73,7 @@ export function OwnSessionsPanel({ initialData = null }) {
                     {item.is_current && <span className="badge badge-completed">Phiên hiện tại</span>}
                     <div className="field-hint">
                       Mã phiên: #{sid} · Đăng nhập: {showValue(item.created_at || item.thoi_diem_tao)}
-                      {item.ip_address ? ` · IP: ${item.ip_address}` : ''}
+                      {sessionIp ? ` · IP: ${sessionIp}` : ''}
                     </div>
                   </div>
                   <div className="confirm-actions-row">

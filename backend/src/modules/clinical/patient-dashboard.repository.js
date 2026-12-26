@@ -1,3 +1,17 @@
+async function findActiveManRecordId(client, patientId) {
+  const { rows } = await client.query(
+    `SELECT ma_ho_so::text AS ma_ho_so
+     FROM public.hosobenhan
+     WHERE ma_benh_nhan = $1
+       AND loai_benh_an = 'MAN'
+       AND trang_thai IN ('draft', 'in_progress')
+     ORDER BY ma_ho_so DESC
+     LIMIT 1`,
+    [patientId],
+  );
+  return rows[0]?.ma_ho_so ? String(rows[0].ma_ho_so) : null;
+}
+
 async function listPatientRecordsSummary(client, patientId, todayDate) {
   const { rows } = await client.query(
     `SELECT h.ma_ho_so::text AS ma_ho_so,
@@ -143,6 +157,7 @@ async function countUnreadNotifications(client, accountId) {
 }
 
 module.exports = {
+  findActiveManRecordId,
   listPatientRecordsSummary,
   readTodayUasEntry,
   readActiveUasCycle,

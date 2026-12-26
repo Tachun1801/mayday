@@ -47,7 +47,8 @@ function sendBinaryImage(res, { buffer, mime }) {
 }
 
 function createAvatarRouters({ service, authenticate, capacity }) {
-  const guard = capacity ? [capacity.middleware] : [];
+  const writeGuard = capacity ? [capacity.middleware] : [];
+  const readGuard = capacity ? [capacity.readMiddleware ?? capacity.middleware] : [];
   const run = (req, work) => (capacity ? capacity.hold(req, work) : work());
 
   const profileAvatar = Router();
@@ -59,18 +60,18 @@ function createAvatarRouters({ service, authenticate, capacity }) {
     res.status(200).json({ code: '1000', message: 'OK', data });
   };
 
-  profileAvatar.get('/', ...guard, async (req, res) => {
+  profileAvatar.get('/', ...readGuard, async (req, res) => {
     sendBinaryImage(res, await run(req, () => service.streamOwn(req.auth)));
   });
-  profileAvatar.put('/', ...guard, parseAvatarMultipart, handleUpload);
-  profileAvatar.post('/', ...guard, parseAvatarMultipart, handleUpload);
+  profileAvatar.put('/', ...writeGuard, parseAvatarMultipart, handleUpload);
+  profileAvatar.post('/', ...writeGuard, parseAvatarMultipart, handleUpload);
   profileAvatar.delete('/', async (req, res) => {
     res.status(200).json({ code: '1000', message: 'OK', data: await service.removeOwn(req.auth) });
   });
 
   const userAvatar = Router();
   userAvatar.use(authenticate);
-  userAvatar.get('/:id/avatar', ...guard, async (req, res) => {
+  userAvatar.get('/:id/avatar', ...readGuard, async (req, res) => {
     sendBinaryImage(res, await run(req, () => service.streamUser(req.auth, req.params.id)));
   });
 

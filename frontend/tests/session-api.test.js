@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { allowedActions, applyRefreshedTokens, applySessionUserUpdate, classifyRefreshError, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isValidClientPassword, nextRefreshRetryMs, resolveLogoutNotice, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
+import { allowedActions, applyRefreshedTokens, applySessionUserUpdate, canAccessAnalytics, canAccessEmr, canAccessQueue, canActAsTreatingDoctor, classifyRefreshError, createSession, hasAllAllowedActions, hasAllowedAction, isSessionActive, isStaffPathCompatible, isValidClientPassword, nextRefreshRetryMs, resolveLogoutNotice, sessionHome, shouldSignOutSession } from '../src/features/auth/session.js'
 import { createSessionRefresher, restoreWebSession } from '../src/features/auth/web-session-refresh.js'
 import { businessPath } from '../src/shared/api/business-path.js'
 import { ApiError, performRequest } from '../src/shared/api/request.js'
@@ -184,6 +184,57 @@ test('sessionHome routes staff to an authorized landing page based on allowed_ac
   assert.equal(sessionHome({ staff_id: '1', role_name: 'bac_si', allowed_actions: ['accounts.read', 'patients.read'] }), '/patients')
   assert.equal(sessionHome({ staff_id: '1', role_name: 'dieu_duong', allowed_actions: ['accounts.read', 'patients.read'] }), '/patients')
   assert.equal(sessionHome({ staff_id: '1', allowed_actions: [] }), '/profile')
+})
+
+test('Bug #10 & #22: custom staff roles are denied treating-doctor/EMR/analytics gates and Admin /medical-records routes require accounts.write', () => {
+  const customClinical = {
+    staff_id: '42',
+    role_name: 'tro_ly_kham',
+    allowed_actions: ['patients.read', 'patients.write', 'records.read', 'records.write', 'facilities.read', 'catalogs.read'],
+  }
+  assert.equal(canActAsTreatingDoctor(customClinical), false)
+  assert.equal(canAccessEmr(customClinical), false)
+  assert.equal(canAccessAnalytics(customClinical), false)
+  assert.equal(canAccessQueue(customClinical), true)
+  assert.equal(isStaffPathCompatible(customClinical, '/emr'), false)
+  assert.equal(isStaffPathCompatible(customClinical, '/analytics'), false)
+  assert.equal(isStaffPathCompatible(customClinical, '/patients'), true)
+  assert.equal(isStaffPathCompatible(customClinical, '/consultations/queue'), true)
+  assert.equal(sessionHome(customClinical), '/patients')
+  assert.equal(sessionHome({ staff_id: '42', role_name: 'tro_ly_kham', allowed_actions: ['patients.write', 'records.write'] }), '/consultations/queue')
+  assert.equal(sessionHome({ staff_id: '42', role_name: 'tro_ly_kham', allowed_actions: ['facilities.read'] }), '/facilities')
+  assert.equal(sessionHome({ staff_id: '42', role_name: 'tro_ly_kham', allowed_actions: ['accounts.read'] }), '/admin')
+  assert.equal(sessionHome({ staff_id: '42', role_name: 'tro_ly_kham', allowed_actions: [] }), '/profile')
+
+  const doctor = {
+    staff_id: '7',
+    role_name: 'bac_si',
+    allowed_actions: ['patients.read', 'patients.write', 'records.read', 'records.write'],
+  }
+  assert.equal(canActAsTreatingDoctor(doctor), true)
+  assert.equal(canAccessEmr(doctor), true)
+  assert.equal(canAccessAnalytics(doctor), true)
+  assert.equal(canAccessQueue(doctor), true)
+
+  const adminWrite = {
+    staff_id: '1',
+    role_name: 'admin',
+    allowed_actions: ['accounts.write'],
+  }
+  assert.equal(canActAsTreatingDoctor(adminWrite), false)
+  assert.equal(canAccessEmr(adminWrite), false)
+  assert.equal(canAccessAnalytics(adminWrite), false)
+  assert.equal(isStaffPathCompatible(adminWrite, '/medical-records'), true)
+  assert.equal(isStaffPathCompatible(adminWrite, '/medical-records/55'), true)
+  assert.equal(sessionHome(adminWrite), '/medical-records')
+
+  const adminReadOnlyRecords = {
+    staff_id: '1',
+    role_name: 'admin',
+    allowed_actions: ['records.read'],
+  }
+  assert.equal(isStaffPathCompatible(adminReadOnlyRecords, '/medical-records'), false)
+  assert.equal(sessionHome(adminReadOnlyRecords), '/profile')
 })
 
 

@@ -6,9 +6,9 @@ Quyết định mới nhất của owner (08/12 & 14/12/2026): bản DB riêng �
 
 Baseline **62 bảng / 671 cột** (cập nhật 16/12/2026 từ metadata `READ ONLY` DB chung; trước đó 62/663 ngày 14/12 và 46/527 ngày 08/12) và 6 view (`v_chukytheodoiuas7`, `v_phiendangnhap_hieu_luc`, `v_hosobenhan_hieu_luc`, `v_doi_chieu_phan_loai`, `v_thietbinhanthongbao_hieu_luc`, `v_chidinhcanlamsang_tong_quan`). Bản riêng đã gỡ; quyền SQL nhóm khác và mapping tenant chưa được xác minh; ownership/doctor/branch không đồng nghĩa group isolation. [Ranh giới DB](../database-boundaries.md) giữ inventory và câu hỏi cho manager.
 
-## Giới hạn đọc nhân viên — owner, 26/12/2026
+## Giới hạn đọc/ghi nhân viên cùng chi nhánh — owner, 26/12/2026 & 27/12/2026
 
-Admin chỉ xem tài khoản nhân viên thuộc chi nhánh của mình. Backend bỏ ngoại lệ đọc toàn chi nhánh theo tên vai trò `admin` cho `/admin/accounts`, danh sách/tổng số/chi tiết `/admin/users` và scope tài khoản của quản lý phiên. Chi nhánh suy từ `nhanvien` theo danh tính đã xác thực; ID ngoài phạm vi trả 404. Phạm vi bệnh nhân và chính sách ghi tài khoản không đổi trong lần sửa này.
+Admin chỉ xem và quản lý tài khoản nhân viên thuộc chi nhánh của mình. Backend bỏ ngoại lệ toàn chi nhánh theo tên vai trò `admin` cho cả đọc (`/admin/accounts`, danh sách/tổng số/chi tiết `/admin/users`, scope tài khoản quản lý phiên) lẫn mọi ghi nhân viên (`createStaff`, `assignStaff`, `updateAccount`, `deleteAccount`). Chi nhánh suy từ `nhanvien` theo danh tính đã xác thực; `branch_id` khác chi nhánh bị `403/3101`, ID nhân viên ngoài phạm vi trả `404` (`3007`/`9992`). `assignStaff` cấm chuyển chi nhánh và chỉ cập nhật `ma_khoa_phong`, `ma_phong_kham` kèm `AND ma_chi_nhanh = $4`. Tài khoản chỉ là bệnh nhân giữ nguyên phạm vi quản lý hiện hành.
 
 ## Contract đang dùng
 

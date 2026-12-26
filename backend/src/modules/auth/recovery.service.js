@@ -29,10 +29,8 @@ function createRecoveryService({ pool, smsSender = null, otpGenerator = defaultO
 
   async function resolveUsername(db, { username, phone }) {
     if (username) return username;
-    const [direct, byPhone] = await Promise.all([
-      repository.findActiveByExactUsername(db, phone),
-      repository.findActiveUsernamesByPhone(db, phone),
-    ]);
+    const direct = await repository.findActiveByExactUsername(db, phone);
+    const byPhone = await repository.findActiveUsernamesByPhone(db, phone);
     const candidates = new Map();
     for (const row of byPhone) {
       if (row && row.username) candidates.set(String(row.account_id || row.username), row.username);
@@ -41,7 +39,7 @@ function createRecoveryService({ pool, smsSender = null, otpGenerator = defaultO
       candidates.set(String(direct.account_id || direct.username), direct.username);
     }
     const unique = Array.from(candidates.values());
-    if (unique.length === 0) return phone;
+    if (unique.length === 0) return null;
     if (unique.length === 1) return unique[0];
     throw new HttpError(400, '2003', 'Multiple accounts use this phone number; specify username');
   }
@@ -59,6 +57,7 @@ function createRecoveryService({ pool, smsSender = null, otpGenerator = defaultO
       return withTransaction(pool, async (client) => {
         const channel = smsSender.channel || 'SMS';
         const username = await resolveUsername(client, identity);
+        if (!username) return { sent: true, channel, expires_in: 300 };
         const created = await repository.createRecoveryCode(client, { username, hash, ip: clientIp });
         if (created.ket_qua === 'KHONG_TIM_THAY') return { sent: true, channel, expires_in: 300 };
         if (created.ket_qua === 'CHO_GUI_LAI') throw new HttpError(429, '3101', 'Please wait before requesting a new verification code');
@@ -80,6 +79,7 @@ function createRecoveryService({ pool, smsSender = null, otpGenerator = defaultO
       requireDb();
       const { phone, username, otp } = verifyOtpInput(body);
       const target = await resolveUsername(pool, { phone, username });
+      if (!target) mapVerifyStatus('KHONG_HOP_LE');
       const status = await repository.checkRecoveryCode({ username: target, hash: sha256(otp) });
       mapVerifyStatus(status);
       return { valid: true };
@@ -89,6 +89,7 @@ function createRecoveryService({ pool, smsSender = null, otpGenerator = defaultO
       requireDb();
       const { phone, username, otp, newPassword } = resetPasswordInput(body);
       const target = await resolveUsername(pool, { phone, username });
+      if (!target) mapVerifyStatus('KHONG_HOP_LE');
       const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
       const status = await repository.resetPassword({ username: target, hash: sha256(otp), passwordHash });
       mapVerifyStatus(status);

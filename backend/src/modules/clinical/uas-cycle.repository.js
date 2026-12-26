@@ -17,7 +17,6 @@ async function findOverlappingCycles(client, patientId, startDate, endDate) {
         c.trang_thai_chu_ky
       FROM public.chukytheodoiuas7 c
       WHERE c.ma_benh_nhan = $1
-        AND c.trang_thai_chu_ky = 'DANG_THEO_DOI'
         AND c.ngay_bat_dau <= $3::date
         AND c.ngay_ket_thuc >= $2::date
       ORDER BY c.ma_chu_ky ASC`,
@@ -57,7 +56,8 @@ async function findCycleBoundRecord(client, cycleId, patientId) {
   const { rows } = await client.query(
     `SELECT ma_ho_so_man::text AS record_id
       FROM public.nhatkyuashangngay
-      WHERE ma_chu_ky = $1 AND ma_benh_nhan = $2
+      WHERE ma_chu_ky = $1 AND ma_benh_nhan = $2 AND ma_ho_so_man IS NOT NULL
+      ORDER BY ma_nhat_ky_uas ASC
       LIMIT 1`,
     [cycleId, patientId],
   );

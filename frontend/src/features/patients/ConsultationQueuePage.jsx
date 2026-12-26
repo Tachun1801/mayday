@@ -9,7 +9,7 @@ import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { ReadbackPanel } from '../../shared/ui/ReadbackPanel.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
-import { hasAllAllowedActions, isAdminRole, isDoctorRole, isNurseRole, isOwnPatientRecord } from '../auth/session.js'
+import { canAccessEmr, canActAsTreatingDoctor, hasAllAllowedActions, isAdminRole, isDoctorRole, isNurseRole, isOwnPatientRecord } from '../auth/session.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
 
 const QUEUE_PAGE_SIZE = 20
@@ -205,7 +205,7 @@ export function ConsultationQueuePage() {
     <div className="page-header-row">
       <h1>{nurseRole ? 'Hàng đợi bệnh nhân chờ khám' : 'Hàng đợi bệnh nhân chờ tiếp nhận'}</h1>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-        {!nurseRole && <Link className="button-link" to="/emr">Mở Bàn khám EMR</Link>}
+        {canAccessEmr(user) && <Link className="button-link" to="/emr">Mở Bàn khám EMR</Link>}
         <button type="button" className="secondary" disabled={state.loading} onClick={() => state.refetch().catch(() => {})}>
           {state.loading ? 'Đang tải…' : 'Làm mới hàng đợi'}
         </button>
@@ -262,7 +262,7 @@ export function ConsultationQueuePage() {
                       <td className="tabular-nums">{item.submitted_at ? showValue(item.submitted_at) : 'Tự khai (chưa có tệp/phiếu)'}</td>
                       <td>{showValue(item.status)}</td>
                       <td>
-                        {nurseRole ? (
+                        {!canActAsTreatingDoctor(user) ? (
                           <span style={{ color: 'var(--dm-text-muted)', fontSize: '0.86rem' }}>Chờ bác sĩ tiếp nhận</span>
                         ) : isOwnPatientRecord(item, user) ? (
                           <span style={{ color: 'var(--dm-text-muted)', fontSize: '0.86rem' }}>Hồ sơ của chính bạn (không tự nhận ca)</span>

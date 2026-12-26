@@ -7,6 +7,8 @@ import { useSession } from '../auth/context.js'
 import { analyzeAttachmentAi, revokeTrackedObjectUrls } from './media-gallery-urls.js'
 import { classifySharpnessScore } from './image-quality.js'
 
+const PREVIEWABLE_IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'webp']
+
 const CATEGORY_FILTERS = [
   ['ALL', 'Tất cả'],
   ['TON_THUONG', 'Ảnh tổn thương'],
@@ -28,6 +30,9 @@ export function MediaGalleryView({
   items = [],
   attachmentsPath,
   initialCompareIds = [],
+  initialLightboxItem = null,
+  initialThumbUrls = {},
+  initialThumbErrors = {},
   canAnalyzeAi = true,
   showUploaderRoleBadge = true,
   writable = false,
@@ -35,12 +40,12 @@ export function MediaGalleryView({
 }) {
   const { session, signOut } = useSession()
   const [categoryFilter, setCategoryFilter] = useState('ALL')
-  const [thumbUrls, setThumbUrls] = useState({})
+  const [thumbUrls, setThumbUrls] = useState(() => initialThumbUrls)
   const [loadingIds, setLoadingIds] = useState({})
-  const [thumbErrors, setThumbErrors] = useState({})
+  const [thumbErrors, setThumbErrors] = useState(() => initialThumbErrors)
   const [batchLoading, setBatchLoading] = useState(false)
   const [compareIds, setCompareIds] = useState(() => initialCompareIds.slice(0, 2).map(String))
-  const [lightboxItem, setLightboxItem] = useState(null)
+  const [lightboxItem, setLightboxItem] = useState(() => initialLightboxItem)
   const [itchById, setItchById] = useState({})
   const [aiStateById, setAiStateById] = useState({})
 
@@ -75,10 +80,11 @@ export function MediaGalleryView({
   const safeItems = Array.isArray(items) ? items : []
   if (safeItems.length === 0) return null
 
-  async function loadThumb(item) {
+  async function loadThumb(item, { force = false } = {}) {
     const key = String(item.id)
-    if (thumbUrls[key] || loadingIds[key] || !session?.token) return
-    if (!['jpg', 'jpeg', 'png', 'webp'].includes(String(item.dinh_dang_tep || '').toLowerCase())) return
+    if (loadingIds[key] || !session?.token) return
+    if (!force && (thumbUrls[key] || thumbErrors[key])) return
+    if (!PREVIEWABLE_IMAGE_FORMATS.includes(String(item.dinh_dang_tep || '').toLowerCase())) return
     const controller = new AbortController()
     controllersRef.current.set(key, controller)
     setThumbErrors((prev) => ({ ...prev, [key]: '' }))
@@ -245,7 +251,7 @@ export function MediaGalleryView({
                 {cUrl ? (
                   <img className="private-image" src={cUrl} alt={`Đối chiếu ${cItem.ten_tep_goc}`} style={{ maxHeight: '260px', objectFit: 'contain' }} />
                 ) : (
-                  <button type="button" className="secondary" onClick={() => loadThumb(cItem)}>
+                  <button type="button" className="secondary" onClick={() => loadThumb(cItem, { force: true })}>
                     Tải ảnh #{cItem.id} để đối chiếu
                   </button>
                 )}
@@ -301,7 +307,7 @@ export function MediaGalleryView({
                   className="secondary"
                   style={{ height: '110px', justifyContent: 'center' }}
                   disabled={Boolean(loadingIds[key])}
-                  onClick={() => loadThumb(item)}
+                  onClick={() => loadThumb(item, { force: true })}
                 >
                   {loadingIds[key] ? 'Đang tải ảnh…' : 'Xem thu nhỏ bảo mật'}
                 </button>
@@ -401,29 +407,47 @@ export function MediaGalleryView({
         })}
       </div>
 
-      {lightboxItem && (
-        <div
-          className="dm-modal-backdrop"
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setLightboxItem(null) }}
-        >
-          <div className="dm-modal-card" role="dialog" aria-modal="true" aria-label={`Xem phóng to ${lightboxItem.ten_tep_goc}`}>
-            <div className="dm-modal-header">
-              <strong>#{lightboxItem.id} · {lightboxItem.ten_tep_goc}</strong>
-              <button type="button" className="secondary" onClick={() => setLightboxItem(null)}>Đóng</button>
+      {lightboxItem && (() => {
+        const lbKey = String(lightboxItem.id)
+        const lbFmt = String(lightboxItem.dinh_dang_tep || '').toLowerCase()
+        const isPreviewable = PREVIEWABLE_IMAGE_FORMATS.includes(lbFmt)
+        return (
+          <div
+            className="dm-modal-backdrop"
+            onMouseDown={(e) => { if (e.target === e.currentTarget) setLightboxItem(null) }}
+          >
+            <div className="dm-modal-card" role="dialog" aria-modal="true" aria-label={`Xem phóng to ${lightboxItem.ten_tep_goc}`}>
+              <div className="dm-modal-header">
+                <strong>#{lightboxItem.id} · {lightboxItem.ten_tep_goc}</strong>
+                <button type="button" className="secondary" onClick={() => setLightboxItem(null)}>Đóng</button>
+              </div>
+              {lightboxItem.mo_ta_tep && <p style={{ marginTop: 0 }}>{lightboxItem.mo_ta_tep}</p>}
+              {thumbUrls[lbKey] ? (
+                <img
+                  src={thumbUrls[lbKey]}
+                  alt={lightboxItem.ten_tep_goc}
+                  style={{ width: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: '8px' }}
+                />
+              ) : !isPreviewable ? (
+                <p role="status">Định dạng tệp này không hỗ trợ xem phóng to trực tiếp.</p>
+              ) : thumbErrors[lbKey] ? (
+                <div role="alert" className="error">
+                  <p>{thumbErrors[lbKey]}</p>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => loadThumb(lightboxItem, { force: true })}
+                  >
+                    Thử tải lại
+                  </button>
+                </div>
+              ) : (
+                <p role="status">Đang tải ảnh gốc bảo mật…</p>
+              )}
             </div>
-            {lightboxItem.mo_ta_tep && <p style={{ marginTop: 0 }}>{lightboxItem.mo_ta_tep}</p>}
-            {thumbUrls[String(lightboxItem.id)] ? (
-              <img
-                src={thumbUrls[String(lightboxItem.id)]}
-                alt={lightboxItem.ten_tep_goc}
-                style={{ width: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: '8px' }}
-              />
-            ) : (
-              <p role="status">Đang tải ảnh gốc bảo mật…</p>
-            )}
           </div>
-        </div>
-      )}
+        )
+      })()}
     </div>
   )
 }

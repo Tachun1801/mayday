@@ -118,6 +118,7 @@ test('NotificationsPage renders contextual action links by role, prominent stop_
       user: {
         account_id: '1',
         staff_id: '7',
+        role_name: 'bac_si',
         full_name: 'BS. Minh',
         allowed_actions: ['records.read'],
       },
@@ -148,6 +149,52 @@ test('NotificationsPage renders contextual action links by role, prominent stop_
   )
   assert.match(nurseNotifHtml, /href="\/medical-records\/21"/)
   assert.doesNotMatch(nurseNotifHtml, /href="\/emr\/21"/)
+
+  // Custom staff role with records.read must NOT get /emr links
+  const customNotifHtml = render(
+    'NotificationsPage',
+    {
+      initialData: { items: sampleItems.slice(0, 1), total: 1, unread_count: 1 },
+    },
+    {
+      id: 'sess-custom',
+      token: 'synthetic',
+      expiresAt: Date.now() + 900000,
+      user: {
+        account_id: '3',
+        staff_id: '9',
+        role_name: 'tro_ly_kham',
+        full_name: 'Trợ lý khám',
+        allowed_actions: ['records.read'],
+      },
+    },
+    ['/notifications'],
+  )
+  assert.match(customNotifHtml, /href="\/medical-records\/21"/)
+  assert.doesNotMatch(customNotifHtml, /href="\/emr\/21"/)
+
+  // Admin with records.read must NOT get clinical record or EMR links (Policy A2)
+  const adminNotifHtml = render(
+    'NotificationsPage',
+    {
+      initialData: { items: sampleItems.slice(0, 1), total: 1, unread_count: 1 },
+    },
+    {
+      id: 'sess-admin',
+      token: 'synthetic',
+      expiresAt: Date.now() + 900000,
+      user: {
+        account_id: '4',
+        staff_id: '1',
+        role_name: 'admin',
+        full_name: 'Quản trị viên',
+        allowed_actions: ['records.read'],
+      },
+    },
+    ['/notifications'],
+  )
+  assert.doesNotMatch(adminNotifHtml, /href="\/emr\/21"/)
+  assert.doesNotMatch(adminNotifHtml, /href="\/medical-records\/21"/)
 })
 
 test('RoleSessionPolicyForm renders TTL inputs with safety guard', () => {
@@ -330,4 +377,55 @@ test('PatientCarePrintSheet renders demographics, active prescription items with
     patientSession,
   )
   assert.match(recordContentHtml, /In phiếu hướng dẫn điều trị/i)
+})
+
+test('OwnSessionsPanel renders session IP from backend last_ip field (and keeps ip_address fallback)', () => {
+  assert.equal(typeof ui.OwnSessionsPanel, 'function')
+
+  const session = {
+    id: 'sess-101',
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: {
+      account_id: '8',
+      patient_id: '11',
+      full_name: 'Nguyễn Thị Hoa',
+    },
+  }
+
+  const html = render(
+    'OwnSessionsPanel',
+    {
+      initialData: {
+        items: [
+          {
+            session_id: '101',
+            device_name: 'Chrome on Windows',
+            last_ip: '203.0.113.5',
+            created_at: '2026-12-20T08:00:00Z',
+            is_current: true,
+          },
+          {
+            session_id: '102',
+            device_name: 'Safari on iOS',
+            ip_address: '198.51.100.9',
+            created_at: '2026-12-19T08:00:00Z',
+            is_current: false,
+          },
+          {
+            session_id: '103',
+            device_name: 'Edge on Windows',
+            last_ip: null,
+            created_at: '2026-12-18T08:00:00Z',
+            is_current: false,
+          },
+        ],
+      },
+    },
+    session,
+  )
+
+  assert.match(html, /IP: 203\.0\.113\.5/)
+  assert.match(html, /IP: 198\.51\.100\.9/)
+  assert.doesNotMatch(html, /Mã phiên: #103[^<]*IP:/)
 })

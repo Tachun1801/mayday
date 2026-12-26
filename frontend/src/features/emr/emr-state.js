@@ -169,10 +169,21 @@ export function hydrateEmrDraft(snapshot, requestedVisitId = null) {
   const formRows = Array.isArray(snapshot?.forms?.items)
     ? snapshot.forms.items
     : (Array.isArray(snapshot?.form_answers) ? snapshot.form_answers : [])
-  const matchedForm = formRows.find((f) => visitId && String(f.visit_id) === visitId && f.status === 'DANG_TRA_LOI')
-    || formRows.find((f) => f.status === 'DANG_TRA_LOI')
-    || formRows[0]
-    || null
+  const benhAnForms = formRows.filter((f) => f && (f.type || f.loai_mau) === 'BENH_AN')
+  const matchedForm = visitId
+    ? (benhAnForms.find((f) => f.visit_id != null && String(f.visit_id) === visitId && f.status === 'DANG_TRA_LOI')
+      || benhAnForms.find((f) => f.visit_id != null && String(f.visit_id) === visitId)
+      || null)
+    : null
+  const activeTemplateId = matchedForm?.template_id
+    ? String(matchedForm.template_id)
+    : (selectedVisit?.ma_mau
+      ? String(selectedVisit.ma_mau)
+      : (rec.ma_mau_ban_dau
+        ? String(rec.ma_mau_ban_dau)
+        : (snapshot?.active_template_structure?.ma_mau
+          ? String(snapshot.active_template_structure.ma_mau)
+          : null)))
 
   const core = {
     visitId,
@@ -263,9 +274,7 @@ export function hydrateEmrDraft(snapshot, requestedVisitId = null) {
     },
     formAnswers: {
       form_id: matchedForm?.form_id ? String(matchedForm.form_id) : null,
-      template_id: matchedForm?.template_id
-        ? String(matchedForm.template_id)
-        : (selectedVisit?.ma_mau ? String(selectedVisit.ma_mau) : (rec.ma_mau_ban_dau ? String(rec.ma_mau_ban_dau) : null)),
+      template_id: activeTemplateId,
       status: matchedForm?.status || 'DANG_TRA_LOI',
       answers: matchedForm?.answers && typeof matchedForm.answers === 'object' ? deepClone(matchedForm.answers) : {},
     },
@@ -953,8 +962,8 @@ export function buildWorkspacePatchPayload(
       payload.visit
       || payload.vitals
       || payload.lesion_details
-      || payload.uas_assessment
-      || payload.proms
+      || Object.hasOwn(payload, 'uas_assessment')
+      || Object.hasOwn(payload, 'proms')
       || payload.provocation_test
       || payload.lab_result
       || payload.form_answers
@@ -1308,6 +1317,16 @@ export function removeSessionDraft(accountId, recordId, explicitStorage = null) 
 export function mergeRestoredSessionDraft(freshHydrated, cachedDraft) {
   if (!freshHydrated) return null
   if (!cachedDraft || typeof cachedDraft !== 'object') return freshHydrated
+  const sameVisit = String(cachedDraft.visitId || '') === String(freshHydrated.visitId || '')
+  const sameFormId = !cachedDraft.formAnswers?.form_id
+    || String(cachedDraft.formAnswers.form_id) === String(freshHydrated.formAnswers?.form_id || '')
+  const canRestoreFormAnswers = Boolean(
+    sameVisit
+    && sameFormId
+    && freshHydrated.formAnswers?.status === 'DANG_TRA_LOI'
+    && cachedDraft.formAnswers?.answers
+    && typeof cachedDraft.formAnswers.answers === 'object',
+  )
   return {
     ...freshHydrated,
     patient: cachedDraft.patient ? { ...freshHydrated.patient, person: { ...freshHydrated.patient?.person, ...cachedDraft.patient.person }, patient: { ...freshHydrated.patient?.patient, ...cachedDraft.patient.patient } } : freshHydrated.patient,
@@ -1334,9 +1353,9 @@ export function mergeRestoredSessionDraft(freshHydrated, cachedDraft) {
       existed: freshHydrated.labResult?.existed,
       readonlyComputed: freshHydrated.labResult?.readonlyComputed,
     } : freshHydrated.labResult,
-    formAnswers: cachedDraft.formAnswers ? {
+    formAnswers: canRestoreFormAnswers ? {
       ...freshHydrated.formAnswers,
-      answers: { ...(freshHydrated.formAnswers?.answers || {}), ...(cachedDraft.formAnswers?.answers || {}) },
+      answers: { ...(freshHydrated.formAnswers?.answers || {}), ...cachedDraft.formAnswers.answers },
     } : freshHydrated.formAnswers,
     baseline: freshHydrated.baseline,
   }

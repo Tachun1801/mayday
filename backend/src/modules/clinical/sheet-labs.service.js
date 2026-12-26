@@ -27,6 +27,12 @@ function createSheetLabService(pool) {
     if (!record) throw new HttpError(404, '4001', 'Medical record not found');
     const mine = await repository.isAssignedDoctor(client, existing.record_id, staffId);
     if (!mine) throw new HttpError(403, '3105', 'Doctor not assigned to this record');
+    if (String(existing.doctor_id) !== staffId) {
+      throw new HttpError(403, '3105', 'Doctor not assigned to this lab request');
+    }
+    if (!existing.visit_id || !await repository.doctorVisitFor(client, existing.record_id, staffId, existing.visit_id)) {
+      throw new HttpError(403, '3105', 'Doctor not assigned to this lab request');
+    }
     if (!['draft', 'in_progress'].includes(record.status)) {
       throw new HttpError(409, record.status === 'completed' ? '4003' : '4009', 'Medical record is not writable');
     }
@@ -141,6 +147,9 @@ function createSheetLabService(pool) {
           const existing = await requireAssignedRequest(client, rawId, staffId);
           const resultRow = await repository.findLabResultForRecord(client, resultId, existing.record_id);
           if (!resultRow) throw new HttpError(400, '2003', 'Lab result does not belong to this medical record');
+          if (String(resultRow.visit_id) !== String(existing.visit_id)) {
+            throw new HttpError(400, '2003', 'Lab result does not belong to this lab request visit');
+          }
           const linked = await repository.linkLabResult(client, { labRequestId: existing.id, resultId, codes });
           if (linked > 0) {
             await publishPatientNotificationSafely(client, {

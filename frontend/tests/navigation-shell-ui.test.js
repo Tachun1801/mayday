@@ -56,6 +56,7 @@ test('Workspace renders Bàn khám EMR link, Ctrl+K quick search, live counter b
     expiresAt: Date.now() + 900000,
     user: {
       staff_id: '7',
+      role_name: 'bac_si',
       full_name: 'BS. Nguyễn Văn Minh',
       allowed_actions: ['patients.read', 'patients.write', 'records.read', 'records.write'],
     },
@@ -108,6 +109,7 @@ test('QuickSearchModal renders accessible dialog, scoped patient/record links an
     expiresAt: Date.now() + 900000,
     user: {
       staff_id: '7',
+      role_name: 'bac_si',
       full_name: 'BS. Minh',
       allowed_actions: ['patients.read', 'patients.write', 'records.read', 'records.write'],
     },
@@ -357,4 +359,76 @@ test('S3 runtime SSR: DataTable emptyMessage, UasCycleCreateForm disable, AdminP
   assert.match(loginHtml, /<label for="password">Mật khẩu[^<]*<span[^>]*>\*<\/span><\/label><div class="password-input-wrap">/)
   const signupHtml = render('SignupPage', {}, null)
   assert.match(signupHtml, /<label for="signup-password">[^<]*<span[^>]*>\*<\/span><\/label><div class="password-input-wrap">/)
+})
+
+test('Bug #10 & #22: Workspace hides /emr and /analytics for custom staff roles and gates Admin Hủy hồ sơ nhầm link on accounts.write', () => {
+  const customRoleSession = {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: {
+      staff_id: '42',
+      role_name: 'tro_ly_kham',
+      full_name: 'Trợ lý Khám',
+      allowed_actions: ['patients.read', 'patients.write', 'records.read', 'records.write', 'facilities.read'],
+    },
+  }
+  const customNavHtml = render('Workspace', {}, customRoleSession)
+  assert.doesNotMatch(customNavHtml, /href="\/emr"/)
+  assert.doesNotMatch(customNavHtml, /href="\/analytics"/)
+  assert.match(customNavHtml, /href="\/patients"/)
+  assert.match(customNavHtml, /href="\/consultations\/queue"/)
+
+  // Custom role is blocked on treating-doctor pages and analytics
+  assert.match(render('EmrWorkstationPage', {}, customRoleSession), /role="alert"/)
+  assert.match(render('NewIntakePage', {}, customRoleSession), /role="alert"/)
+  assert.match(render('FirstContactPage', {}, customRoleSession), /role="alert"/)
+  assert.match(render('AnalyticsPage', {}, customRoleSession), /role="alert"/)
+
+  // Admin with accounts.write (even without records.read) sees "Hủy hồ sơ nhầm" -> /medical-records
+  const adminWithCancel = {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: {
+      staff_id: '1',
+      role_name: 'admin',
+      full_name: 'Quản trị viên',
+      allowed_actions: ['accounts.read', 'accounts.write'],
+    },
+  }
+  const adminCancelNav = render('Workspace', {}, adminWithCancel)
+  assert.match(adminCancelNav, /href="\/medical-records"[^>]*>[\s\S]*?Hủy hồ sơ nhầm/)
+  assert.doesNotMatch(adminCancelNav, /href="\/emr"/)
+
+  // Admin with records.read but WITHOUT accounts.write does NOT see /medical-records
+  const adminNoCancel = {
+    token: 'synthetic',
+    expiresAt: Date.now() + 900000,
+    user: {
+      staff_id: '1',
+      role_name: 'admin',
+      full_name: 'Quản trị viên chỉ đọc',
+      allowed_actions: ['accounts.read', 'records.read'],
+    },
+  }
+  assert.doesNotMatch(render('Workspace', {}, adminNoCancel), /href="\/medical-records"/)
+
+  // Admin blocked EMR notice references Hủy hồ sơ nhầm by ID
+  const adminEmrHtml = render('EmrWorkstationPage', {}, adminWithCancel)
+  assert.match(adminEmrHtml, /hủy hồ sơ tạo nhầm theo mã hồ sơ tại mục Hủy hồ sơ nhầm/)
+})
+
+test('Final polish: PatientsPage restricts canEditPatient to isDoctorRole and MediaPanel gates canAnalyzeAi on doctor write rights', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const patientsSrc = await readFile(new URL('../src/features/patients/PatientsPage.jsx', import.meta.url), 'utf8')
+  assert.match(patientsSrc, /const canEditPatient = Boolean\(user\?\.staff_id && isDoctorRole\(user\) && hasAllowedAction\(user, 'patients\.write'\)\)/)
+
+  const recordsSrc = await readFile(new URL('../src/features/medical-records/RecordsPage.jsx', import.meta.url), 'utf8')
+  assert.match(recordsSrc, /<MediaPanel[^>]*canAnalyzeAi=\{canDoctorWrite\}/)
+
+  const emrSrc = await readFile(new URL('../src/features/emr/EmrWorkstationPage.jsx', import.meta.url), 'utf8')
+  assert.match(emrSrc, /<MediaPanel[\s\S]*?canAnalyzeAi=\{canRecordsWrite\}/)
+
+  const historySrc = await readFile(new URL('../src/features/medical-records/ClinicalHistory.jsx', import.meta.url), 'utf8')
+  assert.match(historySrc, /if \(!canAccessEmr\(session\?\.user\)\)/)
+  assert.doesNotMatch(historySrc, /isAdminRole|isNurseRole/)
 })

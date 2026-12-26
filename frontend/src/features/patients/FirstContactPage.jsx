@@ -6,7 +6,7 @@ import { MutationStatus } from '../../shared/ui/MutationStatus.jsx'
 import { useMutation } from '../../shared/use-mutation.js'
 import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { useSession } from '../auth/context.js'
-import { hasAllAllowedActions, isAdminRole, isDoctorRole, isNurseRole } from '../auth/session.js'
+import { canActAsTreatingDoctor, hasAllowedAction, isDoctorRole } from '../auth/session.js'
 import { todayInVietnam } from '../patient-portal/portal.js'
 
 export function FirstContactPage() {
@@ -14,8 +14,7 @@ export function FirstContactPage() {
   const [version, setVersion] = useState(0)
   const recovery = useMutationRecovery('first-contact')
   const user = session?.user
-  const lacksExplicitAction = Array.isArray(user?.allowed_actions) && !hasAllAllowedActions(user, ['patients.write', 'records.write'])
-  if (isAdminRole(user) || isNurseRole(user) || lacksExplicitAction) {
+  if (!canActAsTreatingDoctor(user) || !hasAllowedAction(user, 'patients.write')) {
     return (
       <section>
         <Link className="page-back-link" to="/patients">← Danh sách bệnh nhân</Link>

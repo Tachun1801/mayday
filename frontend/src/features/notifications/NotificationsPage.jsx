@@ -6,7 +6,7 @@ import { dispatchCountersRefresh } from '../../shared/use-workspace-counters.js'
 import { Pagination, ResourceState } from '../../shared/ui/DataView.jsx'
 import { showValue } from '../../shared/ui/format-value.js'
 import { useSession } from '../auth/context.js'
-import { hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
+import { canAccessEmr, hasAllowedAction, isAdminRole } from '../auth/session.js'
 import { NOTIFICATION_TYPES, nextPageAfterNotificationAction, notificationTypeLabel, notificationsPath } from './notifications.js'
 
 function resolveNotificationAction(item, { isPatientView, user }) {
@@ -30,8 +30,8 @@ function resolveNotificationAction(item, { isPatientView, user }) {
     return null
   }
 
-  if (recordId && hasAllowedAction(user, 'records.read')) {
-    const useEmr = Boolean(user?.staff_id && !isAdminRole(user) && !isNurseRole(user))
+  if (recordId && !isAdminRole(user) && hasAllowedAction(user, 'records.read')) {
+    const useEmr = canAccessEmr(user)
     return {
       to: useEmr ? `/emr/${encodeURIComponent(recordId)}` : `/medical-records/${encodeURIComponent(recordId)}`,
       label: useEmr ? `Mở bàn khám EMR #${recordId} →` : `Xem hồ sơ #${recordId} →`,

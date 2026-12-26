@@ -233,6 +233,14 @@ function createFormsRepository(pool) {
       return rows[0] || null;
     },
 
+    async listTemplateQuestionParents(client, templateId) {
+      const { rows } = await client.query(
+        'SELECT ma_cau_hoi::text AS id, ma_cau_hoi_cha::text AS parent_id FROM public.cauhoi WHERE ma_mau = $1',
+        [templateId],
+      );
+      return rows;
+    },
+
     async updateQuestion(client, id, changes) {
       const cols = {
         content: 'noi_dung',
@@ -353,7 +361,18 @@ function createFormsRepository(pool) {
       return rows[0] || null;
     },
 
-    async findDraftFormForTemplate(client, recordId, templateId, visitId = null) {
+    async findDraftFormForTemplate(client, recordId, templateId, visitId = null, { matchNullVisit = false } = {}) {
+      if (matchNullVisit && visitId == null) {
+        const { rows } = await client.query(
+          `SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, ma_phien_kham::text AS visit_id, trang_thai AS status
+           FROM public.phieutraloi
+           WHERE ma_ho_so = $1 AND ma_mau = $2 AND trang_thai = 'DANG_TRA_LOI'
+             AND ma_phien_kham IS NULL
+           ORDER BY ma_phieu DESC LIMIT 1 FOR UPDATE`,
+          [recordId, templateId],
+        );
+        return rows[0] || null;
+      }
       const { rows } = await client.query(
         `SELECT ma_phieu::text AS id, ma_mau::text AS template_id, loai_mau AS type, ma_phien_kham::text AS visit_id, trang_thai AS status
          FROM public.phieutraloi

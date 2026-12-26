@@ -258,6 +258,16 @@ test('POST /:id/confirm-classification and GET /:id/classifications enforce assi
   assert.equal(list.status, 200);
   assert.equal(list.body.data.items.length, 1);
   assert.equal(list.body.data.items[0].ket_qua_goi_y, 'MAN');
+
+  // Owning patient can read classifications; unassigned doctor (doc2) gets 403/3105 on both classifications and answers
+  const listPatient = await call('GET', '/api/v1/medical_records/55/classifications', undefined, 'patient');
+  assert.equal(listPatient.status, 200);
+  const listUnassigned = await call('GET', '/api/v1/medical_records/55/classifications', undefined, 'doc2');
+  assert.deepEqual([listUnassigned.status, listUnassigned.body.code], [403, pc('3105')]);
+  const ansUnassigned = await call('GET', '/api/v1/medical_records/55/answers', undefined, 'doc2');
+  assert.deepEqual([ansUnassigned.status, ansUnassigned.body.code], [403, pc('3105')]);
+  const ansAssigned = await call('GET', '/api/v1/medical_records/55/answers', undefined, 'doc1');
+  assert.equal(ansAssigned.status, 200);
 });
 
 test('medrec03 POST /api/v1/medical_records creates TUY_CHINH record without CAP/MAN subtypes, saves answers, and maps 42501 to 403/1009', async (t) => {

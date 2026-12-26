@@ -72,7 +72,7 @@ test('GET & DELETE /api/v1/auth/sessions list own active sessions (even when wri
   const makePool = () => ({
     async query(sql, values = []) {
       if (sql.includes('FROM public.taikhoan a')) return { rows: [patient] };
-      if (/SELECT 1 FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) return { rows: [{}] };
+      if (/FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) return { rows: [{ is_active: true, password_hash: DUMMY_BCRYPT_HASH }] };
       if (/fn_tao_phien_dang_nhap/.test(sql)) return { rows: [{ session_id: '501', revoked_others: 0 }] };
       if (/fn_phien_con_hieu_luc/.test(sql)) return { rows: [{ active: true }] };
       if (sql.includes('FROM public.v_phiendangnhap_hieu_luc')) {
@@ -187,7 +187,7 @@ test('GET & DELETE /api/v1/notifications/devices mask push tokens from v_thietbi
   const pool = {
     async query(sql, values = []) {
       if (sql.includes('FROM public.taikhoan a')) return { rows: [user] };
-      if (/SELECT 1 FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) return { rows: [{}] };
+      if (/FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) return { rows: [{ is_active: true, password_hash: DUMMY_BCRYPT_HASH }] };
       if (/fn_tao_phien_dang_nhap/.test(sql)) return { rows: [{ session_id: '501', revoked_others: 0 }] };
       if (/fn_phien_con_hieu_luc/.test(sql)) return { rows: [{ active: true }] };
       if (sql.includes('FROM public.v_thietbinhanthongbao_hieu_luc')) {
@@ -291,7 +291,7 @@ test('GET /api/v1/admin/roles exposes session TTL columns and PATCH /api/v1/admi
 
   const queryHandler = async (sql, values = []) => {
     if (sql.includes('FROM public.taikhoan a') && sql.includes('password_hash')) return { rows: [admin] };
-    if (/SELECT 1 FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) return { rows: [{}] };
+    if (/FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) return { rows: [{ is_active: true, password_hash: DUMMY_BCRYPT_HASH }] };
     if (/fn_tao_phien_dang_nhap/.test(sql)) return { rows: [{ session_id: '501', revoked_others: 0 }] };
     if (/fn_phien_con_hieu_luc/.test(sql)) return { rows: [{ active: true }] };
     if (sql.startsWith('SELECT count(*)::text AS total FROM public.vaitro')) {

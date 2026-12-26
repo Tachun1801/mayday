@@ -55,6 +55,9 @@ test('PATCH /api/v1/medical-records/:id/workspace saves multi-section EMR draft 
     principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
     clientQuery: async (sql, values) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('SELECT ma_benh_nhan::text AS patient_id FROM public.hosobenhan')) {
+        return { rows: [{ patient_id: '11' }] };
+      }
       if (sql.includes('FOR UPDATE OF h')) {
         return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11', initial_template_id: null }] };
       }
@@ -802,4 +805,171 @@ test('S2-01: PATCH /api/v1/medical-records/:id/workspace auto-fulfills CONG_THUC
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.data.fulfilled_lab_items, 1);
+});
+
+test('Bug #6: concurrent assignment race rejects with 409/2003 without calling lockPatientForWorkspace after lockAssignedRecord', async (t) => {
+  const lockCalls = [];
+  const h = makeHarness({
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql, values) => {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('SELECT ma_benh_nhan::text AS patient_id FROM public.hosobenhan')) {
+        lockCalls.push('findRecordPatientId');
+        return { rows: [] };
+      }
+      if (sql.includes('FOR NO KEY UPDATE OF p')) {
+        lockCalls.push({ lock: 'benhnhan', values });
+        return { rows: [{ ma_benh_nhan: '11' }] };
+      }
+      if (sql.includes('FOR UPDATE OF h')) {
+        lockCalls.push('hosobenhan');
+        return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
+      }
+      return { rows: [{ id: '11' }] };
+    },
+  });
+  const base = await serve(t, h.app);
+  const res = await fetch(`${base}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      patient: { person: { ho_ten: 'Race Patient' } },
+    }),
+  });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).code, pc('2003'));
+  assert.deepEqual(lockCalls, ['findRecordPatientId', 'hosobenhan']);
+});
+
+test('Bug #7: saveWorkspace reuses NULL-visit non-BENH_AN draft instead of duplicating, rejects PHAN_LOAI (400/2003), and blocks private BENH_AN templates (403/3103)', async (t) => {
+  // 1. Non-BENH_AN template with top-level visit_id queries ma_phien_kham IS NULL and reuses existing draft without INSERT
+  const queries = [];
+  const hReuse = makeHarness({
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql, values) => {
+      queries.push({ sql, values });
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('FOR UPDATE OF h')) {
+        return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
+      }
+      if (sql.includes('FOR UPDATE OF v')) {
+        return { rows: [{ id: '55', loai_benh_an: 'MAN', ngay_kham: '2026-12-20' }] };
+      }
+      if (sql.includes('FROM public.maubieu WHERE ma_mau = $1')) {
+        return {
+          rows: [{
+            id: '30',
+            code: 'KS_01',
+            version: 1,
+            type: 'KHAO_SAT',
+            status: 'DANG_DUNG',
+            visibility: 'CONG_KHAI',
+            created_by: '99',
+          }],
+        };
+      }
+      if (sql.includes('FROM public.phieutraloi') && sql.includes("trang_thai = 'DANG_TRA_LOI'")) {
+        // Simulate real PostgreSQL behavior: stored row has ma_phien_kham = NULL
+        if (sql.includes('ma_phien_kham IS NULL')) {
+          return { rows: [{ id: '501', template_id: '30', type: 'KHAO_SAT', visit_id: null, status: 'DANG_TRA_LOI' }] };
+        }
+        // Old buggy query with $3 = '55' (non-null) would NOT match ma_phien_kham IS NULL
+        if (values[2] != null) return { rows: [] };
+        return { rows: [{ id: '501', template_id: '30', type: 'KHAO_SAT', visit_id: null, status: 'DANG_TRA_LOI' }] };
+      }
+      if (sql.includes('FROM public.cauhoi')) {
+        return { rows: [{ id: '1001', code: 'Q1', type: 'VAN_BAN' }] };
+      }
+      if (sql.includes('INSERT INTO public.phieutraloi')) {
+        return { rows: [{ id: '502', template_id: '30', type: 'KHAO_SAT', visit_id: null, status: 'DANG_TRA_LOI' }] };
+      }
+      return { rows: [{ id: '1' }] };
+    },
+  });
+  const baseReuse = await serve(t, hReuse.app);
+  const resReuse = await fetch(`${baseReuse}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      visit_id: '55',
+      form_answers: { template_id: '30', answers: { Q1: 'Lần lưu thứ 2' } },
+    }),
+  });
+  assert.equal(resReuse.status, 200);
+  const draftLookup = queries.find(
+    (q) => q.sql.includes('FROM public.phieutraloi') && q.sql.includes("trang_thai = 'DANG_TRA_LOI'"),
+  );
+  assert.ok(draftLookup);
+  assert.match(draftLookup.sql, /ma_phien_kham IS NULL/);
+  assert.deepEqual(draftLookup.values, ['21', '30']);
+  assert.equal(queries.some((q) => q.sql.includes('INSERT INTO public.phieutraloi')), false);
+
+  // 2. PHAN_LOAI rejected via template_id, form_id, and single-draft fallback (400/2003)
+  const hPhanLoai = makeHarness({
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql) => {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('FOR UPDATE OF h')) {
+        return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '11' }] };
+      }
+      if (sql.includes('FROM public.maubieu WHERE ma_mau = $1')) {
+        return {
+          rows: [{ id: '40', code: 'PL_01', version: 1, type: 'PHAN_LOAI', status: 'DANG_DUNG', visibility: 'CONG_KHAI', created_by: '7' }],
+        };
+      }
+      if (sql.includes('FROM public.phieutraloi') && sql.includes('ma_phieu = $1')) {
+        return { rows: [{ id: '601', template_id: '40', type: 'PHAN_LOAI', visit_id: null, status: 'DANG_TRA_LOI' }] };
+      }
+      if (sql.includes('FROM public.phieutraloi') && sql.includes('LIMIT 2 FOR UPDATE')) {
+        return { rows: [{ id: '601', template_id: '40', type: 'PHAN_LOAI', visit_id: null, status: 'DANG_TRA_LOI' }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const basePL = await serve(t, hPhanLoai.app);
+  for (const payload of [
+    { form_answers: { template_id: '40', answers: { Q1: 'x' } } },
+    { form_answers: { form_id: '601', answers: { Q1: 'x' } } },
+    { form_answers: { answers: { Q1: 'x' } } },
+  ]) {
+    const resPL = await fetch(`${basePL}/api/v1/medical-records/21/workspace`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(resPL.status, 400);
+    assert.equal((await resPL.json()).code, pc('2003'));
+  }
+
+  // 3. Another doctor's private BENH_AN template rejected with 403/3103
+  const hPriv = makeHarness({
+    principal: { account_id: '20', person_id: '7', staff_id: '7', role_name: 'bac_si', permissions: ['manage_medical_records'] },
+    clientQuery: async (sql) => {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('FOR UPDATE OF h')) {
+        return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'TUY_CHINH', patient_id: '11' }] };
+      }
+      if (sql.includes('FOR UPDATE OF v')) {
+        return { rows: [{ id: '55', loai_benh_an: 'TUY_CHINH', ngay_kham: '2026-12-20' }] };
+      }
+      if (sql.includes('FROM public.maubieu WHERE ma_mau = $1')) {
+        return {
+          rows: [{ id: '50', code: 'BA_PRIV', version: 1, type: 'BENH_AN', status: 'DANG_DUNG', visibility: 'RIENG_TU', created_by: '99' }],
+        };
+      }
+      if (sql.includes('FROM public.phieutraloi')) return { rows: [] };
+      return { rows: [] };
+    },
+  });
+  const basePriv = await serve(t, hPriv.app);
+  const resPriv = await fetch(`${basePriv}/api/v1/medical-records/21/workspace`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      visit_id: '55',
+      form_answers: { template_id: '50', answers: { Q1: 'secret' } },
+    }),
+  });
+  assert.equal(resPriv.status, 403);
+  assert.equal((await resPriv.json()).code, pc('3103'));
 });

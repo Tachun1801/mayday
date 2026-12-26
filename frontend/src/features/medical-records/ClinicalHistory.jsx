@@ -13,7 +13,7 @@ import { RecordAnswersPanel } from '../forms/RecordAnswersPanel.jsx'
 import { PromsEntryForm, ProvocationTestEntryForm } from './ChronicScalesForms.jsx'
 import { ChronicScalesSummary, UasAssessmentEntryForm } from './UasSummary.jsx'
 import { useSession } from '../auth/context.js'
-import { canActAsTreatingDoctor, hasAllowedAction, isAdminRole, isNurseRole } from '../auth/session.js'
+import { canAccessEmr, canActAsTreatingDoctor, hasAllowedAction } from '../auth/session.js'
 
 export function VisitDetails({ visit }) {
   if (visit.loai_benh_an === 'TUY_CHINH') {
@@ -44,12 +44,7 @@ export function VisitPage() {
   const contentLatch = recovery.forKey('visit:content')
   const promsLatch = recovery.forKey('visit:proms')
   const provocationLatch = recovery.forKey('visit:provocation')
-  if (
-    !session?.user?.staff_id
-    || isAdminRole(session.user)
-    || isNurseRole(session.user)
-    || !hasAllowedAction(session.user, 'records.read')
-  ) {
+  if (!canAccessEmr(session?.user)) {
     return (
       <section>
         <Link className="page-back-link" to={recordPath}>← Hồ sơ bệnh án</Link>

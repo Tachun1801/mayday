@@ -19,7 +19,9 @@ function fixture({ rotate = 'OK', active = true, revokeThrows = null, createThro
   const query = async (sql, params) => {
     state.sqls.push(sql);
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
-    if (/SELECT 1 FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) return { rows: [{}] };
+    if (/FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) {
+      return { rows: [{ is_active: account.is_active, password_hash: account.password_hash }] };
+    }
     if (/fn_tao_phien_dang_nhap/.test(sql)) {
       if (createThrows) throw createThrows;
       state.created.push({ sql, params });
@@ -53,6 +55,34 @@ function fixture({ rotate = 'OK', active = true, revokeThrows = null, createThro
   return { state, account, pool, auth: createAuthModule({ pool, jwtSecret: SECRET }) };
 }
 
+test('Bug #13: login rejects with 401/3008 without creating a session when password hash or active status changes before lock', async () => {
+  for (const mutate of [
+    (account) => { account.password_hash = bcrypt.hashSync('concurrent-new-password', 4); },
+    (account) => { account.is_active = false; },
+  ]) {
+    const account = {
+      account_id: '12', person_id: '34', username: 'fixture', full_name: 'Synthetic Fixture Person', phone: '0912345678', role_id: '4',
+      branch_id: null, staff_id: null, patient_id: '34', password_hash: HASH, is_active: true, permissions: [],
+    };
+    const sqls = [];
+    const query = async (sql, params) => {
+      sqls.push(sql);
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (/FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(sql)) {
+        mutate(account);
+        return { rows: [{ is_active: account.is_active, password_hash: account.password_hash }] };
+      }
+      if (/fn_tao_phien_dang_nhap/.test(sql)) return { rows: [{ session_id: '77', revoked_others: 0 }] };
+      const found = sql.includes('lower(a.ten_dang_nhap)') ? params[0].toLowerCase() === account.username : params[0] === account.account_id;
+      return { rows: found ? [{ ...account, permissions: [] }] : [] };
+    };
+    const client = { query, release() {} };
+    const auth = createAuthModule({ pool: { query, async connect() { return client; } }, jwtSecret: SECRET });
+    await assert.rejects(auth.service.login({ username: 'fixture', password: PASSWORD }), { status: 401, code: '3008' });
+    assert.equal(sqls.some((s) => /fn_tao_phien_dang_nhap/.test(s)), false);
+  }
+});
+
 test('login opens a session: stores only the sha256 of a random refresh token, defaults platform to WEB, puts sid in the JWT', async () => {
   const { auth, state } = fixture();
   const result = await auth.service.login({ username: 'fixture', password: PASSWORD }, { ip: '203.0.113.9' });
@@ -68,7 +98,7 @@ test('login opens a session: stores only the sha256 of a random refresh token, d
   assert.equal(personId, '34');
   assert.match(state.created[0].sql, /fn_thu_hoi_moi_phien\(/);
   const beginIdx = state.sqls.indexOf('BEGIN');
-  const lockIdx = state.sqls.findIndex((s) => /SELECT 1 FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(s));
+  const lockIdx = state.sqls.findIndex((s) => /FROM public\.taikhoan WHERE ma_tai_khoan = \$1 FOR UPDATE/.test(s));
   const createIdx = state.sqls.findIndex((s) => /fn_tao_phien_dang_nhap/.test(s));
   const commitIdx = state.sqls.indexOf('COMMIT');
   assert.ok(beginIdx >= 0 && lockIdx > beginIdx && createIdx > lockIdx && commitIdx > createIdx, 'login must serialize on FOR UPDATE inside a transaction');

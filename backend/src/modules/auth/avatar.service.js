@@ -5,9 +5,11 @@ const { isBigintId } = require('../../shared/ids');
 const { image } = require('../media/media.validation');
 
 function hasAccountsRead(auth, actionPermissions = DEFAULT_ACTION_PERMISSIONS) {
-  if (Array.isArray(auth?.allowed_actions) && auth.allowed_actions.includes('accounts.read')) return true;
+  if (Array.isArray(auth?.allowed_actions)) {
+    return auth.allowed_actions.includes('accounts.read');
+  }
   const required = actionPermissions['accounts.read'] || [];
-  return Array.isArray(auth?.permissions) && required.some((perm) => auth.permissions.includes(perm));
+  return required.length > 0 && Array.isArray(auth?.permissions) && required.every((perm) => auth.permissions.includes(perm));
 }
 
 // Must satisfy PostgreSQL ck_nguoi_anh_dai_dien:
@@ -30,7 +32,7 @@ function toLocator(storage, key) {
   return storage.locator(parsed.publicId, parsed.format);
 }
 
-function createAvatarService({ pool, storage, warn = () => console.warn('Avatar storage cleanup requires reconciliation') }) {
+function createAvatarService({ pool, storage, actionPermissions = DEFAULT_ACTION_PERMISSIONS, warn = () => console.warn('Avatar storage cleanup requires reconciliation') }) {
   const db = () => {
     if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable');
     return pool;
@@ -56,6 +58,15 @@ function createAvatarService({ pool, storage, warn = () => console.warn('Avatar 
     }
   }
 
+  async function destroyBestEffort(publicId) {
+    if (!publicId || !storage || typeof storage.destroy !== 'function') return;
+    try {
+      await storage.destroy(publicId);
+    } catch {
+      warn();
+    }
+  }
+
   return {
     async uploadOwn(auth, file) {
       const { accountId, personId } = requirePrincipal(auth);
@@ -73,6 +84,8 @@ function createAvatarService({ pool, storage, warn = () => console.warn('Avatar 
       try {
         await storage.upload(file.buffer, info, publicId);
       } catch {
+        warn();
+        await destroyBestEffort(publicId);
         throw storageUnavailable();
       }
 
@@ -183,14 +196,15 @@ function createAvatarService({ pool, storage, warn = () => console.warn('Avatar 
         throw new HttpError(403, '3106', "Cannot access another user's data");
       }
       const isSelf = targetAccountId === accountId;
-      const canReadAllPatients = hasAccountsRead(auth);
-      const patientClause = canReadAllPatients
-        ? 'nv.ma_nhan_vien IS NULL'
-        : `(nv.ma_nhan_vien IS NULL AND EXISTS (
+      const canReadAllPatients = hasAccountsRead(auth, actionPermissions);
+      const assignedPatientClause = `EXISTS (
              SELECT 1 FROM public.hosobenhan h
              JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so
              WHERE h.ma_benh_nhan = a.ma_nguoi AND pk.ma_bac_si = $2
-           ))`;
+           )`;
+      const patientClause = canReadAllPatients
+        ? `(nv.ma_nhan_vien IS NULL OR ${assignedPatientClause})`
+        : assignedPatientClause;
       const { rows } = await db().query(
         isSelf
           ? `SELECT a.ma_tai_khoan::text AS account_id, n.duong_dan_anh_dai_dien AS avatar_path

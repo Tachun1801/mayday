@@ -35,6 +35,15 @@ async function lockVisit(client, recordId, visitId, staffId) {
   if (!rows[0]) throw new HttpError(404, '4001', 'Visit not found');
   return rows[0];
 }
+async function findBenhAnTemplate(client, templateId) {
+  const { rows } = await client.query(
+    `SELECT ma_mau::text AS id, loai_mau AS type, trang_thai AS status, pham_vi_chia_se AS visibility, ma_nguoi_tao::text AS created_by
+      FROM public.maubieu
+      WHERE ma_mau = $1`,
+    [templateId],
+  );
+  return rows[0] || null;
+}
 async function insertVisit(client, recordId, staffId, type, input) {
   await checkStaffRoom(client, staffId, input.ma_phong_kham);
   if (type === 'TUY_CHINH') {
@@ -156,4 +165,4 @@ async function cancelPrescription(client, prescriptionId, recordId, visitId) {
   [prescriptionId, recordId, visitId]);
   return rows[0] || null;
 }
-module.exports = { insertFields, updateFields, checkStaffRoom, lockVisit, insertVisit, lockKnownPatient, insertRecord, historyRow, insertPrescription, lockPrescription, cancelPrescription, lockActivePatient };
+module.exports = { insertFields, updateFields, checkStaffRoom, lockVisit, findBenhAnTemplate, insertVisit, lockKnownPatient, insertRecord, historyRow, insertPrescription, lockPrescription, cancelPrescription, lockActivePatient };
