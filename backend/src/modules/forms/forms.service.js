@@ -1,6 +1,6 @@
 const { HttpError } = require('../../shared/errors');
 const { withTransaction } = require('../../database/transaction');
-const { assertTreatingDoctorRole } = require('../clinical/record-access');
+const { assertTreatingDoctorRole, isNurse } = require('../clinical/record-access');
 const { createFormsRepository, setActorContext } = require('./forms.repository');
 const {
   bigintId,
@@ -55,7 +55,9 @@ function createFormsService(pool) {
     const isOwner = Boolean(auth?.patient_id && String(auth.patient_id) === String(record.patient_id));
     if (isOwner) return;
     if (auth?.staff_id) {
-      const mine = await repository.isAssignedDoctor(db(), recordId, String(auth.staff_id));
+      const staffId = String(auth.staff_id);
+      const mine = await repository.isAssignedDoctor(db(), recordId, staffId)
+        || (isNurse(auth) && await repository.isBranchVisible(db(), recordId, staffId));
       if (!mine) throw new HttpError(403, '3105', 'Doctor not assigned to this record');
       return;
     }

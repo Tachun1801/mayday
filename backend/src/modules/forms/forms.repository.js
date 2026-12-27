@@ -1,5 +1,6 @@
 const { HttpError } = require('../../shared/errors');
 const { isBigintId } = require('../../shared/ids');
+const { branchVisitExists } = require('../clinical/record-access');
 
 async function setActorContext(client, auth) {
   const actorId = auth?.staff_id || auth?.person_id || '';
@@ -291,6 +292,12 @@ function createFormsRepository(pool) {
         [recordId],
       );
       return rows[0] || null;
+    },
+
+    // Read-only branch scope for nurses: a doctor of the caller's branch has a visit on the record.
+    async isBranchVisible(db, recordId, staffId) {
+      const { rows } = await db.query(`SELECT 1 FROM public.hosobenhan h WHERE h.ma_ho_so = $1 AND ${branchVisitExists('h', '$2')} LIMIT 1`, [recordId, staffId]);
+      return rows.length > 0;
     },
 
     async isAssignedDoctor(db, recordId, staffId) {

@@ -44,3 +44,11 @@ Route theo Sheet cho bệnh nhân và hồ sơ bệnh án: `/api/v1/doctor/patie
 ## Slide 9 (lesions)
 
 `sheet-lesions.{routes,controller,service,repository,validation,mapper}.js` mounted at `/api/v1/lesion-episodes` (`POST`, `/my`, `/record/:medical_record_id`, `/:id`, `PATCH`, `DELETE`), `/lesion-locations`, `/lesion-photos`. The repository reuses `insert`, `location` and `attachment` from `lesion-write.repository.js`; the legacy routes stay. Photos are guarded by their attachment's record. See `doc/slide-gaps.md`.
+
+## Phạm vi của điều dưỡng (dieu_duong)
+
+Điều dưỡng là người quan sát chỉ đọc theo chi nhánh. Một bệnh nhân hoặc hồ sơ thuộc phạm vi của điều dưỡng khi có phiên khám của một bác sĩ **cùng chi nhánh** (`nhanvien.ma_chi_nhanh`) với điều dưỡng. Hồ sơ chưa có phiên khám chưa thuộc chi nhánh nào.
+- Đường đọc (`recordScope`, `scope` của `clinical.repository`, `searchPatients`, `listRecords`, `recordsOfPatient`, đáp án và phân loại) được nới theo chi nhánh. Hàm dùng chung là `branchVisitExists` trong `record-access.js`.
+- Đường ghi giữ phạm vi nghiêm: `findAccessibleRecord` (tải ảnh, tổn thương) luôn gọi `recordScope` với `forWrite: true`, nên điều dưỡng nhận 403/404 khi ghi vào hồ sơ không phải của mình.
+- Tạo bệnh nhân (`POST /doctor/patients`) và sửa hồ sơ hành chính (`PATCH /patients/:id`) mở cho `bac_si` và `dieu_duong` (`assertPatientManagerRole`). Điều dưỡng sửa được bệnh nhân có phiên khám cùng chi nhánh (`lockBranchPatient`); bác sĩ vẫn cần hồ sơ đang mở của chính mình. Bệnh nhân điều dưỡng vừa tạo chưa có phiên khám nên chưa hiện trong danh sách cho tới khi bác sĩ tiếp nhận.
+- Các thao tác lâm sàng (tiếp nhận hồ sơ, nhận ca, chốt, kê đơn, chỉ định) vẫn chỉ dành cho bác sĩ.

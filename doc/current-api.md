@@ -394,3 +394,9 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 ### Giới hạn đọc/ghi tài khoản nhân viên — 26/12/2026 & 27/12/2026
 
 `GET /admin/accounts`, `GET /admin/users` (bao gồm `total` và bộ lọc vai trò/loại người dùng), `GET /admin/users/:id`, scope tài khoản cho `/admin/users/:id/sessions` và mọi thao tác ghi nhân viên (`POST /admin/staff`, `POST /auth/admin/create-staff`, `POST /admin/users`, `PATCH /admin/accounts/:id`, `PUT /admin/users/:id`, `PUT /admin/users/:id/assign`, `DELETE /admin/users/:id`) áp dụng cùng chi nhánh cho mọi nhân viên, kể cả `role_name=admin`. Backend tra chi nhánh theo `staff_id` trong DB, không tin `branch_id` từ request (`branch_id` khác chi nhánh trả `403/1009`, mã nội bộ `3101`). `assignStaff` cấm chuyển chi nhánh và không cập nhật `nhanvien.ma_chi_nhanh`. Chi tiết/phiên/ghi trên nhân viên ngoài chi nhánh trả HTTP 404, mã gộp `9992` (mã nội bộ `3007`), `data:null`. Phạm vi tài khoản chỉ là bệnh nhân giữ nguyên.
+
+## Phạm vi điều dưỡng theo chi nhánh (28/12/2026)
+
+- `dieu_duong` đọc được bệnh nhân và hồ sơ có phiên khám của bác sĩ cùng chi nhánh qua `GET /doctor/patients/search`, `GET /patients`, `GET /patients/:id`, `GET /medical_records/all`, `GET /medical_records/:id`, `.../summary`, `.../answers`, `GET /medical_records/patients/:id/history`, `GET /medical-records`. Hồ sơ hoặc bệnh nhân chỉ thuộc chi nhánh khác trả 403/1009 hoặc 404/9992.
+- Mọi ghi vào hồ sơ (đáp án, phân loại, ảnh, tổn thương, nhận ca) vẫn bị từ chối với điều dưỡng.
+- `POST /doctor/patients` (alias `/doctor/patients/create`) và `PATCH /patients/:id` nhận thêm vai trò `dieu_duong`. Điều dưỡng chỉ sửa được bệnh nhân có phiên khám cùng chi nhánh.

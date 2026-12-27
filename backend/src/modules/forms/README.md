@@ -12,3 +12,5 @@ Quản lý biểu mẫu khám động Slide 11 (`danhmucloaimau`, `maubieu`, `ph
 ## Giao diện dùng chung cho module khác
 - `setActorContext` và `createFormsRepository` (`createRecordForm`, `resolveAnswersQuestionCodes`, `saveAnswers`, `confirmClassification`) được `clinical/sheet-records.service.js` dùng lại trong cùng transaction khi tạo hồ sơ `TUY_CHINH` (`POST /api/v1/medical_records` kèm `answers` / `classification_form_id`).
 - `medrec02` (`POST /api/v1/medical_records/classify`) chỉ ghi phiếu `PHAN_LOAI` và gợi ý vào `phieuphanloai`, không tự ý chốt chẩn đoán thay bác sĩ.
+
+`isBranchVisible` (forms.repository) cho điều dưỡng đọc phân loại và đáp án của hồ sơ có phiên khám của bác sĩ cùng chi nhánh. Chỉ dùng cho hai thao tác đọc; các thao tác ghi biểu mẫu vẫn yêu cầu bác sĩ được phân công.

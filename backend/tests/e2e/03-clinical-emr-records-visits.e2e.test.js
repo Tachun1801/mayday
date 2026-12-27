@@ -321,14 +321,14 @@ test.describe('E2E 03 — Clinical Core, Consultations, Intake, First-Contact, E
       `POST /patient-consultations rejected valid create payload { tien_su_gia_dinh: "Khong" } due to hardcoded isCreate=false (got HTTP ${res.status})`);
   });
 
-  test('[BUG-22] Nurse must be blocked from POST /api/v1/doctor/patients and Admin blocked from GET /api/v1/patient-consultations/queue', async () => {
+  test('[BUG-22] Nurse may create patients (manage_patients) and Admin stays blocked from GET /api/v1/patient-consultations/queue', async () => {
     const nurse1 = await rt.loginAs('nurse1');
     const admin1 = await rt.loginAs('admin1');
     const nurseCreate = await rt.request('POST', '/api/v1/doctor/patients', {
       token: nurse1.token,
       body: { full_name: 'BN Nurse Tạo', phone: '0977777799', password: 'Password@2026', confirm_password: 'Password@2026' },
     });
-    assert.equal(nurseCreate.status, 403, `Nurse was allowed to call POST /doctor/patients (got HTTP ${nurseCreate.status})`);
+    assert.equal(nurseCreate.status, 201, `Nurse could not create a patient via POST /doctor/patients (got HTTP ${nurseCreate.status})`);
 
     const adminQueue = await rt.request('GET', '/api/v1/patient-consultations/queue', { token: admin1.token });
     assert.equal(adminQueue.status, 403, `Admin was allowed to read clinical patient consultation queue (got HTTP ${adminQueue.status})`);

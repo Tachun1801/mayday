@@ -1,4 +1,4 @@
-const { recordScope } = require('./record-access');
+const { recordScope, isNurse, branchVisitExists } = require('./record-access');
 const { HttpError } = require('../../shared/errors');
 
 const FIRST_EXAM_DATE = `(SELECT first_v.ngay_kham::text FROM public.phienkham first_v
@@ -9,11 +9,15 @@ function scope(principal, values, patientColumn) {
   values.push(principal.patient_id || null, principal.staff_id || null);
   const patient = `$${values.length - 1}::bigint`;
   const staff = `$${values.length}::bigint`;
+  // Read-only branch scope for nurses: any patient with a visit by a doctor of the nurse's branch.
+  const nurseBranch = isNurse(principal)
+    ? ` OR EXISTS (SELECT 1 FROM public.hosobenhan nurse_h WHERE nurse_h.ma_benh_nhan = ${patientColumn} AND ${branchVisitExists('nurse_h', `$${values.length}`)})`
+    : '';
   return `(${patientColumn} = ${patient} OR EXISTS (
     SELECT 1 FROM public.hosobenhan scope_h
     JOIN public.phienkham scope_v ON scope_v.ma_ho_so = scope_h.ma_ho_so
     WHERE scope_h.ma_benh_nhan = ${patientColumn} AND scope_v.ma_bac_si = ${staff}
-  ))`;
+  )${nurseBranch})`;
 }
 
 function createClinicalRepository(pool) {

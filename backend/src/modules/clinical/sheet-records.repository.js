@@ -3,6 +3,7 @@
 //   assigned_doctor_id = doctor of the first visit; instructions = latest visit dan_do;
 //   created_at = first-exam time or first visit date. Status: draft without a visit = pending; draft with a visit = in_progress.
 const { createConsultationTxRepositories } = require('./consultation.repository');
+const { branchVisitExists } = require('./record-access');
 
 const VISIT = 'FROM public.phienkham v WHERE v.ma_ho_so = h.ma_ho_so';
 const STATUS = `CASE WHEN h.trang_thai = 'draft' AND NOT EXISTS (SELECT 1 ${VISIT}) THEN 'pending'
@@ -20,10 +21,11 @@ const RECORD = `SELECT h.ma_ho_so::text AS medical_record_id, h.ma_benh_nhan::te
   COALESCE(h.thoi_diem_kham_lan_dau, (SELECT min(v.ngay_kham)::timestamptz ${VISIT})) AS created_at
   FROM public.hosobenhan h JOIN public.nguoi n ON n.ma_nguoi = h.ma_benh_nhan`;
 
-async function searchPatients(db, { word, gender, minYear, maxYear, limit, offset, staffId }) {
+async function searchPatients(db, { word, gender, minYear, maxYear, limit, offset, staffId, nurse = false }) {
   const values = [staffId];
   const where = [
-    'EXISTS (SELECT 1 FROM public.hosobenhan scope_h JOIN public.phienkham scope_v ON scope_v.ma_ho_so = scope_h.ma_ho_so WHERE scope_h.ma_benh_nhan = p.ma_benh_nhan AND scope_v.ma_bac_si = $1::bigint)',
+    '(EXISTS (SELECT 1 FROM public.hosobenhan scope_h JOIN public.phienkham scope_v ON scope_v.ma_ho_so = scope_h.ma_ho_so WHERE scope_h.ma_benh_nhan = p.ma_benh_nhan AND scope_v.ma_bac_si = $1::bigint)'
+      + (nurse ? ` OR EXISTS (SELECT 1 FROM public.hosobenhan nurse_h WHERE nurse_h.ma_benh_nhan = p.ma_benh_nhan AND ${branchVisitExists('nurse_h', '$1')})` : '') + ')',
   ];
   if (word) { values.push(`%${word.replace(/[\\%_]/g, '\\$&')}%`); where.push(`(n.ho_ten ILIKE $${values.length} ESCAPE '\\' OR n.so_dien_thoai ILIKE $${values.length} ESCAPE '\\')`); }
   if (gender === 'other') where.push('n.gioi_tinh IS NULL');
@@ -37,20 +39,20 @@ async function searchPatients(db, { word, gender, minYear, maxYear, limit, offse
     ORDER BY n.ma_nguoi LIMIT $${values.length - 1} OFFSET $${values.length}`, values)).rows;
 }
 
-async function listRecords(db, { status, patientId, limit, offset, staffId }) {
+async function listRecords(db, { status, patientId, limit, offset, staffId, nurse = false }) {
   const values = [staffId], where = [];
   if (status !== undefined) { values.push(status); where.push(`r.status = $${values.length}`); }
   else where.push("r.status <> 'cancelled'");
   if (patientId !== undefined) { values.push(patientId); where.push(`r.patient_id = $${values.length}`); }
   values.push(limit, offset);
-  return (await db.query(`SELECT r.* FROM (${RECORD} WHERE EXISTS (SELECT 1 FROM public.phienkham scope_v WHERE scope_v.ma_ho_so = h.ma_ho_so AND scope_v.ma_bac_si = $1::bigint)) r ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+  return (await db.query(`SELECT r.* FROM (${RECORD} WHERE (EXISTS (SELECT 1 FROM public.phienkham scope_v WHERE scope_v.ma_ho_so = h.ma_ho_so AND scope_v.ma_bac_si = $1::bigint)${nurse ? ` OR ${branchVisitExists('h', '$1')}` : ''})) r ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY r.medical_record_id::bigint DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values)).rows;
 }
 
-async function recordsOfPatient(db, patientId, staffId = null) {
+async function recordsOfPatient(db, patientId, staffId = null, nurse = false) {
   if (staffId != null) {
     return (await db.query(
-      `SELECT r.* FROM (${RECORD} WHERE h.ma_benh_nhan = $1 AND EXISTS (SELECT 1 FROM public.phienkham scope_v WHERE scope_v.ma_ho_so = h.ma_ho_so AND scope_v.ma_bac_si = $2::bigint)) r WHERE r.status <> 'cancelled' ORDER BY r.created_at DESC NULLS LAST, r.medical_record_id::bigint DESC LIMIT 1000`,
+      `SELECT r.* FROM (${RECORD} WHERE h.ma_benh_nhan = $1 AND (EXISTS (SELECT 1 FROM public.phienkham scope_v WHERE scope_v.ma_ho_so = h.ma_ho_so AND scope_v.ma_bac_si = $2::bigint)${nurse ? ` OR ${branchVisitExists('h', '$2')}` : ''})) r WHERE r.status <> 'cancelled' ORDER BY r.created_at DESC NULLS LAST, r.medical_record_id::bigint DESC LIMIT 1000`,
       [patientId, staffId],
     )).rows;
   }
@@ -80,6 +82,14 @@ async function isAssignedToPatient(db, patientId, staffId) {
     'SELECT 1 FROM public.hosobenhan h JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so WHERE h.ma_benh_nhan = $1 AND pk.ma_bac_si = $2 LIMIT 1',
     [patientId, staffId],
   )).rows.length > 0;
+}
+
+// Read-only branch scope for nurses: a doctor of the nurse's branch has a visit on the record / on any record of the patient.
+async function isInBranchOfRecord(db, recordId, staffId) {
+  return (await db.query(`SELECT 1 FROM public.hosobenhan h WHERE h.ma_ho_so = $1 AND ${branchVisitExists('h', '$2')} LIMIT 1`, [recordId, staffId])).rows.length > 0;
+}
+async function isInBranchOfPatient(db, patientId, staffId) {
+  return (await db.query(`SELECT 1 FROM public.hosobenhan h WHERE h.ma_benh_nhan = $1 AND ${branchVisitExists('h', '$2')} LIMIT 1`, [patientId, staffId])).rows.length > 0;
 }
 
 async function createFirstVisit(client, { recordId, staffId, kind, initialTemplateId = null, roomId = null, date }) {
@@ -165,6 +175,8 @@ module.exports = {
   lockRecord,
   isAssigned,
   isAssignedToPatient,
+  isInBranchOfRecord,
+  isInBranchOfPatient,
   createFirstVisit,
   patientExists,
   resolveBenhAnTemplate,

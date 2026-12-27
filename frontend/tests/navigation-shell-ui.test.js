@@ -417,10 +417,10 @@ test('Bug #10 & #22: Workspace hides /emr and /analytics for custom staff roles 
   assert.match(adminEmrHtml, /hủy hồ sơ tạo nhầm theo mã hồ sơ tại mục Hủy hồ sơ nhầm/)
 })
 
-test('Final polish: PatientsPage restricts canEditPatient to isDoctorRole and MediaPanel gates canAnalyzeAi on doctor write rights', async () => {
+test('Final polish: PatientsPage restricts canEditPatient to doctors and nurses and MediaPanel gates canAnalyzeAi on doctor write rights', async () => {
   const { readFile } = await import('node:fs/promises')
   const patientsSrc = await readFile(new URL('../src/features/patients/PatientsPage.jsx', import.meta.url), 'utf8')
-  assert.match(patientsSrc, /const canEditPatient = Boolean\(user\?\.staff_id && isDoctorRole\(user\) && hasAllowedAction\(user, 'patients\.write'\)\)/)
+  assert.match(patientsSrc, /const canEditPatient = Boolean\(user\?\.staff_id && \(isDoctorRole\(user\) \|\| isNurseRole\(user\)\) && hasAllowedAction\(user, 'patients\.write'\)\)/)
 
   const recordsSrc = await readFile(new URL('../src/features/medical-records/RecordsPage.jsx', import.meta.url), 'utf8')
   assert.match(recordsSrc, /<MediaPanel[^>]*canAnalyzeAi=\{canDoctorWrite\}/)

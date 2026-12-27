@@ -19,3 +19,5 @@ Từ backend chạy `npm test` (node:test), `npm run lint`; chạy riêng bằng
 Mock lock/transaction không thay nghiệm thu PostgreSQL constraint/concurrency thật. Browser acceptance nằm ở frontend và dùng API tổng hợp.
 
 - E2E toàn hệ thống (`tests/e2e/`): 6 bộ HTTP E2E chạy qua Express `createApp()` thật kết hợp kho PostgreSQL in-memory có trạng thái (`tests/e2e/helpers/`), kiểm phủ toàn bộ module, quy trình nghiệp vụ đa vai trò, điều kiện biên, race đồng thời và 31 test case tái hiện lỗi thực tế (`[BUG-XX]`). Chạy bằng `node --test tests/e2e/*.e2e.test.js` (không đọc `.env` hay chạm PostgreSQL dùng chung). Xem `tests/e2e/README.md`.
+
+- `nurse-branch-scope.test.js`: phạm vi đọc theo chi nhánh của điều dưỡng (`recordScope`, tìm bệnh nhân, danh sách, lịch sử), đường ghi vẫn nghiêm (`findAccessibleRecord`), vai trò được tạo/sửa bệnh nhân và khóa sửa theo chi nhánh.

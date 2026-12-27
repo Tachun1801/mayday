@@ -215,13 +215,12 @@ test('N04 cancelPrescription locks record -> visit -> prescription and transitio
   await assert.rejects(rxCancelFixture({ recordStatus: 'completed' }).service.cancelPrescription(doctor, id, visitId, '77', {}), (e) => e.status === 409 && e.code === '4003');
 });
 
-test('Bug #21: updatePatient enforces treating doctor role (bac_si) and rejects dieu_duong/admin with 403/3103', async () => {
+test('Bug #21: updatePatient is limited to doctors and nurses and rejects admin or role-less staff with 403/3103', async () => {
   let connected = false;
   const service = createClinicalWriteService({
     async connect() { connected = true; throw new Error('Should not acquire connection'); },
   });
   for (const principal of [
-    { staff_id: '7', role_name: 'dieu_duong' },
     { staff_id: '7', role_name: 'admin' },
     { staff_id: '7' },
   ]) {

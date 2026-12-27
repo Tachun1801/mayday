@@ -7,7 +7,7 @@ import { useMutationRecovery } from '../../shared/use-mutation-recovery.js'
 import { ContentEditor, VisitCreateForm } from '../medical-records/ClinicalEditor.jsx'
 import { UasWeeklySeverityCard } from '../medical-records/UasSummary.jsx'
 import { UasTrendChart } from '../medical-records/ScoreTrendChart.jsx'
-import { DoctorPatientSearchPanel } from './DoctorPatientTools.jsx'
+import { DoctorCreatePatientForm, DoctorPatientSearchPanel } from './DoctorPatientTools.jsx'
 import { useSession } from '../auth/context.js'
 import { canActAsTreatingDoctor, hasAllAllowedActions, hasAllowedAction, isAdminRole, isDoctorRole, isNurseRole } from '../auth/session.js'
 import { useState } from 'react'
@@ -20,6 +20,7 @@ export function PatientsPage() {
   const doctorRole = isDoctorRole(user)
   const canDoctorIntake = Boolean(canActAsTreatingDoctor(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
   const canNurseViewQueue = Boolean(isNurseRole(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
+  const canNurseManagePatients = Boolean(isNurseRole(user) && user?.staff_id && hasAllowedAction(user, 'patients.write'))
   if (!canRead) {
     return (
       <section>
@@ -71,17 +72,20 @@ export function PatientsPage() {
       )}
       {!canDoctorIntake && (
         <p role="status" className="muted">
-          Danh sách bên dưới chỉ hiển thị bệnh nhân có phiên khám trực tiếp do tài khoản bác sĩ phụ trách.
+          {isNurseRole(user)
+            ? 'Danh sách bên dưới hiển thị bệnh nhân có phiên khám của bác sĩ cùng chi nhánh với bạn.'
+            : 'Danh sách bên dưới chỉ hiển thị bệnh nhân có phiên khám trực tiếp do tài khoản bác sĩ phụ trách.'}
           {isNurseRole(user) ? <> Điều dưỡng theo dõi ca chờ khám tại <Link to="/consultations/queue">Hàng đợi khám</Link>.</> : null}
           {isAdminRole(user) ? <> Quản trị viên quản lý tài khoản bệnh nhân tại <Link to="/admin">Quản trị</Link>.</> : null}
         </p>
       )}
+      {canNurseManagePatients && <DoctorCreatePatientForm showSearchHint={false} />}
       <DoctorPatientSearchPanel />
       <RemoteTable
         path="/patients"
         columns={columns}
         idField="ma_benh_nhan"
-        detailBase={canDoctorIntake ? '/patients' : undefined}
+        detailBase={canDoctorIntake || isNurseRole(user) ? '/patients' : undefined}
         emptyMessage="Chưa có bệnh nhân nào được phân công trực tiếp."
       />
     </section>
@@ -106,7 +110,7 @@ export function PatientPage() {
       </section>
     )
   }
-  const canEditPatient = Boolean(user?.staff_id && isDoctorRole(user) && hasAllowedAction(user, 'patients.write'))
+  const canEditPatient = Boolean(user?.staff_id && (isDoctorRole(user) || isNurseRole(user)) && hasAllowedAction(user, 'patients.write'))
   const canCreateIntake = Boolean(canActAsTreatingDoctor(user) && hasAllAllowedActions(user, ['patients.write', 'records.write']))
   const canReadRecords = hasAllowedAction(user, 'records.read')
   const canReadUas = hasAllowedAction(user, 'uas.read')
@@ -124,7 +128,7 @@ export function PatientPage() {
       />
       <div id="pt-actions" className="jump-section">
         {canEditPatient && (
-          <ContentEditor title="Cập nhật thông tin hành chính (yêu cầu còn hồ sơ đang mở)" path={patientPath} reload={reload} expectedIdField="ma_benh_nhan" expectedId={patient.ma_benh_nhan} groups={[
+          <ContentEditor title={isNurseRole(user) ? 'Cập nhật thông tin hành chính (bệnh nhân có phiên khám cùng chi nhánh)' : 'Cập nhật thông tin hành chính (yêu cầu còn hồ sơ đang mở)'} path={patientPath} reload={reload} expectedIdField="ma_benh_nhan" expectedId={patient.ma_benh_nhan} groups={[
             { key: 'person', table: 'nguoi', label: 'Thông tin cá nhân', initial: patient },
             { key: 'patient', table: 'benhnhan', label: 'Thông tin bệnh nhân', initial: patient },
           ]} />

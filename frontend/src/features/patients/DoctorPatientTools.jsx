@@ -70,8 +70,8 @@ export function DoctorPatientSearchPanel() {
           items={items}
           idField="user_id"
           emptyMessage="Không tìm thấy bệnh nhân khớp bộ lọc."
-          detailBase={isDoctorRole(session?.user) ? '/patients' : undefined}
-          renderDetails={!isDoctorRole(session?.user) ? (row) => (
+          detailBase={isDoctorRole(session?.user) || isNurseRole(session?.user) ? '/patients' : undefined}
+          renderDetails={!isDoctorRole(session?.user) && !isNurseRole(session?.user) ? (row) => (
             <dl className="detail-grid">
               <div><dt>Mã bệnh nhân</dt><dd>#{row.user_id}</dd></div>
               <div><dt>Họ tên</dt><dd>{row.full_name || '—'}</dd></div>
@@ -100,7 +100,7 @@ export function DoctorCreatePatientForm({ onCreated, showSearchHint = true }) {
   const canAccountsWrite = Boolean(user?.staff_id && hasAllowedAction(user, 'accounts.write'))
   const canPatientsWrite = Boolean(user?.staff_id && hasAllowedAction(user, 'patients.write'))
   const canPermissionsRead = Boolean(user?.staff_id && hasAllowedAction(user, 'permissions.read'))
-  const useDoctorEndpoint = Boolean(isDoctorRole(user) && canPatientsWrite)
+  const useDoctorEndpoint = Boolean((isDoctorRole(user) || isNurseRole(user)) && canPatientsWrite)
   const useAdminEndpoint = Boolean(!useDoctorEndpoint && !isDoctorRole(user) && !isNurseRole(user) && canAccountsWrite)
   const rolesState = useResource('/roles', { enabled: Boolean(useAdminEndpoint && canPermissionsRead) })
   const roleRows = Array.isArray(rolesState.data)
@@ -115,7 +115,9 @@ export function DoctorCreatePatientForm({ onCreated, showSearchHint = true }) {
     const pid = data?.patient_id || data?.account_id || data?.user_id || ''
     const phone = data?.phone || ''
     setCreatedNotice(
-      showSearchHint && useDoctorEndpoint
+      isNurseRole(user) && useDoctorEndpoint
+        ? `Đã tạo bệnh nhân #${pid} (${phone}). Bệnh nhân sẽ hiện trong danh sách của bạn sau khi bác sĩ cùng chi nhánh tiếp nhận.`
+        : showSearchHint && useDoctorEndpoint
         ? `Đã tạo bệnh nhân #${pid} (${phone}). Bạn có thể tra cứu ở khung Tìm kiếm bệnh nhân toàn viện.`
         : `Đã tạo tài khoản bệnh nhân #${pid}${phone ? ` (${phone})` : ''}.`,
     )

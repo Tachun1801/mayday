@@ -4,7 +4,7 @@ const { identifier } = require('./clinical.validation');
 const validate = require('./clinical-write.validation');
 const repository = require('./clinical-write.repository');
 const { lockAssignedRecord } = require('./record-workflow.repository');
-const { assertTreatingDoctorRole } = require('./record-access');
+const { assertTreatingDoctorRole, assertPatientManagerRole, isNurse } = require('./record-access');
 const { serialize } = require('./clinical.service');
 const { setActorContext } = require('../forms/forms.repository');
 const { publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
@@ -51,14 +51,15 @@ function createClinicalWriteService(pool) {
   return {
     async updatePatient(principal, patientId, body) {
       const staffId = staff(principal);
-      assertTreatingDoctorRole(principal);
+      assertPatientManagerRole(principal);
       const id = identifier(patientId);
       validate.object(body, ['person', 'patient']);
       const person = validate.patch('nguoi', body.person ?? {}, true);
       const patient = validate.patch('benhnhan', body.patient ?? {}, true);
       if (!Object.keys(person).length && !Object.keys(patient).length) throw validate.invalid();
       return transaction(pool, async (client) => {
-        if (!await repository.lockActivePatient(client, id, staffId)) throw new HttpError(404, '4001', 'Patient not found');
+        const locked = isNurse(principal) ? await repository.lockBranchPatient(client, id, staffId) : await repository.lockActivePatient(client, id, staffId);
+        if (!locked) throw new HttpError(404, '4001', 'Patient not found');
         await repository.updateFields(client, 'nguoi', 'ma_nguoi', id, person);
         await repository.updateFields(client, 'benhnhan', 'ma_benh_nhan', id, patient);
         return { patient_id: id };

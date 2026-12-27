@@ -12,7 +12,7 @@ const { invalid, object, patientSearchFilters, listStatus, closeInput, removeInp
 const { genderOut } = require('./sheet-records.mapper');
 const { createFormsRepository, setActorContext } = require('../forms/forms.repository');
 const { publishPatientNotificationSafely } = require('../notifications/notifications.publisher');
-const { assertTreatingDoctorRole } = require('./record-access');
+const { assertTreatingDoctorRole, assertPatientManagerRole, isNurse } = require('./record-access');
 
 const fail = (status, code, message) => new HttpError(status, code, message);
 const notFound = () => fail(404, '4001', 'Medical record not found');
@@ -45,7 +45,9 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
   async function assertRecordReadable(auth, row) {
     if (auth?.patient_id && String(auth.patient_id) === String(row.patient_id)) return;
     if (auth?.staff_id) {
-      if (!await repository.isAssigned(db(), row.medical_record_id, String(auth.staff_id))) {
+      const staffId = String(auth.staff_id);
+      if (!await repository.isAssigned(db(), row.medical_record_id, staffId)
+        && !(isNurse(auth) && await repository.isInBranchOfRecord(db(), row.medical_record_id, staffId))) {
         throw fail(403, '3105', 'Doctor not assigned to this record');
       }
       return;
@@ -59,12 +61,12 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       if (!auth?.staff_id) throw fail(403, '3101', 'Permission denied');
       const paging = pagination(query), word = keyword(query.keyword);
       const rows = await repository.searchPatients(db(), {
-        word, ...patientSearchFilters(query), limit: paging.limit, offset: paging.offset, staffId: String(auth.staff_id),
+        word, ...patientSearchFilters(query), limit: paging.limit, offset: paging.offset, staffId: String(auth.staff_id), nurse: isNurse(auth),
       });
       return rows.map((row) => ({ ...row, gender: genderOut(row.gender) }));
     },
     async createPatient(auth, body) {
-      assertTreatingDoctorRole(auth);
+      assertPatientManagerRole(auth);
       if (!patientSignupRoleId) throw fail(503, '9902', 'Patient role is not configured');
       object(body, PATIENT_FIELDS);
       const account = {}, extra = {};
@@ -90,7 +92,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       if (!auth?.staff_id) throw fail(403, '3101', 'Permission denied');
       const paging = pagination(query), status = listStatus(query.status);
       const patientId = query.patient_id !== undefined ? identifier(query.patient_id) : undefined;
-      return repository.listRecords(db(), { status, patientId, limit: paging.limit, offset: paging.offset, staffId: String(auth.staff_id) });
+      return repository.listRecords(db(), { status, patientId, limit: paging.limit, offset: paging.offset, staffId: String(auth.staff_id), nurse: isNurse(auth) });
     },
     async historyOf(auth, rawPatientId) {
       const patientId = identifier(rawPatientId);
@@ -99,10 +101,12 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       }
       if (auth?.staff_id) {
         const staffId = String(auth.staff_id);
-        if (!await repository.isAssignedToPatient(db(), patientId, staffId)) {
+        const nurse = isNurse(auth);
+        if (!await repository.isAssignedToPatient(db(), patientId, staffId)
+          && !(nurse && await repository.isInBranchOfPatient(db(), patientId, staffId))) {
           throw fail(403, '3105', 'Doctor not assigned to this record');
         }
-        return repository.recordsOfPatient(db(), patientId, staffId);
+        return repository.recordsOfPatient(db(), patientId, staffId, nurse);
       }
       throw fail(403, '3106', "Cannot access another user's data");
     },

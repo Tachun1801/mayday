@@ -1,5 +1,6 @@
 const { HttpError } = require('../../shared/errors');
 const fields = require('./clinical-fields');
+const { branchVisitExists } = require('./record-access');
 
 async function insertFields(client, table, fixed, input) {
   // Tables and fixed identifiers are selected by application code; user fields
@@ -100,6 +101,13 @@ async function lockActivePatient(client, patientId, staffId) {
     ) ORDER BY h.ma_ho_so LIMIT 1 FOR UPDATE OF h`, [patientId, staffId]);
   return rows[0] || null;
 }
+// Nurse variant of lockActivePatient: any patient with a visit by a doctor of the nurse's branch (administrative edits only).
+async function lockBranchPatient(client, patientId, staffId) {
+  const { rows } = await client.query(`SELECT p.ma_benh_nhan FROM public.benhnhan p
+    WHERE p.ma_benh_nhan = $1 AND EXISTS (SELECT 1 FROM public.hosobenhan h WHERE h.ma_benh_nhan = p.ma_benh_nhan AND ${branchVisitExists('h', '$2')})
+    FOR NO KEY UPDATE OF p`, [patientId, staffId]);
+  return rows[0] || null;
+}
 async function historyRow(client, table, key, recordId) {
   if (!Object.hasOwn(fields, table)) throw new Error('Unknown clinical table');
   const { rows } = await client.query(`SELECT ${key}::text AS id FROM public.${table} WHERE ma_ho_so = $1 FOR UPDATE`, [recordId]);
@@ -165,4 +173,4 @@ async function cancelPrescription(client, prescriptionId, recordId, visitId) {
   [prescriptionId, recordId, visitId]);
   return rows[0] || null;
 }
-module.exports = { insertFields, updateFields, checkStaffRoom, lockVisit, findBenhAnTemplate, insertVisit, lockKnownPatient, insertRecord, historyRow, insertPrescription, lockPrescription, cancelPrescription, lockActivePatient };
+module.exports = { lockBranchPatient, insertFields, updateFields, checkStaffRoom, lockVisit, findBenhAnTemplate, insertVisit, lockKnownPatient, insertRecord, historyRow, insertPrescription, lockPrescription, cancelPrescription, lockActivePatient };
