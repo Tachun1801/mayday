@@ -17,3 +17,5 @@ Từ backend chạy `npm test` (node:test), `npm run lint`; chạy riêng bằng
 - Deployment: production/local host/port, CORS allowlist/preflight (JSON/Bearer/media), auth401/error headers, proxy trust và IP login limiter bằng HTTP loopback; không DB/provider thật.
 
 Mock lock/transaction không thay nghiệm thu PostgreSQL constraint/concurrency thật. Browser acceptance nằm ở frontend và dùng API tổng hợp.
+
+- E2E toàn hệ thống (`tests/e2e/`): 6 bộ HTTP E2E chạy qua Express `createApp()` thật kết hợp kho PostgreSQL in-memory có trạng thái (`tests/e2e/helpers/`), kiểm phủ toàn bộ module, quy trình nghiệp vụ đa vai trò, điều kiện biên, race đồng thời và 31 test case tái hiện lỗi thực tế (`[BUG-XX]`). Chạy bằng `node --test tests/e2e/*.e2e.test.js` (không đọc `.env` hay chạm PostgreSQL dùng chung). Xem `tests/e2e/README.md`.

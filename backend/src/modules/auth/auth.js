@@ -2,6 +2,7 @@ const { Router } = require('express');
 const jwt = require('jsonwebtoken');
 const { isActionAllowed } = require('../../config/auth');
 const { publicCode } = require('../../shared/response-codes');
+const { createPrincipalLimiter } = require('../../shared/rate-limit');
 const { createAuthRepository } = require('./auth.repository');
 const { createAuthService, authError } = require('./auth.service');
 const { createSignupService } = require('./signup.service');
@@ -67,7 +68,7 @@ function cookieMatchesSession(req, jwtSecret, sessionId) {
   }
 }
 
-function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 10, windowMs = 60000, message = 'Too many login attempts' } = {}) {
+function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 10, windowMs = 60000, message = 'Too many login attempts', countOnlyFailed = false } = {}) {
   const attempts = new Map();
   return (req, res, next) => {
     const timestamp = now();
@@ -76,15 +77,34 @@ function createLoginLimiter({ now = Date.now, maxEntries = 1000, maxAttempts = 1
     }
     const key = req.ip || 'unknown';
     let entry = attempts.get(key);
-    if (!entry && attempts.size < maxEntries) {
+    if (!countOnlyFailed && !entry && attempts.size >= maxEntries) {
+      res.set('Retry-After', String(Math.max(1, Math.ceil(windowMs / 1000))));
+      return res.status(429).json({ code: publicCode('3101'), message, data: null });
+    }
+    if (entry && entry.count >= maxAttempts) {
+      res.set('Retry-After', String(Math.max(1, Math.ceil((entry.expiresAt - timestamp) / 1000))));
+      return res.status(429).json({ code: publicCode('3101'), message, data: null });
+    }
+    if (!entry) {
+      if (attempts.size >= maxEntries) {
+        const oldestKey = attempts.keys().next().value;
+        if (oldestKey !== undefined) attempts.delete(oldestKey);
+      }
       entry = { count: 0, expiresAt: timestamp + windowMs };
       attempts.set(key, entry);
     }
-    if (!entry || entry.count >= maxAttempts) {
-      res.set('Retry-After', String(Math.max(1, Math.ceil(((entry?.expiresAt || timestamp + windowMs) - timestamp) / 1000))));
-      return res.status(429).json({ code: publicCode('3101'), message, data: null });
-    }
     entry.count += 1;
+    if (countOnlyFailed) {
+      let refunded = false;
+      const refund = () => {
+        if (refunded) return;
+        refunded = true;
+        entry.count = Math.max(0, entry.count - 1);
+      };
+      res.on('finish', () => {
+        if (res.statusCode < 400) refund();
+      });
+    }
     return next();
   };
 }
@@ -122,17 +142,26 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
   async function authenticateForLogout(req, res, next) {
     try {
       const authorization = req.get('authorization');
-      if (!authorization) throw authError(401, '3003', 'User not authenticated');
-      const match = /^Bearer ([^\s]+)$/i.exec(authorization);
-      if (!match) throw authError(401, '3001', 'Token is invalid');
+      let token;
+      if (authorization) {
+        const match = /^Bearer ([^\s]+)$/i.exec(authorization);
+        if (!match) throw authError(401, '3001', 'Token is invalid');
+        token = match[1];
+      } else {
+        token = webSessionRequested(req) ? webCredentials(req).token : null;
+        if (!token) throw authError(401, '3003', 'User not authenticated');
+      }
       // Allow an expired (still validly signed, active-session) access JWT to revoke its session on logout.
-      const result = await service.authenticate(match[1], { ignoreExpiration: true });
+      const result = await service.authenticate(token, { ignoreExpiration: true });
       req.auth = result.principal;
       req.sessionId = result.sessionId;
       next();
     } catch (error) {
-      if (webSessionRequested(req) && cookieMatchesSession(req, jwtSecret, null)) {
-        clearWebCredentials(req, res, cookieConfig);
+      if (error?.status === 401 && webSessionRequested(req)) {
+        const creds = webCredentials(req);
+        if (creds.token || creds.refresh_token) {
+          clearWebCredentials(req, res, cookieConfig);
+        }
       }
       next(error);
     }
@@ -149,7 +178,7 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
     };
   }
 
-  router.post('/login', createLoginLimiter(), async (req, res, next) => {
+  router.post('/login', createLoginLimiter({ countOnlyFailed: true }), async (req, res, next) => {
     try {
       const webSession = webSessionRequested(req) && (req.body?.platform ?? 'WEB') === 'WEB';
       const data = await service.login(req.body, { ip: req.ip, webSession });
@@ -173,6 +202,10 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
       if (webSession) writeWebCredentials(req, res, data, cookieConfig);
       res.json({ code: '1000', message: 'OK', data: webSession ? toWebSessionPayload(data) : data });
     } catch (error) {
+      if (error?.status === 401 && webSessionRequested(req)) {
+        const creds = webCredentials(req);
+        if (creds.token || creds.refresh_token) clearWebCredentials(req, res, cookieConfig);
+      }
       next(error);
     }
   });
@@ -193,8 +226,11 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
       }
       res.json({ code: '1000', message: 'OK', data: { token, expires_in, user_info: principal, web_session_id: sessionId, can_refresh: true } });
     } catch (error) {
-      if (error?.status === 401 && error?.code === '3002' && webSessionRequested(req) && webCredentials(req).refresh_token) {
+      const creds = webCredentials(req);
+      if (error?.status === 401 && error?.code === '3002' && webSessionRequested(req) && creds.refresh_token) {
         res.set('X-Mayday-Web-Refreshable', '1');
+      } else if (error?.status === 401 && webSessionRequested(req) && (creds.token || creds.refresh_token)) {
+        clearWebCredentials(req, res, cookieConfig);
       }
       next(error);
     }
@@ -240,7 +276,7 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
       next(error);
     }
   });
-  const changePasswordLimit = createLoginLimiter({ message: 'Too many password change attempts' });
+  const changePasswordLimit = createPrincipalLimiter({ max: 10, windowMs: 60000, evictOldest: true, message: 'Too many password change attempts' });
   const handleChangePassword = async (req, res, next) => {
     try {
       const data = await service.changePassword(req.auth.account_id, req.body);

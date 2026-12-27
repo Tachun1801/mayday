@@ -150,6 +150,9 @@ function buildHarness({
     if (sql.includes('SELECT 1 FROM public.phienkham WHERE ma_ho_so = $1 AND ma_bac_si = $2')) {
       return { rows: String(values[1]) === '2' ? [{}] : [] };
     }
+    if (sql.includes('FROM public.hosobenhan h JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so WHERE h.ma_benh_nhan = $1 AND pk.ma_bac_si = $2')) {
+      return { rows: String(values[1]) === '2' ? [{}] : [] };
+    }
     if (sql.includes('FROM public.phieutraloi WHERE ma_phieu = $1 AND ma_ho_so = $2')) {
       return { rows: [{ id: values[0], template_id: '12', type: 'BENH_AN', status: 'DANG_TRA_LOI' }] };
     }

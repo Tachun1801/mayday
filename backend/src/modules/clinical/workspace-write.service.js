@@ -277,7 +277,8 @@ function createWorkspaceWriteService({ pool, actionPermissions = DEFAULT_ACTION_
           if (promsBranch.clear) {
             await wsRepo.deleteProms(client, visitId);
           } else {
-            await wsRepo.upsertProms(client, visitId, promsBranch);
+            const preserveActLegacy = !Object.hasOwn(raw.proms || {}, 'act_diem_legacy');
+            await wsRepo.upsertProms(client, visitId, promsBranch, { preserveActLegacy });
           }
           updatedSections.push('proms');
         }

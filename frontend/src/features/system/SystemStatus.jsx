@@ -28,7 +28,7 @@ export function SystemStatus() {
     <>
       <section aria-labelledby="status-heading">
         <div className="page-header-row">
-          <h2 id="status-heading" style={{ marginBottom: 0 }}>Trạng thái hệ thống</h2>
+          <h1 id="status-heading" style={{ marginBottom: 0 }}>Trạng thái hệ thống</h1>
           <span className={`badge ${status === 'success' ? 'badge-completed' : status === 'error' ? 'badge-cancelled' : 'badge-in-progress'}`}>
             {status === 'loading' ? 'Đang kiểm tra' : status === 'success' ? 'Ổn định' : 'Gián đoạn'}
           </span>

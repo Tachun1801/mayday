@@ -2,9 +2,10 @@ const { HttpError } = require('../../shared/errors');
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const types = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const invalidImage = () => new HttpError(400, '6002', 'Unsupported or invalid image');
-function image(buffer, mime) {
+function image(buffer, rawMime) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new HttpError(400, '6001', 'Image file is required');
   if (buffer.length > MAX_IMAGE_BYTES) throw new HttpError(413, '6003', 'Image file size exceeds limit');
+  const mime = typeof rawMime === 'string' ? rawMime.split(';')[0].trim().toLowerCase() : rawMime;
   if (!Object.hasOwn(types, mime)) throw invalidImage();
   let width = 0, height = 0;
   if (mime === 'image/png') {
@@ -14,14 +15,19 @@ function image(buffer, mime) {
     if (buffer.length < 16 || buffer.readUInt16BE(0) !== 0xffd8) throw invalidImage();
     let offset = 2;
     let foundEoi = false;
-    while (offset + 4 <= buffer.length) {
+    while (offset < buffer.length) {
       if (buffer[offset++] !== 0xff) throw invalidImage();
       while (offset < buffer.length && buffer[offset] === 0xff) offset++;
       if (offset >= buffer.length) throw invalidImage();
       const marker = buffer[offset++];
-      if (marker === 0xd9) { foundEoi = true; break; }
-      if (marker === 0xda) {
-        foundEoi = buffer.indexOf(Buffer.from([0xff, 0xd9]), offset) !== -1;
+      if (marker === 0xd9) {
+        if (offset < buffer.length) {
+          const trailing = buffer.subarray(offset);
+          if (trailing.some((b) => b !== 0x00 && b !== 0xff)) {
+            throw new HttpError(415, '6002', 'Unsupported or invalid image');
+          }
+        }
+        foundEoi = true;
         break;
       }
       if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
@@ -33,6 +39,20 @@ function image(buffer, mime) {
         height = buffer.readUInt16BE(offset + 3); width = buffer.readUInt16BE(offset + 5);
       }
       offset += length;
+      if (marker === 0xda) {
+        while (offset < buffer.length) {
+          if (buffer[offset] !== 0xff) { offset++; continue; }
+          let next = offset + 1;
+          while (next < buffer.length && buffer[next] === 0xff) next++;
+          if (next >= buffer.length) throw invalidImage();
+          const scanMarker = buffer[next];
+          if (scanMarker === 0x00 || (scanMarker >= 0xd0 && scanMarker <= 0xd7)) {
+            offset = next + 1;
+            continue;
+          }
+          break;
+        }
+      }
     }
     if (!foundEoi) throw invalidImage();
   } else {

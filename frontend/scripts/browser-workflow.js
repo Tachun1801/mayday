@@ -76,7 +76,7 @@ const patientPrincipal = {
   allowed_actions: ['labs.read', 'lesions.write', 'media.read', 'media.write', 'patients.read', 'prescriptions.read', 'records.read', 'records.write', 'uas.read', 'uas.write'],
 }
 const staffPrincipal = {
-  account_id: '1', person_id: '7', staff_id: '7', branch_id: '9', role_id: '3', username: 'synthetic',
+  account_id: '1', person_id: '7', staff_id: '7', branch_id: '9', role_id: '2', role_name: 'bac_si', role_display_name: 'Bác sĩ', username: 'synthetic',
   full_name: 'Synthetic browser staff',
   permissions: ['manage_medical_records', 'manage_clinical'],
   allowed_actions: ['catalogs.read', 'catalogs.write', 'facilities.read', 'facilities.write', 'labs.read', 'lesions.write', 'media.read', 'media.write', 'patients.read', 'patients.write', 'prescriptions.read', 'records.read', 'records.write', 'uas.read', 'uas.write'],
@@ -387,6 +387,12 @@ const api = httpServer(async (req, res) => {
       if (path === '/catalogs/provocation-types') {
         return respond(list(state.provocationTypes))
       }
+      if (path === '/doctor/worklist') {
+        return respond({ ...list([]), counts: { all: 0, pending: state.queueItems.length, draft: 0, in_progress: 0, completed: 0 } })
+      }
+      if (path === '/workspace/counters') {
+        return respond({ unread_notifications: 0, pending_queue_count: state.queueItems.length, active_records_count: 1, staff_assignment: null })
+      }
       if (path.includes('/clinical/')) { state.clinicalSectionGets++; return respond(list([])) }
       if (path === '/patients') return respond(list(state.patientsList))
       if (path === '/patients/11') return respond(person)
@@ -603,7 +609,7 @@ class DevTools {
   async wait(expression) {
     const deadline = Date.now() + 15000
     while (Date.now() < deadline) { if (await this.evaluate(`Boolean(${expression})`)) return; await delay(40) }
-    throw new Error('Browser condition timed out')
+    throw new Error(`Browser condition timed out: ${expression}`)
   }
   async fill(selector, value) {
     assert.equal(await this.evaluate(`(() => { const el=document.querySelector(${JSON.stringify(selector)}); if(!el)return false; const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value')?.set; if(setter)setter.call(el,${JSON.stringify(value)}); else el.value=${JSON.stringify(value)}; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`), true)
@@ -714,7 +720,7 @@ async function patientWorkflow(browser, origin, temporary) {
   stage = 'patient UAS zero/three and duplicate/readback'
   await browser.evaluate(`(() => {
     const RealDate = window.Date
-    let mockNow = RealDate.parse('2026-11-28T16:58:00.000Z')
+    let mockNow = RealDate.parse('2026-11-28T16:59:58.000Z')
     class MockDate extends RealDate {
       constructor(...args) {
         super(...(args.length === 0 ? [mockNow] : args))
@@ -883,7 +889,7 @@ async function recoveryWorkflow(browser, origin) {
   await browser.wait("Boolean(document.querySelector('#username'))")
   await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
-  await browser.wait("location.pathname==='/patients' && document.body.textContent.includes('Synthetic browser patient')")
+  await browser.wait("location.pathname==='/emr'")
 
   stage = 'R2 & R3: uncertain POST 500 -> GET 500 stays locked without confirmation -> GET 200 renders evidence -> confirm resets form and keeps sibling draft'
   await spa('/medical-records/21/visits/55')
@@ -953,7 +959,7 @@ async function recoveryWorkflow(browser, origin) {
   await browser.clickText('button', 'Xác nhận hoàn tất & khóa hồ sơ')
   await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.includes('Đang cập nhật'))")
   await spa('/patients')
-  await browser.wait("location.pathname==='/patients'")
+  await browser.wait("location.pathname==='/patients' && document.body.textContent.includes('Synthetic browser patient')")
   await spa('/medical-records/21')
   await browser.wait("location.pathname==='/medical-records/21' && [...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Tải lại trạng thái hồ sơ' && !x.disabled)")
   assert.equal(await browser.evaluate("Boolean([...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Hoàn tất hồ sơ')?.disabled)"), true)
@@ -1050,7 +1056,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.wait("location.pathname==='/login' && document.querySelector('#username')")
   await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
-  await browser.wait("location.pathname==='/patients' && document.querySelector('aside')?.textContent.includes('Synthetic browser staff')")
+  await browser.wait("location.pathname==='/emr' && document.querySelector('aside')?.textContent.includes('Synthetic browser staff')")
   await delay(900)
   assert.equal(await browser.evaluate("document.querySelector('aside')?.textContent.includes('Synthetic browser staff') && !document.querySelector('aside')?.textContent.includes('Stale Session A Name')"), true)
 
@@ -1087,8 +1093,8 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.wait("location.pathname==='/login'")
   await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
-  await browser.wait("location.pathname==='/patients'")
-  await browser.clickText('a', 'Hàng đợi tiếp nhận')
+  await browser.wait("location.pathname==='/emr'")
+  await spa('/consultations/queue')
   await browser.wait("location.pathname==='/consultations/queue' && document.body.textContent.includes('301') && document.body.textContent.includes('Synthetic browser patient')")
   state.failNextAccept409 = true
   await browser.submitIn('Nhận ca khám #301')
@@ -1096,6 +1102,8 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.clickText('button', 'Đọc lại dữ liệu')
   await browser.wait("!document.querySelector('[role=alert]')")
   await browser.submitIn('Nhận ca khám #301')
+  await browser.wait("location.pathname==='/emr/301'")
+  await spa('/medical-records/301')
   await browser.wait("location.pathname==='/medical-records/301' && document.body.textContent.includes('Bắt đầu khám')")
 
   stage = 'I09 & R20: doctor sees CAP personal-history, starts exam setting firstExamAt, prescribes, and patient sees read-only self-report + treatment'
@@ -1132,9 +1140,9 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.wait("location.pathname==='/login'")
   await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
   await browser.evaluate("document.querySelector('form').requestSubmit()")
-  await browser.wait("location.pathname==='/patients'")
+  await browser.wait("location.pathname==='/emr'")
   state.queueItems = [{ record_id: '302', patient_id: '11', full_name: 'Synthetic queue patient', loai_benh_an: 'CAP', status: 'draft' }]
-  await browser.clickText('a', 'Hàng đợi tiếp nhận')
+  await spa('/consultations/queue')
   await browser.wait("location.pathname==='/consultations/queue' && document.body.textContent.includes('Nhận ca khám #302')")
   state.failNextAccept500AfterCommit = true
   await browser.submitIn('Nhận ca khám #302')
@@ -1156,7 +1164,7 @@ async function consultationWorkflow(browser, origin, temporary) {
   await browser.clickText('button', 'Đọc lại dữ liệu')
   await browser.wait("[...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Đã thấy bản ghi đã lưu — kết thúc thao tác này') && document.querySelector('.readback-evidence')?.textContent.includes('302')")
   await browser.clickText('button', 'Đã thấy bản ghi đã lưu — kết thúc thao tác này')
-  await browser.wait("location.pathname==='/medical-records/302'")
+  await browser.wait("location.pathname==='/emr/302'")
 
   state.queueItems = Array.from({ length: 21 }, (_, idx) => ({
     record_id: String(401 + idx),
@@ -1209,6 +1217,7 @@ try {
   else if (recoveryMode) await recoveryWorkflow(browser, origin)
   else if (consultationMode) await consultationWorkflow(browser, origin, temporary)
   else {
+    const spa = async (path) => browser.evaluate(`history.pushState({},'',${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate'))`)
     stage = 'login and keyboard'
     await browser.call('Page.navigate', { url: `${origin}/login` })
     await browser.wait("Boolean(document.querySelector('#username'))")
@@ -1219,6 +1228,8 @@ try {
     assert.equal(await browser.evaluate('document.activeElement.id'), 'password')
     await browser.fill('#username', 'synthetic'); await browser.fill('#password', 'synthetic-browser-password')
     await browser.evaluate("document.querySelector('form').requestSubmit()")
+    await browser.wait("location.pathname==='/emr' && Boolean(document.querySelector('a[href=\"/patients\"]'))")
+    await browser.clickText('a', 'Bệnh nhân')
     await browser.wait("location.pathname==='/patients' && document.body.textContent.includes('Synthetic browser patient')")
     stage = 'first contact no match and permission errors keep input editable without readback lock'
     await browser.clickText('a', 'Tiếp nhận tài khoản bệnh nhân lần đầu')
@@ -1239,7 +1250,7 @@ try {
     assert.equal(state.firstLookups, 3)
     await browser.fill('[name=date]', '2026-11-07'); await browser.fill('[name=type]', caseType)
     await browser.evaluate("(() => { const f=document.querySelector('[name=type]').form; f.requestSubmit(); f.requestSubmit(); })()")
-    await browser.wait("location.pathname==='/medical-records/20' && document.body.textContent.includes('Bắt đầu khám')")
+    await browser.wait("location.pathname==='/emr/20'")
     assert.equal(state.firstIntakes, 1)
     await browser.clickText('a', 'Bệnh nhân')
     await browser.wait("location.pathname==='/patients' && document.body.textContent.includes('Synthetic browser patient')")
@@ -1251,6 +1262,8 @@ try {
     await browser.fill('select[name="type"]', caseType)
     await browser.submitIn('Tạo hồ sơ mới cho bệnh nhân này', true)
     stage = 'existing patient intake response, deferred clinical history and interval display'
+    await browser.wait("location.pathname==='/emr/22'")
+    await spa('/medical-records/22')
     await browser.wait("location.pathname==='/medical-records/22' && document.body.textContent.includes('Bắt đầu khám')")
     assert.equal(state.intakes, 1)
     assert.equal(state.clinicalSectionGets, 0)

@@ -37,15 +37,12 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
     useCustomTemplate && customTemplateId && !excludeBenhAn ? `/templates/${encodeURIComponent(customTemplateId)}` : '',
     { enabled: Boolean(session?.token && useCustomTemplate && customTemplateId && !excludeBenhAn) },
   )
-  const classifyState = useResource('/medical_records/classify-questions', {
-    enabled: Boolean(session?.token && writable && !useCustomTemplate),
-  })
   const classificationsState = useResource(
     recordId ? `/medical_records/${encodeURIComponent(recordId)}/classifications` : '',
     { enabled: Boolean(session?.token && recordId), refreshKey: revision },
   )
 
-  const templateSourceState = useCustomTemplate ? customTplState : classifyState
+  const templateSourceState = useCustomTemplate ? customTplState : { data: null, loading: false, error: null }
   const activeTemplate = templateSourceState.data?.ma_mau ? templateSourceState.data : null
   const sections = Array.isArray(activeTemplate?.phan) ? activeTemplate.phan : []
   const allQuestions = sections.flatMap((section) => section.cau_hoi || [])
@@ -54,7 +51,7 @@ export function RecordAnswersPanel({ recordId, visitId = null, recordType = null
   const visibleForms = (visitId
     ? forms.filter((f) => !f.visit_id || String(f.visit_id) === String(visitId))
     : forms).filter((f) => !(excludeBenhAn && (f.type === 'BENH_AN' || f.loai_mau === 'BENH_AN')))
-  const allowInlineForm = writable && !(excludeBenhAn && useCustomTemplate)
+  const allowInlineForm = Boolean(writable && useCustomTemplate && !excludeBenhAn && activeTemplate && activeTemplate.loai_mau !== 'PHAN_LOAI')
   const existingDraft = activeTemplate
     ? (visibleForms.find((f) => String(f.template_id) === String(activeTemplate.ma_mau) && f.status !== 'DA_NOP' && (!visitId || String(f.visit_id || '') === String(visitId)))
       || (!visitId ? visibleForms.find((f) => f.type === activeTemplate.loai_mau && f.status !== 'DA_NOP') : null)

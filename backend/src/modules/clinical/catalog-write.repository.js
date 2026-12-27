@@ -15,6 +15,13 @@ function createCatalogWriteRepository(client) {
       const { rows } = await client.query('SELECT 1 FROM public.khoaphong WHERE ma_khoa_phong = $1 AND ma_chi_nhanh = $2', [departmentId, branchId]);
       return rows.length > 0;
     },
+    async branchNameTaken(name, excludeId) {
+      const { rows } = await client.query(
+        'SELECT 1 FROM public.chinhanh WHERE lower(ten_chi_nhanh) = lower($1) AND ma_chi_nhanh <> $2 LIMIT 1',
+        [name, excludeId],
+      );
+      return rows.length > 0;
+    },
     async save(kind, id, input, branchId) {
       const definition = definitions[kind], entries = Object.entries(input);
       if (id !== null) {

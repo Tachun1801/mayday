@@ -131,7 +131,7 @@ function createWorkspaceSnapshotService({ pool, actionPermissions = DEFAULT_ACTI
 
         const boundTemplateId = resolveBoundTemplateId(record, visits, forms);
         const activeTemplateStructure = boundTemplateId
-          ? await repo.readBoundTemplateStructure(boundTemplateId)
+          ? await repo.readBoundTemplateStructure(boundTemplateId, principal?.staff_id ?? null)
           : null;
 
         const timeline = buildLongitudinalTimeline({

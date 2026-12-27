@@ -19,14 +19,18 @@ function notificationId(raw) {
 
 function registerTokenInput(body) {
   plainObject(body, ['fcm_token', 'token', 'provider', 'platform', 'device_type', 'app_code', 'metadata']);
-  const rawToken = body.token !== undefined ? body.token : body.fcm_token;
+  const rawToken = body.token ?? body.fcm_token;
   if (rawToken === undefined || rawToken === null) throw invalid('Missing device token', '9101');
   if (typeof rawToken !== 'string' || rawToken.includes('\0')) throw invalid('Invalid device token', '2002');
   const token = rawToken.trim();
   if (!token) throw invalid('Missing device token', '9101');
   if (token.length > 1024) throw invalid('Device token too long', '2003');
 
-  const provider = body.provider === undefined || body.provider === null ? 'FCM' : String(body.provider).trim().toUpperCase();
+  let provider = 'FCM';
+  if (body.provider !== undefined && body.provider !== null) {
+    if (typeof body.provider !== 'string') throw invalid('Invalid push provider', '2002');
+    provider = body.provider.trim().toUpperCase();
+  }
   if (!PROVIDERS.has(provider)) throw invalid('Invalid push provider', '2003');
 
   let platform = null;

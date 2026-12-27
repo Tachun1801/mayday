@@ -3,6 +3,7 @@ import { RecoveryContext } from '../../shared/recovery/context.js'
 import { createRecoveryStore } from '../../shared/recovery/store.js'
 import { SessionContext } from './context.js'
 import { requestApi } from '../../shared/api/business.js'
+import { businessPath } from '../../shared/api/business-path.js'
 import { clearUnauthorizedHandler, registerUnauthorizedHandler } from '../../shared/api/auth-bridge.js'
 import { applyRefreshedTokens, applySessionUserUpdate, classifyRefreshError, createSession, nextRefreshRetryMs, REFRESH_MARGIN_MS, resolveLogoutNotice, shouldSignOutSession } from './session.js'
 import { createSessionRefresher, restoreWebSession } from './web-session-refresh.js'
@@ -75,7 +76,25 @@ export function SessionProvider({ children }) {
     setSession(null)
     if (userInitiated && current?.token) {
       setLogoutNotice('Đã đăng xuất trên thiết bị này; đang gửi yêu cầu thu hồi phiên trên máy chủ…')
-      requestApi('/auth/logout', { method: 'POST', token: current.token, data: {}, webSession: true })
+      const baseUrl = import.meta.env.VITE_API_BASE_URL || '/'
+      const logoutUrl = `${baseUrl.replace(/\/+$/, '')}/${businessPath('/auth/logout', baseUrl)}`
+      const logoutRequest = typeof window !== 'undefined' && typeof window.fetch === 'function'
+        ? window.fetch(logoutUrl, {
+          method: 'POST',
+          credentials: 'include',
+          keepalive: true,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${current.token}`,
+            'X-Mayday-Web-Session': '1',
+          },
+          body: '{}',
+        }).then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          return res.json()
+        })
+        : requestApi('/auth/logout', { method: 'POST', token: current.token, data: {}, webSession: true })
+      logoutRequest
         .then(() => {
           if (!activeSessionRef.current) setLogoutNotice(resolveLogoutNotice(true))
         })

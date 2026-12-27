@@ -17,9 +17,10 @@ function fixture({ target = true, outside = false, permission = { id: '20', name
       calls.push({ sql, values });
       if (fail && sql.includes(fail.sql)) throw Object.assign(new Error('synthetic private SQL'), { code: fail.code });
       if (sql.includes('FOR SHARE OF a, nv')) return { rows: [{ account_id: '1', person_id: '2', role_id: '3', branch_id: '9' }] };
+      if (sql.includes('FROM public.vaitroquyenhan WHERE ma_quyen_han = $1')) return { rows: [] };
       if (sql.startsWith('SELECT ma_vai_tro')) return { rows: [{ id: values[0] }] };
       if (sql.startsWith('SELECT q.ma_quyen_han')) return { rows: (values[0] === '3' ? actorPermissions : targetPermissions).map((name, i) => ({ id: String(i + 10), name })) };
-      if (sql.includes('FOR UPDATE OF a')) return { rows: target ? [{ account_id: '4', person_id: '5', role_id: '6' }] : [] };
+      if (sql.includes('FOR UPDATE OF a')) return { rows: target ? [typeof target === 'object' ? target : { account_id: '4', person_id: '5', role_id: '6' }] : [] };
       if (sql.includes('AS outside_scope')) return { rows: [{ outside_scope: outside }] };
       if (sql.includes('FROM public.quyenhan WHERE ma_quyen_han = $1 FOR UPDATE')) return { rows: permission ? [permission] : [] };
       if (sql.startsWith('SELECT ma_quyen_han::text AS id, ten_quyen_han AS name')) return { rows: (selected ?? [permission]).filter(Boolean) };
@@ -55,6 +56,16 @@ test('account delete removes taikhoan, nhanvien then nguoi, and refuses self, ab
   await assert.rejects(self.service.deleteAccount(actor, '1'), { status: 403, code: '3101' }); assert.equal(changed(self).length, 0);
   const absent = fixture({ target: false });
   await assert.rejects(absent.service.deleteAccount(actor, '4'), { status: 404, code: '3007' }); assert.equal(changed(absent).length, 0);
+});
+
+test('BUG-06: account delete removes both nhanvien and benhnhan for unused dual-identity account', async () => {
+  const dual = fixture({ target: { account_id: '4', person_id: '5', role_id: '6', is_patient: false, has_patient_row: true } });
+  assert.deepEqual(await dual.service.deleteAccount(actor, '4'), {});
+  assert.deepEqual(
+    changed(dual).map(({ sql }) => sql.split(' WHERE')[0]),
+    ['DELETE FROM public.taikhoan', 'DELETE FROM public.nhanvien', 'DELETE FROM public.benhnhan', 'DELETE FROM public.nguoi'],
+  );
+  assert.equal(dual.calls.at(-1).sql, 'COMMIT');
 });
 
 test('account delete maps foreign-key blocks (also at COMMIT) to 409 and rolls back', async () => {
@@ -159,7 +170,7 @@ test('Sheet admin HTTP shapes list/detail/delete responses, staff-only and sibli
     code: '1000',
     message: 'OK',
     data: [{
-      user_id: '9', full_name: 'Staff One', phone: '0912345678', role_id: '2', is_active: 1, user_type: 'staff',
+      user_id: '9', full_name: 'Staff One', phone: '0912345678', role_id: '2', role_name: null, role_display_name: null, is_active: 1, user_type: 'staff',
       department_id: '18', department_name: 'Khoa Da lieu', room_id: '55', room_name: 'Phong 101',
     }],
     total: 1,

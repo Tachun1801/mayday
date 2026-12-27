@@ -132,10 +132,20 @@ async function deleteUasAssessment(client, visitId) {
 }
 
 async function deleteProms(client, visitId) {
-  await client.query('DELETE FROM public.ketquaproms WHERE ma_phien_kham_man = $1', [visitId]);
+  await client.query(
+    `UPDATE public.ketquaproms
+     SET uct_diem = NULL,
+         aect_diem = NULL,
+         dlqi_diem = NULL,
+         cu_q2ol_diem = NULL,
+         thoi_diem_cap_nhat = CURRENT_TIMESTAMP
+     WHERE ma_phien_kham_man = $1 AND act_diem_legacy IS NOT NULL`,
+    [visitId],
+  );
+  await client.query('DELETE FROM public.ketquaproms WHERE ma_phien_kham_man = $1 AND act_diem_legacy IS NULL', [visitId]);
 }
 
-async function upsertProms(client, visitId, input) {
+async function upsertProms(client, visitId, input, { preserveActLegacy = false } = {}) {
   const { rows } = await client.query(
     `SELECT ma_ket_qua_proms::text AS id
      FROM public.ketquaproms
@@ -146,11 +156,12 @@ async function upsertProms(client, visitId, input) {
     [visitId],
   );
   if (rows[0]) {
+    const actExpr = preserveActLegacy ? 'COALESCE($4, act_diem_legacy)' : '$4';
     await client.query(
       `UPDATE public.ketquaproms
        SET uct_diem = $2,
            aect_diem = $3,
-           act_diem_legacy = $4,
+           act_diem_legacy = ${actExpr},
            dlqi_diem = $5,
            cu_q2ol_diem = $6,
            thoi_diem_cap_nhat = CURRENT_TIMESTAMP

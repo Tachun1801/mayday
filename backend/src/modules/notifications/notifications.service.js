@@ -73,7 +73,13 @@ function createNotificationsService(pool) {
         return { id, is_read: true };
       }
       const updated = await repository.markRead(id, accountId);
-      if (!updated) throw new HttpError(404, '9102', 'Notification not found');
+      if (!updated) {
+        const current = await repository.findActiveOwner(id);
+        if (current && String(current.account_id ?? current) === accountId && current.read_at != null) {
+          return { id, is_read: true };
+        }
+        throw new HttpError(404, '9102', 'Notification not found');
+      }
       return { id, is_read: true };
     },
 

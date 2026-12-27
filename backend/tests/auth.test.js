@@ -136,6 +136,47 @@ test('Bug #12: 10-digit username logs in directly without phone disambiguation; 
   assert.equal(legacyRes.user_info.account_id, '20');
 });
 
+test('BUG-01: active phone login ignores inactive account whose username equals that phone', async () => {
+  const { account } = fixture();
+  const victim = { ...account, account_id: '20', person_id: '120', username: 'victim_user', phone: '0912345678', is_active: true };
+  for (const ghostPhone of ['0912345678', '0988888888']) {
+    const ghost = { ...account, account_id: '10', person_id: '110', username: '0912345678', phone: ghostPhone, is_active: false };
+    const pool = {
+      async query(sql, params) {
+        if (sql.includes('lower(a.ten_dang_nhap)')) {
+          return { rows: [ghost, victim].filter((a) => a.username.toLowerCase() === params[0].toLowerCase()) };
+        }
+        if (sql.includes('n.so_dien_thoai = $1')) {
+          return { rows: [ghost, victim].filter((a) => a.phone === params[0] && a.is_active) };
+        }
+        return { rows: [ghost, victim].filter((a) => a.account_id === params[0]) };
+      },
+    };
+    const res = await createAuthModule({ pool: withSessions(pool), jwtSecret: SECRET }).service.login({ phone: '0912345678', password: PASSWORD });
+    assert.equal(res.user_info.account_id, '20');
+    const webRes = await createAuthModule({ pool: withSessions(pool), jwtSecret: SECRET }).service.login({ username: '0912345678', password: PASSWORD });
+    assert.equal(webRes.user_info.account_id, '20');
+  }
+
+  // Inactive ghost alone with no active phone match must still reject 401/3008.
+  const ghostOnly = { ...account, account_id: '10', person_id: '110', username: '0912345678', phone: '0912345678', is_active: false };
+  const ghostOnlyPool = {
+    async query(sql, params) {
+      if (sql.includes('lower(a.ten_dang_nhap)')) return { rows: params[0] === ghostOnly.username ? [ghostOnly] : [] };
+      if (sql.includes('n.so_dien_thoai = $1')) return { rows: [] };
+      return { rows: params[0] === ghostOnly.account_id ? [ghostOnly] : [] };
+    },
+  };
+  await assert.rejects(
+    createAuthModule({ pool: withSessions(ghostOnlyPool), jwtSecret: SECRET }).service.login({ phone: '0912345678', password: PASSWORD }),
+    { status: 401, code: '3008' },
+  );
+  await assert.rejects(
+    createAuthModule({ pool: withSessions(ghostOnlyPool), jwtSecret: SECRET }).service.login({ username: '0912345678', password: PASSWORD }),
+    { status: 401, code: '3008' },
+  );
+});
+
 test('invalid login input is rejected before SQL, including oversized bcrypt input', async () => {
   const { auth, calls } = fixture();
   for (const [input, code] of [[null, '2003'], [[], '2003'], [{}, '2001'], [{ username: '', password: PASSWORD }, '2001'],

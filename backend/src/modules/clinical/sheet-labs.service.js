@@ -9,7 +9,7 @@ function mapDbError(error) {
   if (['40001', '40P01'].includes(error.code)) return new HttpError(409, '2003', 'Conflicting laboratory request data');
   if (error.code === 'P0001') {
     const msg = error.message || '';
-    if (/đã có kết quả|mục cuối cùng|đã hủy/i.test(msg)) return new HttpError(409, '4009', 'Invalid laboratory request state transition');
+    if (/đã có kết quả|mục cuối cùng|đã hủy|đã hoàn thành|da hoan thanh/i.test(msg)) return new HttpError(409, '4009', 'Invalid laboratory request state transition');
     return new HttpError(400, '2003', 'Invalid laboratory request parameter');
   }
   if (['23503', '23514', '23502', '22001'].includes(error.code)) return new HttpError(400, '2003', 'Invalid parameter value');
@@ -65,6 +65,9 @@ function createSheetLabService(pool) {
           }
           if (!['draft', 'in_progress'].includes(record.status)) {
             throw new HttpError(409, record.status === 'completed' ? '4003' : '4009', 'Medical record is not writable');
+          }
+          if (record.kind === 'TUY_CHINH') {
+            throw new HttpError(400, '2003', 'Laboratory requests are only supported for CAP and MAN records');
           }
           const id = await repository.createLabRequest(client, {
             visitId: visit.id,

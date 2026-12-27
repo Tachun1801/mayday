@@ -159,9 +159,18 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
     },
     async updatePermission(principal, id, body) {
       const permissionId = validate.identifier(id), input = validate.permissionInput(body, true);
-      return run(principal, async (repository) => {
+      return run(principal, async (repository, actor, names) => {
         const current = await repository.permission(permissionId);
         if (!current) throw missing('Permission not found');
+        const assignedRoles = await repository.permissionAssignedRoles(permissionId);
+        if (assignedRoles.length > 0) {
+          if (!names.has(current.name)) throw denied();
+          for (const roleId of assignedRoles) {
+            if (roleId === actor.role_id) throw denied();
+            await assertRoleScope(repository, roleId, actor);
+            if (!(await repository.permissions(roleId)).every((p) => names.has(p.name))) throw denied();
+          }
+        }
         if (input.name !== undefined && input.name !== current.name && (protectedNames.has(current.name) || protectedNames.has(input.name))) throw denied();
         if (!Object.keys(input).length) throw validate.invalid();
         return repository.updatePermission(permissionId, input);
@@ -169,9 +178,18 @@ function createAdministrationWriteService(pool, { hashPassword = (password) => b
     },
     async deletePermission(principal, id) {
       const permissionId = validate.identifier(id);
-      return run(principal, async (repository) => {
+      return run(principal, async (repository, actor, names) => {
         const current = await repository.permission(permissionId);
         if (!current) throw missing('Permission not found');
+        const assignedRoles = await repository.permissionAssignedRoles(permissionId);
+        if (assignedRoles.length > 0) {
+          if (!names.has(current.name)) throw denied();
+          for (const roleId of assignedRoles) {
+            if (roleId === actor.role_id) throw denied();
+            await assertRoleScope(repository, roleId, actor);
+            if (!(await repository.permissions(roleId)).every((p) => names.has(p.name))) throw denied();
+          }
+        }
         if (protectedNames.has(current.name)) throw denied();
         await repository.deletePermission(permissionId);
         return {};

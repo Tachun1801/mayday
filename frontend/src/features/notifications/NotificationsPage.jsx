@@ -116,7 +116,7 @@ export function NotificationsPage({
     <div className="page-header-row">
       <h1>Hộp thông báo</h1>
       <span className={`badge ${unreadCount > 0 ? 'badge-in-progress' : 'badge-completed'} tabular-nums`}>
-        Chưa đọc: {unreadCount} / Tổng: {total}
+        {type || unreadOnly ? `Tổng chưa đọc: ${unreadCount} · Khớp bộ lọc: ${total}` : `Chưa đọc: ${unreadCount} / Tổng: ${total}`}
       </span>
     </div>
     <div className="filters">
@@ -130,7 +130,7 @@ export function NotificationsPage({
         <input id={`${id}-unread`} name="unread_only" type="checkbox" checked={unreadOnly} onChange={(e) => { setUnreadOnly(e.target.checked); setPage(1) }} />
         Chỉ hiện chưa đọc
       </label>
-      <button type="button" className="secondary" disabled={Boolean(busyId) || (unreadCount === 0 && !type)} onClick={() => runAction('all', '/notifications/read-all', 'PUT', 'Đã đánh dấu đọc tất cả thông báo.', () => setPage((p) => nextPageAfterNotificationAction({ page: p, itemCount: items.length, action: 'read-all', unreadOnly })))}>
+      <button type="button" className="secondary" disabled={Boolean(busyId) || unreadCount === 0} onClick={() => runAction('all', '/notifications/read-all', 'PUT', 'Đã đánh dấu đọc tất cả thông báo.', () => setPage((p) => nextPageAfterNotificationAction({ page: p, itemCount: items.length, action: 'read-all', unreadOnly })))}>
         {busyId === 'all' ? 'Đang cập nhật…' : 'Đánh dấu đọc tất cả'}
       </button>
     </div>

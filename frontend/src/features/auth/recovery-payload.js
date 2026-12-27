@@ -5,7 +5,6 @@ export function buildForgotPayload(rawLogin) {
   const login = String(rawLogin ?? '').trim()
   if (!login) throw new Error('Vui lòng nhập số điện thoại hoặc tên đăng nhập.')
   if (login.length > 100 || login.includes('\0')) throw new Error('Số điện thoại hoặc tên đăng nhập không hợp lệ.')
-  if (/^\d+$/.test(login) && !PHONE_RE.test(login)) throw new Error('Số điện thoại phải gồm đúng 10 chữ số.')
   return PHONE_RE.test(login) ? { phone: login } : { username: login }
 }
 
@@ -26,8 +25,8 @@ export function buildResetPayload({ login, otp, newPassword, confirmPassword }) 
 export function formatRecoveryError(failure) {
   if (!failure) return 'Không thể thực hiện yêu cầu khôi phục mật khẩu.'
   if (failure.status === 503) return 'Dịch vụ gửi mã OTP hiện chưa sẵn sàng. Vui lòng thử lại sau hoặc liên hệ quản trị.'
+  if (failure.code === '9993') return 'Mã OTP không đúng, đã hết hạn hoặc đã quá số lần nhập sai. Vui lòng yêu cầu mã mới.'
   if (failure.status === 429) return 'Bạn đã thao tác quá nhiều lần. Vui lòng chờ một lát rồi thử lại.'
   if (failure.status === 404) return 'Không tìm thấy tài khoản đang hoạt động khớp thông tin đã nhập.'
-  if (failure.code === '9993') return 'Mã OTP không đúng hoặc đã hết hạn.'
   return failure.message || 'Không thể thực hiện yêu cầu khôi phục mật khẩu.'
 }

@@ -266,6 +266,28 @@ test('HTTP web-session: refresh-token rotates HttpOnly cookies without exposing 
   assert.equal(badArray.status, 400);
   assert.equal((await badArray.json()).code, '1003');
 
+  // Re-login as web session: cookie-only logout requires X-Mayday-Web-Session: 1 and rejects malformed Authorization
+  f.state.active = true;
+  const loginCookieOnly = await fetch(`${base}/login`, {
+    method: 'POST', headers: { ...webHeaders, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'fixture', password: PASSWORD }),
+  });
+  const cookieOnlyHeader = loginCookieOnly.headers.getSetCookie().map((h) => h.split(';')[0]).join('; ');
+  const revokedBefore = f.state.revoked.length;
+  // Missing X-Mayday-Web-Session header (CSRF guard) -> 401
+  assert.equal((await fetch(`${base}/logout`, { method: 'POST', headers: { cookie: cookieOnlyHeader } })).status, 401);
+  // Explicit malformed Authorization must never fall back to cookie -> 401
+  assert.equal((await fetch(`${base}/logout`, { method: 'POST', headers: { ...webHeaders, cookie: cookieOnlyHeader, Authorization: 'Basic abc' } })).status, 401);
+  // Valid web-session cookie + header without Authorization -> 200, revokes session & clears both cookies
+  const cookieLogout = await fetch(`${base}/logout`, {
+    method: 'POST', headers: { ...webHeaders, cookie: cookieOnlyHeader },
+  });
+  assert.equal(cookieLogout.status, 200);
+  assert.equal(f.state.revoked.length, revokedBefore + 1);
+  const cookieLogoutCleared = cookieLogout.headers.getSetCookie();
+  assert.equal(cookieLogoutCleared.length, 2);
+  for (const header of cookieLogoutCleared) assert.match(header, /Expires=Thu, 01 Jan 1970/);
+
   // Re-login as web session: DELETE /sessions/:currentSid and POST /change-password clear web cookies
   f.state.active = true;
   const login2 = await fetch(`${base}/login`, {

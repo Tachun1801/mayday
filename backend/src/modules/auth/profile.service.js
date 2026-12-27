@@ -42,7 +42,7 @@ function present(principal, row) {
   const yearOfBirth = row.birth_date ? Number(row.birth_date.slice(0, 4)) : null;
   const isPatient = Boolean(principal.patient_id);
   const isStaff = Boolean(principal.staff_id || row.branch_id);
-  const userType = isStaff && !isPatient ? 'staff' : isPatient ? 'patient' : 'staff';
+  const userType = isStaff ? 'staff' : 'patient';
   const hasAvatar = Boolean(row.avatar_path);
   const avatarUrl = hasAvatar && principal.account_id ? `/api/v1/users/${principal.account_id}/avatar` : null;
   const firstVisit = row.first_visit instanceof Date ? row.first_visit.toISOString() : row.first_visit ?? null;

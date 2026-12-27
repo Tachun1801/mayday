@@ -421,16 +421,20 @@ function createWorkspaceSnapshotRepository(client) {
       };
     },
 
-    async readBoundTemplateStructure(templateId) {
+    async readBoundTemplateStructure(templateId, actorStaffId = null) {
       if (!templateId) return null;
       const { rows: tplRows } = await client.query(
         `SELECT m.ma_mau::text AS ma_mau, m.ma_code, m.ten_mau, m.mo_ta,
-           m.loai_mau, m.phien_ban, m.trang_thai, m.pham_vi_chia_se
+           m.loai_mau, m.phien_ban, m.trang_thai, m.pham_vi_chia_se, m.ma_nguoi_tao::text AS ma_nguoi_tao
          FROM public.maubieu m WHERE m.ma_mau = $1 LIMIT 1`,
         [templateId],
       );
       const tpl = tplRows[0];
       if (!tpl) return null;
+      if (tpl.loai_mau === 'BENH_AN' && ((tpl.pham_vi_chia_se !== undefined && tpl.pham_vi_chia_se !== 'CONG_KHAI') || tpl.trang_thai === 'NHAP')) {
+        const isAuthor = actorStaffId && tpl.ma_nguoi_tao && String(tpl.ma_nguoi_tao) === String(actorStaffId);
+        if (!isAuthor) return null;
+      }
 
       const { rows: sectionRows } = await client.query(
         `SELECT p.ma_phan::text AS ma_phan, p.tieu_de, p.mo_ta, p.thu_tu

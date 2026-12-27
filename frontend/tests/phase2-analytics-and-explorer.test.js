@@ -180,6 +180,7 @@ test('OpenApiExplorerPanel filters endpoints and displays response codes, while 
 
   // Unauthenticated / patient SystemStatus renders ONLY /health status card
   const publicStatusHtml = render('SystemStatus', {}, null)
+  assert.match(publicStatusHtml, /<h1[^>]*id="status-heading"/)
   assert.match(publicStatusHtml, /Trạng thái hệ thống/)
   assert.doesNotMatch(publicStatusHtml, /Trình tra cứu Hợp đồng API/i)
 

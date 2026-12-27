@@ -63,7 +63,8 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       });
       return rows.map((row) => ({ ...row, gender: genderOut(row.gender) }));
     },
-    async createPatient(body) {
+    async createPatient(auth, body) {
+      assertTreatingDoctorRole(auth);
       if (!patientSignupRoleId) throw fail(503, '9902', 'Patient role is not configured');
       object(body, PATIENT_FIELDS);
       const account = {}, extra = {};
@@ -150,6 +151,9 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
         if (!await repository.patientExists(client, patientId)) {
           throw fail(404, '4001', 'Patient not found');
         }
+        if (isStaff && !await repository.isAssignedToPatient(client, patientId, String(auth.staff_id))) {
+          throw fail(403, '3105', 'Doctor not assigned to this patient');
+        }
 
         let created;
         let resolvedTemplateId = null;
@@ -162,7 +166,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
           const template = await repository.resolveBenhAnTemplate(client, input.templateRef);
           if (!template || template.type !== 'BENH_AN') throw fail(404, '4101', 'Template not found');
           if (template.status !== 'DANG_DUNG') throw fail(409, '4105', 'Template is not published');
-          if (template.visibility && template.visibility !== 'CONG_KHAI' && String(template.created_by || '') !== String(auth.staff_id || '')) {
+          if (template.visibility !== 'CONG_KHAI' && String(template.created_by || '') !== String(auth.staff_id || '')) {
             throw fail(403, '3103', 'Private template belongs to another doctor');
           }
           resolvedTemplateId = template.id;
@@ -267,6 +271,9 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
       const patientId = auth.patient_id ? String(auth.patient_id) : null;
       const actorPersonId = String(auth.person_id || auth.staff_id || auth.patient_id);
       const { status, instructions, reason } = closeInput(body, rules);
+      if (status === 'cancelled' && instructions !== undefined) {
+        throw fail(400, '2003', 'Cannot set instructions when cancelling a medical record');
+      }
       return tx(async (client) => {
         const record = await repository.lockRecord(client, id);
         if (!record) throw notFound();
@@ -290,7 +297,7 @@ function createSheetRecordService({ pool, patientSignupRoleId }) {
           await repository.setRecordStatus(client, id, status);
         }
         if (typeof instructions === 'string') await repository.setLatestInstructions(client, id, staffId, instructions);
-        if (staffId) {
+        if (staffId && !actingAsPatientOwnerCancel) {
           await publishPatientNotificationSafely(client, {
             patientId: record.patient_id,
             type: 'HE_THONG',

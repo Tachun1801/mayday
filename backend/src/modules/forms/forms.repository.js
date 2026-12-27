@@ -301,6 +301,14 @@ function createFormsRepository(pool) {
       return rows.length > 0;
     },
 
+    async isAssignedToPatient(db, patientId, staffId) {
+      const { rows } = await db.query(
+        'SELECT 1 FROM public.hosobenhan h JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so WHERE h.ma_benh_nhan = $1 AND pk.ma_bac_si = $2 LIMIT 1',
+        [patientId, staffId],
+      );
+      return rows.length > 0;
+    },
+
     async listRecordAnswers(recordId) {
       const { rows } = await pool.query(
         `SELECT p.ma_phieu::text AS form_id, p.ma_mau::text AS template_id, p.loai_mau AS type,

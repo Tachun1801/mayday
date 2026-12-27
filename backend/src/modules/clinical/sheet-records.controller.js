@@ -8,7 +8,7 @@ const PATCH_RULES = { fields: ['status', 'reason'], statuses: ['cancelled'] };
 function createSheetRecordControllers(service) {
   return {
     async searchPatients(req, res) { ok(res, await service.searchPatients(req.auth, req.query)); },
-    async createPatient(req, res) { ok(res, await service.createPatient(req.body), 201); },
+    async createPatient(req, res) { ok(res, await service.createPatient(req.auth, req.body), 201); },
     async createRecord(req, res) {
       const created = await service.createRecord(req.auth, req.body);
       ok(res, {

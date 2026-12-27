@@ -5,7 +5,10 @@ function corsMiddleware(origins = []) {
   const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
   const headers = ['authorization', 'content-type', 'x-file-name', 'x-file-category', 'x-file-description', 'x-file-blur-score', 'x-mayday-web-session'];
   const webSessionPaths = new Set(['login', 'refresh-token', 'web-session', 'logout', 'change-password'].map(path => `/api/v1/auth/${path}`));
-  const isWebSessionPath = (path) => webSessionPaths.has(path) || /^\/api\/v1\/auth\/sessions\/[^/]+$/.test(path);
+  const isWebSessionPath = (path) => {
+    const normalized = String(path || '').replace(/\/+$/, '').toLowerCase();
+    return webSessionPaths.has(normalized) || /^\/api\/v1\/auth\/sessions\/[^/]+$/.test(normalized);
+  };
   return (req, res, next) => {
     res.vary('Origin');
     const origin = req.get('origin');
@@ -16,9 +19,9 @@ function corsMiddleware(origins = []) {
       // This preserves same-origin development requests through the Vite proxy.
       return next();
     }
-    res.set('Access-Control-Allow-Origin', origin);
-    res.set('Access-Control-Expose-Headers', 'Retry-After, X-Mayday-Web-Refreshable');
     if (req.method !== 'OPTIONS') {
+      res.set('Access-Control-Allow-Origin', origin);
+      res.set('Access-Control-Expose-Headers', 'Retry-After, X-Mayday-Web-Refreshable');
       if (isWebSessionPath(req.path)) {
         res.vary('X-Mayday-Web-Session');
         if (req.get('X-Mayday-Web-Session') === '1') res.set('Access-Control-Allow-Credentials', 'true');
@@ -33,6 +36,8 @@ function corsMiddleware(origins = []) {
         requestedHeaders.some((header) => !headers.includes(header))) {
       return res.status(403).json({ code: publicCode('3101'), message: 'CORS request not allowed', data: null });
     }
+    res.set('Access-Control-Allow-Origin', origin);
+    res.set('Access-Control-Expose-Headers', 'Retry-After, X-Mayday-Web-Refreshable');
     if (isWebSessionPath(req.path) && requestedHeaders.includes('x-mayday-web-session')) {
       res.set('Access-Control-Allow-Credentials', 'true');
     }

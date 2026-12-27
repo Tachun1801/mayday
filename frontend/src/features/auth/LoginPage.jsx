@@ -6,8 +6,9 @@ import { PasswordInput } from '../../shared/ui/PasswordInput.jsx'
 import { isSessionActive, isStaffPathCompatible, sessionHome } from './session.js'
 import { useSession } from './context.js'
 
-// Sheet `1.2 login` signs in with `phone`; other values are legacy usernames.
-const loginPayload = (login, password) => (/^\d{10}$/.test(login) ? { phone: login, password } : { username: login, password })
+// Send `username` so the backend resolves exact username first (including 10-digit usernames whose phone changed)
+// and falls back to unique phone lookup when no exact username matches.
+const loginPayload = (login, password) => ({ username: login, password })
 
 export function LoginPage() {
   const location = useLocation()

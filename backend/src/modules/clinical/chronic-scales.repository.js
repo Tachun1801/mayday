@@ -150,6 +150,12 @@ async function findRedFlagScreeningBySession(client, patientId, sessionUuid) {
     `SELECT ma_luot_sang_loc::text AS id,
         ma_phien_ung_dung::text AS ma_phien_ung_dung,
         phien_ban_bo_cau_hoi,
+        co_kho_tho_kho_khe_nghen_hong,
+        co_chong_mat_tuc_nguc_sap_ngat,
+        co_sung_moi_luoi_co_hong,
+        co_dau_bung_non_lien_tuc,
+        xac_nhan_muon_goi_cap_cuu,
+        da_nhan_nut_goi_cap_cuu,
         co_nguy_co_phan_ve,
         ket_qua_dieu_huong,
         thoi_diem_hoan_tat
@@ -190,6 +196,14 @@ async function listPatientRedFlagScreenings(pool, patientId, paging) {
   return { items: rows, total: Number(countRows[0]?.total || 0), page: paging.page, limit: paging.limit };
 }
 
+async function hasUasAssessmentForVisit(client, visitId) {
+  const { rows } = await client.query(
+    'SELECT EXISTS (SELECT 1 FROM public.danhgiamucdohoatdongbenh WHERE ma_phien_kham_man = $1) AS exists',
+    [visitId],
+  );
+  return rows[0]?.exists === true;
+}
+
 async function insertUasAssessment(client, visitId, assessorId, input) {
   const { rows } = await client.query(
     `INSERT INTO public.danhgiamucdohoatdongbenh
@@ -221,6 +235,7 @@ async function insertUasAssessment(client, visitId, assessorId, input) {
 
 module.exports = {
   insertProms,
+  hasUasAssessmentForVisit,
   insertUasAssessment,
   insertDailyAas,
   listProvocationTypes,

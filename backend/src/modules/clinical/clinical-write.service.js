@@ -114,6 +114,16 @@ function createClinicalWriteService(pool) {
         }
         const table = record.loai_benh_an === 'CAP' ? 'benhanmaydaycap' : 'benhanmaydayman';
         const detail = validate.patch(table, body.detail ?? {}, true);
+        if (record.loai_benh_an === 'CAP') {
+          const acuteKeys = ['cd_soc_phan_ve', 'cd_phan_ve', 'cd_may_day_cap_nang', 'cd_may_day_cap_thong_thuong'];
+          const acuteTrue = acuteKeys.filter((key) => detail[key] === true);
+          if (acuteTrue.length > 1) throw validate.invalid();
+          if (acuteTrue.length === 1) {
+            for (const key of acuteKeys) {
+              if (key !== acuteTrue[0]) detail[key] = false;
+            }
+          }
+        }
         await repository.updateFields(client, 'hosobenhan', 'ma_ho_so', recordId, common);
         await repository.updateFields(client, table, 'ma_ho_so', recordId, detail);
         return { id: recordId };

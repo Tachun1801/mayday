@@ -11,6 +11,8 @@ const basic = (row) => ({
   full_name: row.full_name,
   phone: row.phone,
   role_id: row.role_id,
+  role_name: row.role_name ?? null,
+  role_display_name: row.role_display_name ?? null,
   is_active: row.is_active ? 1 : 0,
   user_type: row.user_type,
   department_id: row.department_id ?? null,

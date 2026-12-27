@@ -34,6 +34,8 @@ function timestamp(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) {
     throw invalid();
   }
+  const tz = /([+-])(\d{2}):(\d{2})$/.exec(value);
+  if (tz && (Number(tz[2]) > 15 || Number(tz[3]) > 59)) throw invalid();
   date(value.slice(0, 10));
   return value;
 }
@@ -277,6 +279,8 @@ function validateUasAssessmentInput(body) {
     [hss7_san_phu_dung_thuoc_khong_deu, iss7_ngua_dung_thuoc_khong_deu, uas7_tong_dung_thuoc_khong_deu],
   ]) {
     if (hss !== null && iss !== null && uas !== null && uas !== hss + iss) throw invalid();
+    if (uas !== null && hss !== null && (uas < hss || uas - hss > 21)) throw invalid();
+    if (uas !== null && iss !== null && (uas < iss || uas - iss > 21)) throw invalid();
   }
 
   return {

@@ -11,10 +11,15 @@ import { useBranchTopology } from './use-branch-topology.js'
 
 export function StaffCreateForm({ reload, recovery, topology = null }) {
   const { session } = useSession()
-  const id = useId(), mutation = useMutation('/admin/staff', 'POST', reload, { recovery, kind: 'create' })
+  const id = useId()
   const [error, setError] = useState('')
   const [selectedDept, setSelectedDept] = useState('')
   const [selectedRoom, setSelectedRoom] = useState('')
+  const mutation = useMutation('/admin/staff', 'POST', (data) => {
+    setSelectedDept('')
+    setSelectedRoom('')
+    return reload?.(data)
+  }, { recovery, kind: 'create' })
   const fetchedTopology = useBranchTopology(topology ? null : session?.user?.branch_id)
   const { departments, rooms } = topology || fetchedTopology
   const availableRooms = selectedDept
@@ -45,7 +50,7 @@ export function StaffCreateForm({ reload, recovery, topology = null }) {
       return
     }
     setError('')
-    const payload = Object.fromEntries(['username', 'password', 'full_name', 'phone', 'role_id'].map((name) => [name, String(form.get(name) || '')]))
+    const payload = { username, password, full_name: fullName, phone, role_id: roleId }
     if (departmentId) payload.department_id = departmentId
     if (roomId) payload.room_id = roomId
     mutation.save(payload)

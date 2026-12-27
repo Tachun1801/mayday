@@ -68,7 +68,7 @@ function validateProfilePatch(input) {
   }
   const changes = { ...input };
   if (Object.hasOwn(changes, 'full_name')) {
-    if (typeof changes.full_name !== 'string' || !changes.full_name.trim() || [...changes.full_name.trim()].length > 150) {
+    if (typeof changes.full_name !== 'string' || changes.full_name.includes('\0') || !changes.full_name.trim() || [...changes.full_name.trim()].length > 150) {
       throw authError(400, '2003', 'Invalid parameter value');
     }
     changes.full_name = changes.full_name.trim();
@@ -148,11 +148,11 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       const login = input.phone ?? input.username;
       if (login == null || login === '' || input.password == null || input.password === '') throw authError(400, '2001', 'Missing required parameter');
       if (typeof login !== 'string' || typeof input.password !== 'string') throw authError(400, '2002', 'Invalid parameter type');
-      if (!login.trim() || [...login.trim()].length > 100 || Buffer.byteLength(input.password) > 72) throw authError(400, '2003', 'Invalid parameter value');
+      if (login.includes('\0') || !login.trim() || [...login.trim()].length > 100 || Buffer.byteLength(input.password) > 72) throw authError(400, '2003', 'Invalid parameter value');
       if (input.phone != null && !/^\d{10}$/.test(input.phone.trim())) throw authError(400, '2004', 'Invalid phone number format');
       // Optional extension beyond the Sheet (which has no device field): the session table requires a platform.
       if (input.platform != null && !PLATFORMS.includes(input.platform)) throw authError(400, '2003', 'Invalid parameter value');
-      if (input.device_name != null && (typeof input.device_name !== 'string' || !input.device_name.trim() || [...input.device_name.trim()].length > 150)) {
+      if (input.device_name != null && (typeof input.device_name !== 'string' || input.device_name.includes('\0') || !input.device_name.trim() || [...input.device_name.trim()].length > 150)) {
         throw authError(400, '2003', 'Invalid parameter value');
       }
       const identifier = login.trim();
@@ -161,8 +161,9 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
       if (input.phone != null) {
         // nguoi.so_dien_thoai is not UNIQUE and a username may look like someone else's phone. Resolve only when exactly
         // one account can be meant; otherwise ask the caller to sign in with a username.
+        const activeByName = byName?.is_active === true ? byName : null;
         const byPhone = await repository.findActiveByPhone(identifier);
-        const candidates = [byName, ...byPhone].filter(Boolean)
+        const candidates = [activeByName, ...byPhone].filter(Boolean)
           .filter((item, index, all) => all.findIndex((other) => other.account_id === item.account_id) === index);
         if (candidates.length > 1) {
           const exact = candidates.filter((item) => item.username?.toLowerCase() === identifier && item.phone === identifier);
@@ -171,8 +172,8 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
         } else {
           account = byPhone.length === 0 ? null : (candidates[0] || null);
         }
-      } else if (!byName && /^\d{10}$/.test(identifier)) {
-        // Legacy client sending a phone number in `username`: fall back to phone lookup only when no exact username matches.
+      } else if ((!byName || byName.is_active !== true) && /^\d{10}$/.test(identifier)) {
+        // Legacy/web client sending a phone number in `username`: fall back to active phone lookup when no active exact username matches.
         const byPhone = await repository.findActiveByPhone(identifier);
         if (byPhone.length > 1) throw authError(400, '2003', 'Phone number matches several accounts; sign in with username');
         account = byPhone[0] || null;
@@ -233,7 +234,16 @@ function createAuthService({ repository, jwtSecret, passwordVerifier = verifyBcr
     async updateOwnProfile(accountId, input) {
       const changes = validateProfilePatch(input);
       const account = await currentAccount(accountId);
-      const updated = await repository.updatePerson(account.person_id, account.account_id, changes);
+      let updated;
+      try {
+        updated = await repository.updatePerson(account.person_id, account.account_id, changes);
+      } catch (error) {
+        if (error?.code === '23514') {
+          if (error?.constraint === 'ck_nguoi_ngay_sinh') throw authError(400, '2006', 'Invalid date format');
+          throw authError(400, '2003', 'Invalid parameter value');
+        }
+        throw error;
+      }
       if (!updated) throw authError(401, '3001', 'Token is invalid');
       return { user_info: safeUserInfo(await currentAccount(accountId), actionPermissions) };
     },

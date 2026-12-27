@@ -2,6 +2,8 @@ const { invalid, object, text, date } = require('./clinical-write.validation');
 const { identifier } = require('./clinical.validation');
 function timestamp(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) throw invalid();
+  const tz = /([+-])(\d{2}):(\d{2})$/.exec(value);
+  if (tz && (Number(tz[2]) > 15 || Number(tz[3]) > 59)) throw invalid();
   date(value.slice(0, 10)); return value;
 }
 function context(body) {

@@ -32,7 +32,8 @@ function createMediaRouter({ pool, mediaStorage, aiConfig = null, authenticate, 
   });
   router.post('/', authorize('media.write'), capacityGuard, (req, res, next) => {
     if (Object.keys(req.query).length) return next(new HttpError(400, '2003', 'Unexpected upload query parameters'));
-    if (!Object.hasOwn(types, req.get('content-type')?.split(';')[0].trim()) || (req.get('content-encoding') && req.get('content-encoding') !== 'identity')) return next(new HttpError(415, '6002', 'Unsupported image file format'));
+    const normalizedMime = req.get('content-type')?.split(';')[0].trim().toLowerCase();
+    if (!Object.hasOwn(types, normalizedMime) || (req.get('content-encoding') && req.get('content-encoding') !== 'identity')) return next(new HttpError(415, '6002', 'Unsupported image file format'));
     raw(req, res, (error) => next(error?.type === 'entity.too.large' ? new HttpError(413, '6003', 'Image file size exceeds limit') : error));
   }, async (req, res) => {
     const lease = req[leaseKey]; lease.running = true;
@@ -42,7 +43,8 @@ function createMediaRouter({ pool, mediaStorage, aiConfig = null, authenticate, 
         description: decodeHeaderValue(req.get('x-file-description')),
         blurScore: req.get('x-file-blur-score'),
       };
-      const data = await service.upload(req.auth, req.params.id, req.body, req.get('content-type').split(';')[0].trim(), req.get('x-file-name'), meta);
+      const normalizedMime = req.get('content-type').split(';')[0].trim().toLowerCase();
+      const data = await service.upload(req.auth, req.params.id, req.body, normalizedMime, req.get('x-file-name'), meta);
       res.status(201).json({ code: '1000', message: 'OK', data });
     } finally { lease.running = false; if (lease.finished) lease.release(); }
   });

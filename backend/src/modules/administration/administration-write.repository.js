@@ -27,7 +27,8 @@ function createAdministrationWriteRepository(client) {
     async account(id, branchId) {
       // Every role (including admin) is scoped to own-branch staff + patient-only accounts.
       const { rows } = await client.query(`SELECT a.ma_tai_khoan::text AS account_id, a.ma_nguoi::text AS person_id,
-        a.ma_vai_tro::text AS role_id, nv.ma_chi_nhanh::text AS branch_id, (nv.ma_nhan_vien IS NULL) AS is_patient
+        a.ma_vai_tro::text AS role_id, nv.ma_chi_nhanh::text AS branch_id, (nv.ma_nhan_vien IS NULL) AS is_patient,
+        (bn.ma_benh_nhan IS NOT NULL) AS has_patient_row
         FROM public.taikhoan a LEFT JOIN public.nhanvien nv ON nv.ma_nhan_vien = a.ma_nguoi
         LEFT JOIN public.benhnhan bn ON bn.ma_benh_nhan = a.ma_nguoi
         WHERE a.ma_tai_khoan = $1 AND (nv.ma_chi_nhanh = $2 OR (nv.ma_nhan_vien IS NULL AND bn.ma_benh_nhan IS NOT NULL))
@@ -110,9 +111,10 @@ function createAdministrationWriteRepository(client) {
       return rowCount > 0;
     },
     async deleteAccount(target) {
-      // Order matters: taikhoan -> nhanvien -> nguoi. Any remaining reference (RESTRICT) aborts the whole transaction.
+      // Order matters: taikhoan -> nhanvien / benhnhan -> nguoi. Any remaining reference (RESTRICT) aborts the whole transaction.
       await client.query('DELETE FROM public.taikhoan WHERE ma_tai_khoan = $1', [target.account_id]);
-      await client.query(target.is_patient ? 'DELETE FROM public.benhnhan WHERE ma_benh_nhan = $1' : 'DELETE FROM public.nhanvien WHERE ma_nhan_vien = $1', [target.person_id]);
+      if (!target.is_patient) await client.query('DELETE FROM public.nhanvien WHERE ma_nhan_vien = $1', [target.person_id]);
+      if (target.is_patient || target.has_patient_row) await client.query('DELETE FROM public.benhnhan WHERE ma_benh_nhan = $1', [target.person_id]);
       await client.query('DELETE FROM public.nguoi WHERE ma_nguoi = $1', [target.person_id]);
     },
     async permission(id) {
@@ -138,6 +140,10 @@ function createAdministrationWriteRepository(client) {
     async deletePermission(id) {
       // fk_vtqh_quyen_han is ON DELETE CASCADE: every role loses this permission.
       await client.query('DELETE FROM public.quyenhan WHERE ma_quyen_han = $1', [id]);
+    },
+    async permissionAssignedRoles(id) {
+      const { rows } = await client.query('SELECT ma_vai_tro::text AS role_id FROM public.vaitroquyenhan WHERE ma_quyen_han = $1', [id]);
+      return rows.map((row) => row.role_id);
     },
     async grantPermissions(roleId, ids, personId) {
       for (const id of ids) {

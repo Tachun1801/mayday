@@ -38,7 +38,7 @@ function validateSelfReportRecord(rawRecord, { requireType = false } = {}) {
     Object.entries(rawRecord).filter(([key]) => SELF_REPORT_RECORD_FIELDS.includes(key)),
   );
   const validated = Object.keys(subset).length ? patch('hosobenhan', subset, true) : {};
-  validateFamilyHistoryPair(validated, false);
+  validateFamilyHistoryPair(validated, requireType);
   return { kind, recordFields: validated };
 }
 
@@ -90,7 +90,9 @@ function validatePatchConsultation(body) {
 
 function validateAcceptConsultation(body) {
   object(body, ['visit']);
-  return { visit: visitInput(body.visit) };
+  const visit = visitInput(body.visit);
+  if (visit.ma_mau !== null) throw invalid();
+  return { visit };
 }
 
 module.exports = {

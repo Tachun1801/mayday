@@ -69,7 +69,7 @@ export function OwnSessionsPanel({ initialData = null }) {
               return (
                 <li key={sid}>
                   <div>
-                    <strong>{formatDeviceLabel(item.device_label || item.user_agent || item.device_name)}</strong>{' '}
+                    <strong>{formatDeviceLabel(item.device_label || item.user_agent || item.device_name || (item.platform === 'WEB' ? 'Trình duyệt Web' : item.platform === 'ANDROID' ? 'Ứng dụng Android' : item.platform === 'IOS' ? 'Ứng dụng iOS' : item.platform))}</strong>{' '}
                     {item.is_current && <span className="badge badge-completed">Phiên hiện tại</span>}
                     <div className="field-hint">
                       Mã phiên: #{sid} · Đăng nhập: {showValue(item.created_at || item.thoi_diem_tao)}

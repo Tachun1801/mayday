@@ -47,6 +47,11 @@ function createAnalyticsRepository(client) {
            JOIN public.phienkham pk ON pk.ma_ho_so = h.ma_ho_so
            JOIN public.danhgiamucdohoatdongbenh d ON d.ma_phien_kham_man = pk.ma_phien_kham
            WHERE h.loai_benh_an = 'MAN'
+             AND COALESCE(
+               d.uas7_tong_khong_dung_thuoc,
+               d.uas7_tong_dung_thuoc_deu,
+               d.uas7_tong_dung_thuoc_khong_deu
+             ) IS NOT NULL
              AND EXISTS (
                SELECT 1 FROM public.phienkham own_pk
                WHERE own_pk.ma_ho_so = h.ma_ho_so AND own_pk.ma_bac_si = $1

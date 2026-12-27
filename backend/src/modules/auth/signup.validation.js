@@ -31,10 +31,11 @@ function validateSignup(body, today = new Date().toISOString().slice(0, 10)) {
     const parsed = typeof birth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(birth) && !birth.startsWith('0000') ? new Date(`${birth}T00:00:00Z`) : null;
     if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== birth || birth > today) throw new HttpError(400, '2006', 'Invalid date format');
   }
+  const gender = body.gender == null ? null : GENDERS[body.gender];
   return {
     username, full_name: body.full_name.trim(), phone: body.phone, password: body.password, birth_date: birth,
-    gender: body.gender == null ? null : GENDERS[body.gender],
-    gender_label: body.gender == null ? null : body.gender === 'Nam' ? 'male' : body.gender === 'Nu' ? 'female' : body.gender,
+    gender,
+    gender_label: gender === null ? null : gender === 'Nam' ? 'male' : 'female',
   };
 }
 module.exports = { validateSignup, VN_MOBILE };

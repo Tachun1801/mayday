@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useResource } from '../../shared/use-resource.js'
 import { ResourceState } from '../../shared/ui/DataView.jsx'
 import { AppIcon } from '../../shared/ui/icons.jsx'
-import { formatEnumDisplay, formatTreatmentStepLabel } from '../../shared/ui/clinical-labels.js'
+import { EAACI_TREATMENT_STEPS, formatEnumDisplay, formatTreatmentStepLabel } from '../../shared/ui/clinical-labels.js'
 import { useSession } from '../auth/context.js'
 import { canAccessAnalytics } from '../auth/session.js'
 
@@ -177,7 +177,7 @@ export function AnalyticsPage({ initialData = null }) {
       ]
     : []
 
-  const EAACI_STEPS = ['KHONG_THUOC', 'BAC_1_H1_CHUAN', 'BAC_2_H1_TANG_LIEU', 'BAC_3_OMALIZUMAB', 'BAC_4_CYCLOSPORINE']
+  const EAACI_STEPS = EAACI_TREATMENT_STEPS.map((step) => step.code)
   const ladderMap = new Map(
     (Array.isArray(cohort?.treatment_ladder) ? cohort.treatment_ladder : []).map((item) => [
       String(item.step_code || ''),

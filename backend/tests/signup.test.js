@@ -33,6 +33,7 @@ test('patient signup rejects role/identity injection, malformed dates and bcrypt
   const phoneOnly = validateSignup({ full_name: 'A B', phone: '0912345678', password: 'synthetic-password', gender: 'female', confirm_password: 'synthetic-password' });
   assert.equal(phoneOnly.username, '0912345678'); assert.equal(phoneOnly.gender, 'Nu'); assert.equal(phoneOnly.gender_label, 'female');
   assert.equal(validateSignup({ ...valid, gender: 'other' }).gender, null);
+  assert.equal(validateSignup({ ...valid, gender: 'other' }).gender_label, null);
   for (const [body, code] of [[{ ...valid, phone: '000' }, '2004'], [{ full_name: 'x', phone: '0912345678' }, '2001'], [{ ...valid, phone: 912345678 }, '2002'], [{ ...valid, birth_date: '2026-02-30' }, '2006']]) {
     assert.throws(() => validateSignup(body), { code });
   }
@@ -42,6 +43,8 @@ test('signup creates fresh person/patient/account atomically and never links by 
   const db = fixture(); const result = await db.signup(valid);
   assert.deepEqual(result, { account_id: '9007199254740994', patient_id: '9007199254740993', user_id: '9007199254740994', full_name: 'Synthetic Patient',
     phone: '0912345678', gender: 'female', role_id: '4', is_active: true, created_at: null });
+  const otherResult = await fixture().signup({ ...valid, gender: 'other' });
+  assert.equal(otherResult.gender, null);
   assert.doesNotMatch(JSON.stringify(result), /password|hash|token|verified/);
   const insert = db.calls.find(({ sql }) => sql.startsWith('INSERT INTO public.taikhoan')); assert.equal(insert.values[1], '4'); assert.match(insert.values[3], /^\$2b\$12\$/);
   assert.ok(!db.calls.some(({ sql }) => sql.includes('WHERE so_dien_thoai'))); assert.equal(db.calls[0].sql, 'BEGIN'); assert.equal(db.calls.at(-2).sql, 'COMMIT');

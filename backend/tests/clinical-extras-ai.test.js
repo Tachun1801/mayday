@@ -213,6 +213,45 @@ test('POST /medical-records/:id/visits/:visitId/uas-assessments persists danhgia
   assert.equal(inserts.length, 1);
 });
 
+test('BUG-02: POST /medical-records/:id/visits/:visitId/uas-assessments rejects duplicate assessment for same visit with 409', async (t) => {
+  let exists = false;
+  const inserts = [];
+  const run = async (sql, values = []) => {
+    if (sql.includes('FOR UPDATE OF h')) return { rows: [{ id: '21', status: 'in_progress', loai_benh_an: 'MAN', patient_id: '3' }] };
+    if (sql.includes('FOR UPDATE OF v')) return { rows: [{ id: '9', loai_benh_an: 'MAN', ngay_kham: '2026-12-16' }] };
+    if (sql.includes('FROM public.danhgiamucdohoatdongbenh')) return { rows: [{ exists }] };
+    if (sql.includes('INSERT INTO public.danhgiamucdohoatdongbenh')) {
+      inserts.push(values);
+      exists = true;
+      return { rows: [{ assessment_id: '77', visit_id: '9' }] };
+    }
+    return { rows: [] };
+  };
+  const client = { query: run, release() {} };
+  const pool = { query: run, async connect() { return client; } };
+  const authenticate = (req, _res, next) => { req.auth = { staff_id: '2', person_id: '2', account_id: '20', role_name: 'bac_si' }; next(); };
+  const authorize = () => (_req, _res, next) => next();
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/v1', createClinicalRouter({ pool, authenticate, authorize }));
+  app.use(errorHandler);
+  const base = await serve(t, app);
+  const body = JSON.stringify({ uas7_tong_dung_thuoc_deu: 10 });
+
+  const first = await fetch(`${base}/api/v1/medical-records/21/visits/9/uas-assessments`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+  });
+  assert.equal(first.status, 201);
+
+  const dup = await fetch(`${base}/api/v1/medical-records/21/visits/9/uas-assessments`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+  });
+  const dupBody = await dup.json();
+  assert.deepEqual([dup.status, dupBody.code], [409, pc('2003')]);
+  assert.equal(inserts.length, 1);
+});
+
 test('POST /api/v1/ai/predict/image validates itch_severity (9003), returns 503 (9002) when unconfigured, and streams image/JSON when configured', async (t) => {
   const { createAiPredictRouter } = require('../src/modules/integrations/ai-predict.routes');
   const { readAiConfig } = require('../src/config/env');

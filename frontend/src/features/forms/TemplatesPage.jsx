@@ -377,10 +377,16 @@ export function TemplatesPage() {
     setEditQOrder(String(q.thu_tu || 1))
     setEditQRequired(Boolean(q.bat_buoc))
     setEditQUnit(q.don_vi || '')
-    setEditQMin(q.gia_tri_nho_nhat != null ? String(q.gia_tri_nho_nhat) : '')
-    setEditQMax(q.gia_tri_lon_nhat != null ? String(q.gia_tri_lon_nhat) : '')
+    const minVal = q.nho_nhat ?? q.gia_tri_nho_nhat
+    const maxVal = q.lon_nhat ?? q.gia_tri_lon_nhat
+    setEditQMin(minVal != null ? String(minVal) : '')
+    setEditQMax(maxVal != null ? String(maxVal) : '')
     setEditQOptions(Array.isArray(q.lua_chon) ? q.lua_chon.map((o) => `${o.ma_code}|${o.noi_dung}`).join('\n') : '')
-    setEditQParentId(q.ma_cau_hoi_cha ? String(q.ma_cau_hoi_cha) : '')
+    const allQs = (activeTemplate?.phan || []).flatMap((s) => s.cau_hoi || [])
+    const resolvedParent = q.ma_cau_hoi_cha
+      ? String(q.ma_cau_hoi_cha)
+      : (q.ma_code_cau_hoi_cha ? String(allQs.find((other) => other.ma_code === q.ma_code_cau_hoi_cha)?.ma_cau_hoi || '') : '')
+    setEditQParentId(resolvedParent)
     setEditQCondText(q.dieu_kien_hien_thi ? JSON.stringify(q.dieu_kien_hien_thi) : '')
   }
 

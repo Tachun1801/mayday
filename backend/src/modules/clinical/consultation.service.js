@@ -68,6 +68,9 @@ function createConsultationService(ports) {
 
     async queue(principal, query = {}) {
       requireStaffId(principal);
+      if (principal?.role_name && !['bac_si', 'dieu_duong'].includes(principal.role_name)) {
+        throw new HttpError(403, '3103', 'Clinical role required');
+      }
       const paging = pagination(query);
       const result = await reads.listQueue(paging);
       return toQueuePageDto(result);

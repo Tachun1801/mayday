@@ -242,6 +242,7 @@ test('S3-#6: POST /medical_records rejects RIENG_TU custom template owned by ano
   const client = {
     async query(sql) {
       if (sql.includes('FROM public.benhnhan')) return { rows: [{ '?column?': 1 }] };
+      if (sql.includes('FROM public.hosobenhan h JOIN public.phienkham pk')) return { rows: [{ '?column?': 1 }] };
       if (sql.includes('FROM public.maubieu')) {
         return { rows: [{ id: '50', code: 'PRIVATE_DOC1', type: 'BENH_AN', name: 'Private', status: 'DANG_DUNG', visibility: 'RIENG_TU', created_by: '7' }] };
       }

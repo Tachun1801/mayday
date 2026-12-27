@@ -1,8 +1,11 @@
 const { Router } = require('express');
+const { HttpError } = require('../../shared/errors');
 const { createWorkstationNavService } = require('./workstation-nav.service');
 const { createWorkspaceSnapshotService } = require('./workspace-snapshot.service');
 const { createWorkspaceWriteService } = require('./workspace-write.service');
 const { createPatientDashboardService } = require('./patient-dashboard.service');
+
+const staffOnly = (req, _res, next) => (req.auth?.staff_id ? next() : next(new HttpError(403, '3101', 'Permission denied')));
 
 function createWorkstationNavRouter({ pool, authenticate, authorize, actionPermissions }) {
   const router = Router();
@@ -20,7 +23,7 @@ function createWorkstationNavRouter({ pool, authenticate, authorize, actionPermi
     }
   });
 
-  router.get('/medical-records/:id/workspace', authenticate, authorize('records.read'), async (req, res, next) => {
+  router.get('/medical-records/:id/workspace', authenticate, staffOnly, authorize('records.read'), async (req, res, next) => {
     try {
       const data = await snapshotService.readWorkspace(req.auth, req.params.id);
       res.json({ code: '1000', message: 'OK', data });

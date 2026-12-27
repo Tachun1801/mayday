@@ -80,6 +80,9 @@ function createChronicScalesService(pool, { today = scoreDate } = {}) {
       const input = validateUasAssessmentInput(body);
       return inTx(async (client) => {
         const scope = await lockAssignedManVisit(client, principal, recordId, visitId);
+        if (await repository.hasUasAssessmentForVisit(client, scope.visitId)) {
+          throw new HttpError(409, '2003', 'UAS7 assessment already recorded for this visit');
+        }
         const created = await repository.insertUasAssessment(client, scope.visitId, assessorId, input);
         return { assessment_id: created.assessment_id, record_id: scope.recordId, visit_id: scope.visitId };
       });
@@ -135,7 +138,25 @@ function createChronicScalesService(pool, { today = scoreDate } = {}) {
         if (created) return created;
         if (input.ma_phien_ung_dung !== null) {
           const existing = await repository.findRedFlagScreeningBySession(client, patientId, input.ma_phien_ung_dung);
-          if (existing) return existing;
+          if (existing) {
+            const samePayload = Boolean(existing.co_kho_tho_kho_khe_nghen_hong) === Boolean(input.co_kho_tho_kho_khe_nghen_hong)
+              && Boolean(existing.co_chong_mat_tuc_nguc_sap_ngat) === Boolean(input.co_chong_mat_tuc_nguc_sap_ngat)
+              && Boolean(existing.co_sung_moi_luoi_co_hong) === Boolean(input.co_sung_moi_luoi_co_hong)
+              && Boolean(existing.co_dau_bung_non_lien_tuc) === Boolean(input.co_dau_bung_non_lien_tuc)
+              && (existing.xac_nhan_muon_goi_cap_cuu ?? null) === (input.xac_nhan_muon_goi_cap_cuu ?? null)
+              && Boolean(existing.da_nhan_nut_goi_cap_cuu) === Boolean(input.da_nhan_nut_goi_cap_cuu);
+            if (!samePayload) {
+              throw new HttpError(409, '2003', 'Conflicting red-flag screening payload for reused session UUID');
+            }
+            return {
+              id: existing.id,
+              ma_phien_ung_dung: existing.ma_phien_ung_dung,
+              phien_ban_bo_cau_hoi: existing.phien_ban_bo_cau_hoi,
+              co_nguy_co_phan_ve: existing.co_nguy_co_phan_ve,
+              ket_qua_dieu_huong: existing.ket_qua_dieu_huong,
+              thoi_diem_hoan_tat: existing.thoi_diem_hoan_tat,
+            };
+          }
         }
         throw new HttpError(409, '2003', 'Conflicting clinical record');
       });

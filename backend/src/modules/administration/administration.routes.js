@@ -17,7 +17,9 @@ function createAdministrationRouter({ pool, authenticate, authorize, actionPermi
   router.put('/roles/:id/permissions', authorize('permissions.write'), write.replacePermissions);
   router.patch('/roles/:id/session-policy', authorize('permissions.write'), write.updateRoleSessionPolicy);
   router.get('/roles/:id/permissions', authorize('permissions.read'), async (req, res) => {
-    const data = await repository.rolePermissions(identifier(req.params.id));
+    const roleId = identifier(req.params.id);
+    if (!await repository.roleExists(roleId)) throw new HttpError(404, null, 'Role not found');
+    const data = await repository.rolePermissions(roleId);
     res.json({ code: '1000', message: 'OK', data });
   });
   for (const [resource, action] of [['accounts', 'accounts.read'], ['roles', 'permissions.read'], ['permissions', 'permissions.read']]) {

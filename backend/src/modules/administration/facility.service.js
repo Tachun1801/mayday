@@ -10,10 +10,17 @@ const duplicate = () => new HttpError(409, '3006', 'A resource with the same nam
 
 function createFacilityService(pool) {
   const db = () => { if (!pool) throw new HttpError(503, '9902', 'Database connection unavailable'); return pool; };
-  async function transact(operation, { deleting = false } = {}) {
+  async function transact(operation, { deleting = false, departmentUpdate = false } = {}) {
     try { return await withTransaction(db(), operation); } catch (error) {
       if (error.code === '23505') throw duplicate();
-      if (error.code === '23503' || error.code === '23001') throw deleting ? new HttpError(409, '2003', 'Resource is still referenced by other data') : new HttpError(400, '2003', 'Referenced resource does not exist');
+      if (error.code === '23503' || error.code === '23001') {
+        const isChildRef = deleting
+          || /is still referenced/i.test(error.detail || '')
+          || (departmentUpdate && /fk_phong_khoa_cn|fk_nhanvien_khoa_cn|still referenced/i.test(`${error.constraint || ''} ${error.message || ''}`));
+        throw isChildRef
+          ? new HttpError(409, '2003', 'Resource is still referenced by other data')
+          : new HttpError(400, '2003', 'Referenced resource does not exist');
+      }
       if (['23514', '23502', '22001'].includes(error.code)) throw invalid();
       throw error;
     }
@@ -65,7 +72,7 @@ function createFacilityService(pool) {
         if (definition.uniqueName && values[definition.uniqueName] !== undefined && await repository.facilityNameTaken(client, kind, values[definition.uniqueName], id)) throw duplicate();
         if (!await repository.updateFacility(client, kind, id, values)) throw notFound(definition.label);
         return repository.findFacility(client, kind, id);
-      });
+      }, { departmentUpdate: kind === 'departments' });
     },
     async remove(kind, rawId) {
       const id = identifier(rawId);

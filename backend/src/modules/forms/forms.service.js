@@ -1,5 +1,6 @@
 const { HttpError } = require('../../shared/errors');
 const { withTransaction } = require('../../database/transaction');
+const { assertTreatingDoctorRole } = require('../clinical/record-access');
 const { createFormsRepository, setActorContext } = require('./forms.repository');
 const {
   bigintId,
@@ -135,6 +136,9 @@ function createFormsService(pool) {
           if (editsContent && existing.status !== 'NHAP') {
             throw new HttpError(409, '4105', 'Published or retired template cannot be edited');
           }
+          if (changes.visibility !== undefined && existing.status === 'NGUNG_DUNG') {
+            throw new HttpError(409, '4105', 'Retired template visibility cannot be changed');
+          }
           return repository.updateTemplate(client, id, changes);
         });
       } catch (error) {
@@ -156,6 +160,9 @@ function createFormsService(pool) {
           }
           if (existing.created_by && String(existing.created_by) !== actorId) {
             throw new HttpError(403, '3103', 'Doctor permission required for this template');
+          }
+          if (existing.status === 'NGUNG_DUNG') {
+            throw new HttpError(409, '4105', 'Retired template visibility cannot be changed');
           }
           return repository.updateVisibility(client, id, visibility);
         });
@@ -375,11 +382,17 @@ function createFormsService(pool) {
         throw new HttpError(403, '3106', "Cannot access another user's data");
       }
       const patientId = auth?.staff_id ? requestedPatientId : (auth?.patient_id ? String(auth.patient_id) : null);
+      if (auth?.staff_id && patientId) {
+        assertTreatingDoctorRole(auth);
+      }
       const responderId = String(auth?.person_id || auth?.staff_id || auth?.patient_id || '') || null;
       const ruleVersion = 'EAACI_6W_V1';
       try {
         return await withTransaction(db(), async (client) => {
           await setActorContext(client, auth);
+          if (auth?.staff_id && patientId && !await repository.isAssignedToPatient(client, patientId, String(auth.staff_id))) {
+            throw new HttpError(403, '3105', 'Doctor not assigned to this patient');
+          }
           const formId = await repository.createClassificationForm(client, { patientId, responderId });
           if (!formId) throw new HttpError(404, '4101', 'No active classification template');
           const resolvedAnswers = await repository.resolveAnswersQuestionCodes(client, null, answersMap);

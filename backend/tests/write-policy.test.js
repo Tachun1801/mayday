@@ -55,6 +55,7 @@ test('read-only application denies every mutation family before database and pro
     ['POST', '/catalogs/drugs'], ['PATCH', '/catalogs/wheal-characteristics/1'], ['POST', '/admin/staff'], ['PATCH', '/admin/accounts/1'],
     ['PUT', '/admin/users/57/assign'], ['POST', '/admin/roles'], ['PUT', '/admin/roles/3/permissions'], ['DELETE', '/future-resource'],
     ['PUT', '/auth/login'], ['PATCH', '/auth/logout'], ['POST', '/auth/login/extra'], ['POST', '/auth/%6cogin'], ['POST', '/uas/daily/?method=GET'],
+    ['POST', '/ai/predict/image/extra'], ['POST', '/ai/%70redict/image'], ['POST', '/medical-records/21/attachments/31/ai-analyze/extra'],
   ];
   for (const [method, path] of cases) {
     const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-HTTP-Method-Override': 'GET' }, body: '{}' });
@@ -68,7 +69,9 @@ test('read-only application denies every mutation family before database and pro
     assert.equal((await fetch(base + path, { method: 'HEAD' })).status, 401);
   }
   assert.notEqual((await fetch(base + '/patients', { method: 'OPTIONS' })).status, 403);
-  assert.equal((await fetch(base + '/patients/first-contact/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
+  for (const path of ['/patients/first-contact/lookup', '/ai/predict/image', '/medical-records/21/attachments/31/ai-analyze']) {
+    assert.equal((await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401, path);
+  }
   // Only the three session routes pass the read-only barrier; they still authenticate on their own.
   for (const path of ['/auth/login', '/auth/login/', '/auth/refresh-token', '/auth/logout']) {
     const response = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });

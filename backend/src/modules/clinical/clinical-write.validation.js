@@ -42,6 +42,8 @@ function patch(table, input, allowEmpty = false) {
     } else if (rule.type === 'date') date(value);
     else if (rule.type === 'timestamp') {
       if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) throw invalid();
+      const tz = /([+-])(\d{2}):(\d{2})$/.exec(value);
+      if (tz && (Number(tz[2]) > 15 || Number(tz[3]) > 59)) throw invalid();
       date(value.slice(0, 10));
     } else if (rule.type === 'interval') {
       // Unambiguous ISO duration only; PostgreSQL remains the constraint authority.
