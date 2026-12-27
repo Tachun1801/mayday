@@ -177,7 +177,7 @@ export function isStaffPathCompatible(user, path) {
 }
 
 export function isSessionActive(session, now = Date.now()) {
-  return Boolean(session?.token && session.expiresAt > now)
+  return Boolean(session?.token && (session.canRefresh || session.expiresAt > now))
 }
 
 export function allowedActions(user) {

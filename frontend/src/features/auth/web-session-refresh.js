@@ -60,17 +60,15 @@ export function createSessionRefresher({
         return latest.token
       }
 
-      if (!latest.refreshToken) {
-        const saved = await request('/auth/web-session', { webSession: true }).catch(() => null)
-        const afterCheck = getSession()
-        if (!afterCheck || afterCheck.id !== sessionId) return null
-        if (saved && saved.token && saved.token !== latest.token) {
-          if (!matchesActiveIdentity(afterCheck, saved)) {
-            throw new ApiError(401)
-          }
-          onRotated?.(saved, sessionId)
-          return saved.token
+      const saved = await request('/auth/web-session', { webSession: true }).catch(() => null)
+      const afterCheck = getSession()
+      if (!afterCheck || afterCheck.id !== sessionId) return null
+      if (saved && saved.token && saved.token !== latest.token) {
+        if (!matchesActiveIdentity(afterCheck, saved)) {
+          throw new ApiError(401)
         }
+        onRotated?.(saved, sessionId)
+        return saved.token
       }
 
       const payload = latest.refreshToken ? { refresh_token: latest.refreshToken } : {}

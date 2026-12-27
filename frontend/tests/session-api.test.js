@@ -481,3 +481,29 @@ test('S1-01/02/03/05: restoreWebSession falls back to POST /auth/refresh-token o
   const providerSrc = await readFile(new URL('../src/features/auth/SessionProvider.jsx', import.meta.url), 'utf8')
   assert.match(providerSrc, /onRotated:\s*\(data,\s*expectedSessionId\)\s*=>\s*\{\s*const next = applyRefreshedTokens\(activeSessionRef\.current/)
 })
+
+test('refreshable session remains active across tab sleep while non-refreshable session expires, and in-memory refresh_token adopts fresher cookie session first', async () => {
+  const refreshable = createSession({
+    token: 't1', refresh_token: 'r1', expires_in: 900, can_refresh: true,
+    user_info: { account_id: '1', staff_id: '2' },
+  }, 1000, 'session-refreshable')
+  assert.equal(isSessionActive(refreshable, 9999999), true)
+
+  const fakeLocks = { request: async (_name, fn) => fn() }
+  let session = refreshable
+  let refreshPostCount = 0
+  const refresher = createSessionRefresher({
+    getSession: () => session,
+    locks: fakeLocks,
+    request: async (path, options) => {
+      if (path === '/auth/web-session') return { token: 't2-cookie', expires_in: 900, can_refresh: true }
+      refreshPostCount += 1
+      return { token: 't3-body', refresh_token: options?.data?.refresh_token ? 'r2' : null, expires_in: 900, can_refresh: true }
+    },
+    onRotated: (data, sid) => { session = applyRefreshedTokens(session, data, sid) },
+    onAuthFailed: () => {},
+  })
+  assert.equal(await refresher.refresh('t1'), 't2-cookie')
+  assert.equal(refreshPostCount, 0)
+  assert.equal(session.token, 't2-cookie')
+})

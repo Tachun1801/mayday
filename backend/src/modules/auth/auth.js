@@ -14,14 +14,26 @@ const webSessionHeader = 'X-Mayday-Web-Session';
 const webCredentialNames = { token: 'mayday_web_access', refresh_token: 'mayday_web_refresh' };
 const webSessionRequested = (req) => req.get(webSessionHeader) === '1';
 
+function isCrossOriginRequest(req) {
+  const origin = req.get('origin');
+  const host = req.get('host');
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() !== host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 function webCookieOptions(req, { nodeEnv = 'development', webSessionCookieSecure = 'auto' } = {}) {
   const secure = webSessionCookieSecure === 'true'
     || nodeEnv === 'production'
     || (webSessionCookieSecure !== 'false' && Boolean(req.secure));
+  const crossOrigin = secure && isCrossOriginRequest(req);
   return {
     httpOnly: true,
     secure,
-    sameSite: 'strict',
+    sameSite: crossOrigin ? 'none' : 'strict',
     path: '/api/v1/auth',
   };
 }
@@ -46,9 +58,9 @@ function clearWebCredentials(req, res, cookieConfig) {
   for (const name of Object.values(webCredentialNames)) res.clearCookie(name, options);
 }
 
-function toWebSessionPayload(data) {
+function toWebSessionPayload(data, { includeRefreshToken = false } = {}) {
   const copy = { ...data, can_refresh: true };
-  delete copy.refresh_token;
+  if (!includeRefreshToken) delete copy.refresh_token;
   return copy;
 }
 
@@ -183,8 +195,9 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
       const webSession = webSessionRequested(req) && (req.body?.platform ?? 'WEB') === 'WEB';
       const data = await service.login(req.body, { ip: req.ip, webSession });
       res.set('Cache-Control', 'no-store');
+      const includeRefreshToken = webSession && webCookieOptions(req, cookieConfig).sameSite === 'none';
       if (webSession) writeWebCredentials(req, res, data, cookieConfig);
-      res.json({ code: '1000', message: 'OK', data: webSession ? toWebSessionPayload(data) : data });
+      res.json({ code: '1000', message: 'OK', data: webSession ? toWebSessionPayload(data, { includeRefreshToken }) : data });
     } catch (error) {
       next(error);
     }
@@ -199,8 +212,9 @@ function createAuthModule({ pool, jwtSecret, actionPermissions = {}, passwordVer
         : req.body;
       const data = await service.refreshToken(body, { ip: req.ip, webSession });
       res.set('Cache-Control', 'no-store');
+      const includeRefreshToken = webSession && webCookieOptions(req, cookieConfig).sameSite === 'none';
       if (webSession) writeWebCredentials(req, res, data, cookieConfig);
-      res.json({ code: '1000', message: 'OK', data: webSession ? toWebSessionPayload(data) : data });
+      res.json({ code: '1000', message: 'OK', data: webSession ? toWebSessionPayload(data, { includeRefreshToken }) : data });
     } catch (error) {
       if (error?.status === 401 && webSessionRequested(req)) {
         const creds = webCredentials(req);

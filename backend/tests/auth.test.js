@@ -11,7 +11,7 @@ const SECRET = 'synthetic-auth-test-secret-at-least-32-bytes';
 const PASSWORD = 'fixture-only-password';
 const HASH = bcrypt.hashSync(PASSWORD, 4);
 
-function fixture() {
+function fixture(overrides = {}) {
   const account = {
     account_id: '9007199254740993', person_id: '9007199254740995', username: 'fixture', full_name: 'Synthetic Fixture Person', phone: '0912345678', role_id: '3',
     branch_id: '2', staff_id: '9007199254740995', patient_id: null, password_hash: HASH, is_active: true, permissions: ['fixture.read'],
@@ -27,7 +27,7 @@ function fixture() {
       return { rows: found ? [{ ...account, permissions: [...account.permissions] }] : [] };
     },
   };
-  return { account, calls, auth: createAuthModule({ pool: withSessions(pool), jwtSecret: SECRET, actionPermissions: { read: 'fixture.read' } }) };
+  return { account, calls, auth: createAuthModule({ pool: withSessions(pool), jwtSecret: SECRET, actionPermissions: { read: 'fixture.read' }, ...overrides }) };
 }
 function runMiddleware(middleware, req) { return new Promise((resolve) => middleware(req, {}, (error) => resolve(error))); }
 function request(token) { return { get: () => token == null ? undefined : `Bearer ${token}` }; }
@@ -354,6 +354,42 @@ test('auth HTTP contract returns safe envelopes and /me ignores client-selected 
   for (const header of expired) assert.match(header, /Expires=Thu, 01 Jan 1970/);
   const cleared = await fetch(`${base}/web-session`, { headers: webHeaders });
   assert.equal(cleared.status, 401);
+});
+
+test('cross-origin HTTPS web-session uses SameSite=None; Secure cookies and includes refresh_token fallback in memory', async (t) => {
+  const { auth } = fixture({ nodeEnv: 'production' });
+  const express = require('express');
+  const app = express();
+  app.use(express.json());
+  app.use('/api/v1/auth', auth.router);
+  app.use((error, _req, res, _next) => res.status(error.status || 500).json({ code: pc(error.code) || null, message: error.message, data: null }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+  const crossHeaders = {
+    'X-Mayday-Web-Session': '1',
+    Origin: 'https://mayday-three.vercel.app',
+    'Content-Type': 'application/json',
+  };
+  const login = await fetch(`${base}/login`, {
+    method: 'POST',
+    headers: crossHeaders,
+    body: JSON.stringify({ username: 'fixture', password: PASSWORD }),
+  });
+  assert.equal(login.status, 200);
+  const cookies = login.headers.getSetCookie();
+  assert.equal(cookies.length, 2);
+  for (const header of cookies) {
+    assert.match(header, /HttpOnly/);
+    assert.match(header, /Secure/);
+    assert.match(header, /SameSite=None/);
+    assert.match(header, /Path=\/api\/v1\/auth/);
+  }
+  const loginData = (await login.json()).data;
+  assert.equal(loginData.can_refresh, true);
+  assert.equal(typeof loginData.refresh_token, 'string');
 });
 
 test('web-session rejects access token that expires during async verification (expires_in <= 0)', async () => {
