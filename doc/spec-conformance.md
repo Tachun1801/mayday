@@ -93,6 +93,25 @@ Ghi chú từ slide 5/7: `POST /medical_records` với template_id không tồn 
 - Không làm, đã ghi lý do: F18, F20 (xem `slide-gaps.md`); F2, F3, F4, F6, F7, F10, F15, F19 vẫn theo quyết định/giới hạn đã nêu ở bảng trên.
 - Dữ liệu test thêm: hồ sơ 236 (bệnh nhân 663, đã hủy mềm qua admin, còn phiếu 44 với 2 câu trả lời), bệnh nhân 664 (tài khoản 636, đăng ký thử, 0 hồ sơ). Cuối đợt: đã khóa tài khoản 618, 619, 620, 633, 635, 636; `DATABASE_WRITE_ENABLED=false`; đã dừng backend.
 
+## Kiểm theo vai trò sau khi pull 23/12 (admin, bác sĩ, điều dưỡng, bệnh nhân, ẩn danh)
+
+Ma trận 35 route x 5 vai trò, so với dòng Authorization của từng tab Sheet (175 ô, 140 khớp). Mã lỗi: ẩn danh 401/9998 và chặn quyền 403/1009 đúng bảng gộp ở mọi route đã thử.
+
+| # | Mức | Phát hiện |
+|---|---|---|
+| F25 | **Đã hết (kiểm lại 28/12)** | Dữ liệu vai trò trong DB chung đã được chỉnh ở nguồn: `bac_si` còn 7 quyền, không còn `manage_users_v2`; `admin` có đủ 9 quyền. Ma trận vai trò: bác sĩ bị chặn 403/1009 ở mọi route admin (chi nhánh, khoa, phòng, vai trò, quyền, người dùng), trừ mẫu phiếu `POST`/`DELETE /templates` mà bác sĩ sở hữu theo thiết kế. Quyền hiện tại: admin 9, bác sĩ 7 (`examine_medical_records`, `manage_clinical`, `manage_medical_records`, `manage_patients`, `manage_roles`, `view_medical_records`, `view_patients`), điều dưỡng 4, bệnh nhân 1.
+| F26 | **Đã hết (kiểm live 28/12)** | Admin tạo được bác sĩ (role 2) và điều dưỡng (role 3): 201/1000, vì tập quyền admin nay bao trọn vai trò bác sĩ. Khớp Sheet 1.6 và 9.
+| F27 | Lệch Sheet, còn | Sheet ghi `GET /branches` và `GET /templates/all` chỉ cần token đăng nhập. Hiện `GET /branches` chỉ admin gọi được (bác sĩ cũng nhận 403); `GET /templates/all` chỉ bác sĩ và admin; bệnh nhân và điều dưỡng nhận 403/1009.
+| Quan sát | Không kết luận lỗi | `GET /doctor/patients/search` và `POST .../create`: Sheet ghi token bác sĩ, code cho cả điều dưỡng và admin (phù hợp BRD: điều dưỡng dùng `/patients`). `POST /lesion-episodes`: Sheet ghi bệnh nhân, nhân viên cũng gọi được (luồng bác sĩ trên hồ sơ MAN, đã kiểm trước). `PUT /medical_records/:id` và `PATCH .../status` đúng vai trò (điều dưỡng, admin 403 "Doctor role required"); kiểm bằng body hợp lệ vì body rỗng cho 400 trước 403. `GET /uas7-scores/eligibility`: Sheet ghi Token của Admin nhưng đây là API của bệnh nhân. |
+
+## Đo lại sau khi pull tới `1dcc0f5` (28/12)
+
+- Backend 474/474 test, frontend 198/198, lint sạch. (Định dạng đầu ra test đã đổi, không còn dòng `# pass`.)
+- Ma trận vai trò 35 route x 5 vai trò: **161/175** ô khớp Sheet (trước đó 140/175). Các ô lệch còn lại là điểm quan sát ở bảng F25 đến F27 và `POST/DELETE /templates` do bác sĩ sở hữu mẫu. Khi chưa gửi dữ liệu hợp lệ, một số route cho 400 trước 403 nên ô của điều dưỡng và admin ở `PUT /medical_records/:id` và `POST /lesion-episodes` không phản ánh phân quyền thật.
+- Điều dưỡng giữ đủ 4 quyền (`manage_medical_records`, `manage_patients`, `view_medical_records`, `view_patients`). Backend chỉ dùng `manage_medical_records`; ba quyền còn lại chưa quyết định API nào, và phân biệt bác sĩ với điều dưỡng do kiểm tên vai trò. Đã thử nối chúng vào ánh xạ action nhưng làm hỏng 18 test (fixture chỉ có `manage_medical_records`, test ghim danh mục action), nên đã hoàn tác; không có thay đổi code.
+- BRD chỉ giao cho điều dưỡng việc tra cứu bệnh nhân, hàng đợi và hồ sơ; các route này đã có. Không có API riêng cho điều dưỡng cần viết thêm.
+- Dữ liệu test thêm: tài khoản "Kiem Thu Admin A/B", "Kiem Thu Role C" và "Kiem Thu Role D" (bệnh nhân, admin, bác sĩ, điều dưỡng). Không xóa được do khóa ngoại; đã khóa cuối phiên cùng 618, 619, 620.
+
 ## Dữ liệu test còn trong DB chung (sau dọn 19/12)
 
 - Tài khoản 616 / bệnh nhân 644 (tài khoản test chính) cùng 25 phiên đã hết hiệu lực (không còn phiên hoạt động) và hồ sơ `pending` 232 (không do script tạo, chưa rõ nguồn).
