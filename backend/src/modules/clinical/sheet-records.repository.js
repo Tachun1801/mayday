@@ -4,6 +4,7 @@
 //   created_at = first-exam time or first visit date. Status: draft without a visit = pending; draft with a visit = in_progress.
 const { createConsultationTxRepositories } = require('./consultation.repository');
 const { branchVisitExists } = require('./record-access');
+const { nameMatchSql, escapeLike } = require('../../shared/name-search');
 
 const VISIT = 'FROM public.phienkham v WHERE v.ma_ho_so = h.ma_ho_so';
 const STATUS = `CASE WHEN h.trang_thai = 'draft' AND NOT EXISTS (SELECT 1 ${VISIT}) THEN 'pending'
@@ -27,7 +28,14 @@ async function searchPatients(db, { word, gender, minYear, maxYear, limit, offse
     '(EXISTS (SELECT 1 FROM public.hosobenhan scope_h JOIN public.phienkham scope_v ON scope_v.ma_ho_so = scope_h.ma_ho_so WHERE scope_h.ma_benh_nhan = p.ma_benh_nhan AND scope_v.ma_bac_si = $1::bigint)'
       + (nurse ? ` OR EXISTS (SELECT 1 FROM public.hosobenhan nurse_h WHERE nurse_h.ma_benh_nhan = p.ma_benh_nhan AND ${branchVisitExists('nurse_h', '$1')})` : '') + ')',
   ];
-  if (word) { values.push(`%${word.replace(/[\\%_]/g, '\\$&')}%`); where.push(`(n.ho_ten ILIKE $${values.length} ESCAPE '\\' OR n.so_dien_thoai ILIKE $${values.length} ESCAPE '\\')`); }
+  if (word) {
+    // Name words match in any order ("Nam Tran" finds "Tran Van Nam"); the phone still matches the whole keyword.
+    const nameSql = nameMatchSql('n.ho_ten', word, values);
+    if (nameSql) {
+      values.push(`%${escapeLike(word.trim())}%`);
+      where.push(`(${nameSql} OR n.so_dien_thoai ILIKE $${values.length} ESCAPE '\\')`);
+    }
+  }
   if (gender === 'other') where.push('n.gioi_tinh IS NULL');
   else if (gender !== undefined) { values.push(gender === 'male' ? 'Nam' : 'Nu'); where.push(`n.gioi_tinh = $${values.length}`); }
   if (minYear) { values.push(minYear); where.push(`n.ngay_sinh >= make_date($${values.length}::int, 1, 1)`); }

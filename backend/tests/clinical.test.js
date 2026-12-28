@@ -41,8 +41,24 @@ test('patient search is parameterized and scoped; wildcard characters are litera
     assert.doesNotMatch(call.text, /OR TRUE --/);
     assert.equal(call.values[0], '123');
     assert.equal(call.values[1], null);
-    assert.equal(call.values[2], "%\\%' OR TRUE --%");
+    // Each word of the keyword is its own escaped pattern; the whole keyword is kept for the phone match.
+    assert.deepEqual(call.values.slice(2, 6), ["%\\%'%", '%OR%', '%TRUE%', '%--%']);
+    assert.equal(call.values[6], "%\\%' OR TRUE --%");
   }
+});
+
+test('patient search matches name words in any order and keeps the phone match on the whole keyword', async () => {
+  const calls = [];
+  const repository = createClinicalRepository({ async query(text, values) { calls.push({ text, values }); return text.includes('count(*)') ? { rows: [{ total: '0' }] } : { rows: [] }; } });
+  await repository.patients({ staff_id: '5' }, pagination({}), '  Nam   Tran ');
+  const sql = calls[0].text;
+  assert.match(sql, /\(n\.ho_ten ILIKE \$3 ESCAPE '\\' AND n\.ho_ten ILIKE \$4 ESCAPE '\\'\) OR n\.so_dien_thoai ILIKE \$5/);
+  assert.deepEqual(calls[0].values.slice(2), ['%Nam%', '%Tran%', '%Nam   Tran%']);
+  const blank = createClinicalRepository({ async query(text, values) { calls.push({ text, values }); return text.includes('count(*)') ? { rows: [{ total: '0' }] } : { rows: [] }; } });
+  calls.length = 0;
+  await blank.patients({ staff_id: '5' }, pagination({}), '   ');
+  assert.doesNotMatch(calls[0].text, /ho_ten ILIKE/);
+  assert.equal(calls[0].values.length, 2);
 });
 
 test('record scope targets exact assigned record, not any record of same patient', async () => {

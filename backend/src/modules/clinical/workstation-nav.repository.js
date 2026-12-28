@@ -1,3 +1,5 @@
+const { nameMatchSql } = require('../../shared/name-search');
+
 function escapeLike(value) {
   return value.replace(/[\\%_]/g, '\\$&');
 }
@@ -68,8 +70,11 @@ function createWorkstationNavRepository(pool) {
         const cleanKeyword = normalizeExactId(keyword);
         values.push(`%${escapeLike(keyword)}%`);
         const kwIdx = values.length;
+        values.push(cleanKeyword);
+        // Name words match in any order; the whole keyword still drives phone, HIS and insurance matches.
+        const nameSql = nameMatchSql('n.ho_ten', keyword, values);
         conditions.push(`(
-          n.ho_ten ILIKE $${kwIdx} ESCAPE '\\'
+          (n.ho_ten ILIKE $${kwIdx} ESCAPE '\\'${nameSql ? ` OR ${nameSql}` : ''})
           OR h.ma_ho_so::text = $${kwIdx + 1}
           OR h.ma_benh_nhan::text = $${kwIdx + 1}
           OR (
@@ -81,7 +86,6 @@ function createWorkstationNavRepository(pool) {
             )
           )
         )`);
-        values.push(cleanKeyword);
       }
       values.push(limit, offset);
       const limitIdx = values.length - 1;
@@ -222,6 +226,8 @@ function createWorkstationNavRepository(pool) {
     async searchAssignedPatients(staffId, q) {
       const like = `%${escapeLike(q)}%`;
       const exactId = normalizeExactId(q);
+      const params = [staffId, like, exactId];
+      const nameSql = nameMatchSql('n.ho_ten', q, params);
       const { rows } = await pool.query(
         `/* search_patients */
          SELECT
@@ -240,7 +246,7 @@ function createWorkstationNavRepository(pool) {
            WHERE h.ma_benh_nhan = b.ma_benh_nhan AND v.ma_bac_si = $1::bigint
          )
          AND (
-           n.ho_ten ILIKE $2 ESCAPE '\\'
+           n.ho_ten ILIKE $2 ESCAPE '\\'${nameSql ? ` OR ${nameSql}` : ''}
            OR COALESCE(n.so_dien_thoai, '') ILIKE $2 ESCAPE '\\'
            OR COALESCE(b.ma_his, '') ILIKE $2 ESCAPE '\\'
            OR COALESCE(b.bhyt_so_the, '') ILIKE $2 ESCAPE '\\'
@@ -248,7 +254,7 @@ function createWorkstationNavRepository(pool) {
          )
          ORDER BY b.ma_benh_nhan DESC
          LIMIT 8`,
-        [staffId, like, exactId],
+        params,
       );
       return rows;
     },
@@ -256,6 +262,8 @@ function createWorkstationNavRepository(pool) {
     async searchAccessibleRecords(staffId, q, includePending) {
       const like = `%${escapeLike(q)}%`;
       const exactId = normalizeExactId(q);
+      const params = [staffId, like, exactId, Boolean(includePending)];
+      const nameSql = nameMatchSql('n.ho_ten', q, params);
       const { rows } = await pool.query(
         `/* search_records */
          SELECT
@@ -276,7 +284,7 @@ function createWorkstationNavRepository(pool) {
            AND (
              h.ma_ho_so::text = $3
              OR h.ma_benh_nhan::text = $3
-             OR n.ho_ten ILIKE $2 ESCAPE '\\'
+             OR n.ho_ten ILIKE $2 ESCAPE '\\'${nameSql ? ` OR ${nameSql}` : ''}
              OR (
                EXISTS (SELECT 1 FROM public.phienkham av WHERE av.ma_ho_so = h.ma_ho_so AND av.ma_bac_si = $1::bigint)
                AND (
@@ -288,7 +296,7 @@ function createWorkstationNavRepository(pool) {
            )
          ORDER BY h.ma_ho_so DESC
          LIMIT 8`,
-        [staffId, like, exactId, Boolean(includePending)],
+        params,
       );
       return rows;
     },

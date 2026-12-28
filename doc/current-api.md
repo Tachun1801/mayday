@@ -400,3 +400,7 @@ Adapter mới `backend/src/modules/clinical/sheet-records.routes.js`, mount tạ
 - `dieu_duong` đọc được bệnh nhân và hồ sơ có phiên khám của bác sĩ cùng chi nhánh qua `GET /doctor/patients/search`, `GET /patients`, `GET /patients/:id`, `GET /medical_records/all`, `GET /medical_records/:id`, `.../summary`, `.../answers`, `GET /medical_records/patients/:id/history`, `GET /medical-records`. Hồ sơ hoặc bệnh nhân chỉ thuộc chi nhánh khác trả 403/1009 hoặc 404/9992.
 - Mọi ghi vào hồ sơ (đáp án, phân loại, ảnh, tổn thương, nhận ca) vẫn bị từ chối với điều dưỡng.
 - `POST /doctor/patients` (alias `/doctor/patients/create`) và `PATCH /patients/:id` nhận thêm vai trò `dieu_duong`. Điều dưỡng chỉ sửa được bệnh nhân có phiên khám cùng chi nhánh.
+
+## Tìm tên bệnh nhân không phụ thuộc thứ tự (28/12/2026)
+
+`GET /doctor/patients/search?keyword=`, `GET /patients?keyword=`, `GET /workspace/search` và bộ lọc từ khóa của danh sách chờ EMR tách từ khóa thành các từ; tên bệnh nhân khớp khi chứa đủ mọi từ, theo thứ tự bất kỳ (ví dụ "An Thuỳ Nguyễn" khớp "Nguyễn Thuỳ An"). Từ khóa một từ giữ nguyên hành vi. Số điện thoại và mã HIS, BHYT vẫn khớp theo toàn bộ từ khóa. Tối đa 6 từ được xét. Chưa bỏ dấu: "Nguyen" không khớp "Nguyễn".

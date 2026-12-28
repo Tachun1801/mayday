@@ -8,3 +8,5 @@
 - `rate-limit.js`: first-contact limiter 10 attempts/account/phút, tối đa 1000 entries, fail closed khi đầy; trả 429/Retry-After.
 
 Limiter chỉ trong process, không persistent/distributed quota. Không đưa nghiệp vụ riêng hoặc dữ liệu y tế vào shared/log; auth limiter nằm trong auth module.
+
+`name-search.js`: tìm tên không phụ thuộc thứ tự. `nameMatchSql(cột, từ khóa, values)` tách từ khóa theo khoảng trắng (tối đa 6 từ), đẩy một mẫu `ILIKE` đã escape cho mỗi từ và trả điều kiện yêu cầu tên chứa **mọi** từ, nên "An Thuỳ Nguyễn" tìm ra "Nguyễn Thuỳ An". Dùng cho tìm bệnh nhân và tìm trong Bàn khám EMR; số điện thoại và mã vẫn khớp theo cả từ khóa.

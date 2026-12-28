@@ -1,5 +1,6 @@
 const { recordScope, isNurse, branchVisitExists } = require('./record-access');
 const { HttpError } = require('../../shared/errors');
+const { nameMatchSql, escapeLike } = require('../../shared/name-search');
 
 const FIRST_EXAM_DATE = `(SELECT first_v.ngay_kham::text FROM public.phienkham first_v
   WHERE first_v.ma_ho_so = h.ma_ho_so AND first_v.lan_kham_thu = 1) AS ngay_kham_lan_dau`;
@@ -31,8 +32,11 @@ function createClinicalRepository(pool) {
     const values = [];
     let where = scope(principal, values, 'p.ma_benh_nhan');
     if (search) {
-      values.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
-      where += ` AND (n.ho_ten ILIKE $${values.length} ESCAPE '\\' OR n.so_dien_thoai ILIKE $${values.length} ESCAPE '\\')`;
+      const nameSql = nameMatchSql('n.ho_ten', search, values);
+      if (nameSql) {
+        values.push(`%${escapeLike(search.trim())}%`);
+        where += ` AND (${nameSql} OR n.so_dien_thoai ILIKE $${values.length} ESCAPE '\\')`;
+      }
     }
     return list('SELECT p.*, n.ho_ten, n.ngay_sinh::text AS ngay_sinh, n.gioi_tinh, n.so_dien_thoai, n.dia_chi_tinh_tp, n.dia_chi_xa_phuong, n.dia_chi_so_nha_thon_pho, p.bhyt_gia_tri_den::text AS bhyt_gia_tri_den',
       'FROM public.benhnhan p JOIN public.nguoi n ON n.ma_nguoi = p.ma_benh_nhan', where, values, 'p.ma_benh_nhan', paging);
